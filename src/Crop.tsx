@@ -86,6 +86,16 @@ export function Crop({ source, done, cancel }: Props) {
   }
   async function submit() {
     if (pending) return
+    if (
+      source.cutoutOnly &&
+      bounds.left === 0 &&
+      bounds.top === 0 &&
+      bounds.right === 1 &&
+      bounds.bottom === 1
+    ) {
+      warn('Frame a single garment first. Keep faces outside the crop.')
+      return
+    }
     setPending(true)
     warn('')
     try {

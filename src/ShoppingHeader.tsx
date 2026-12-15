@@ -94,8 +94,8 @@ export function CheckPrompt({ actions }: { actions: ReactNode }) {
           style={{ lineHeight: small ? 19 : 22, maxWidth: w >= 1110 ? 440 : undefined }}
         >
           {small
-            ? 'Check for similar pieces and see outfits with clothes you own.'
-            : 'Snap a piece to find similar clothes and see how you’d wear it.'}
+            ? 'Snap an item or a whole outfit. Find similar pieces and see what goes with it.'
+            : 'Spot similar pieces and see outfits with clothes you own.'}
         </T>
       </View>
       <View style={{ gap: 8, alignSelf: stack ? 'stretch' : 'flex-end' }}>

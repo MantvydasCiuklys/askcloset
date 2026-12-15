@@ -2,13 +2,16 @@ import { Platform } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
 import * as Crypto from 'expo-crypto'
-import { analyze, requirePhotoAccount } from './service'
+import { regionCaptures, type Region } from './scan'
+import { api, analyze, requirePhotoAccount } from './service'
 import type { Piece } from './stylist'
 import { cropPixels, type Bounds, type Size } from './cropGeometry'
 
 export type Capture = {
   piece: Piece
   original: string
+  cutoutOnly?: boolean
+  outfit?: Capture[]
   size?: Size
   cutout?: string
   crop?: { bounds: Bounds; image: string }
@@ -17,6 +20,7 @@ export async function capture(
   camera: boolean,
   start: () => void,
   preview?: (uri: string) => void,
+  auto = false,
 ): Promise<Capture | undefined> {
   if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
@@ -30,7 +34,7 @@ export async function capture(
   start()
   const asset = result.assets[0]
   try {
-    return await identify(asset, preview)
+    return await identify(asset, preview, auto)
   } finally {
     if (Platform.OS === 'web' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
   }
@@ -57,8 +61,10 @@ export async function captureMany(
       progress(index + 1, result.assets.length)
       try {
         if (Platform.OS === 'web' && !asset.width) throw new Error('Unreadable image')
-        const shot = await identify(asset)
-        photos.push({ capture: shot, included: !!shot.piece.name.trim() })
+        const shot = await identify(asset, undefined, true)
+        for (const piece of shot.outfit ?? [shot]) {
+          photos.push({ capture: piece, included: !!piece.piece.name.trim() })
+        }
       } catch {
         photos.push({ included: false })
       }
@@ -88,6 +94,7 @@ export async function captureFile(file: File, preview?: (uri: string) => void): 
         mimeType: file.type,
       },
       preview,
+      true,
     )
   } finally {
     URL.revokeObjectURL(uri)
@@ -97,6 +104,7 @@ export async function captureFile(file: File, preview?: (uri: string) => void): 
 async function identify(
   a: ImagePicker.ImagePickerAsset,
   preview?: (uri: string) => void,
+  auto = false,
 ): Promise<Capture> {
   const max = Math.max(a.width, a.height)
   const png = a.mimeType === 'image/png' || a.mimeType === 'image/webp'
@@ -108,13 +116,34 @@ async function identify(
   const original = 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + image.base64
   preview?.(original)
   const size = { width: image.width, height: image.height }
+  let cutoutOnly = false
   try {
+    if (auto) {
+      const result: { outfit: Region[] } | (Omit<Piece, 'id'> & { photo: string }) = await (
+        await api('/analyze', 'POST', { image: image.base64, mode: 'auto' })
+      ).json()
+      if ('outfit' in result) {
+        cutoutOnly = true
+        const choices = regionCaptures(result.outfit, original, size, true).flatMap((r) =>
+          r.capture ? [r.capture] : [],
+        )
+        if (!choices.length) throw new Error('No garment detected')
+        return choices.length === 1 ? choices[0] : { ...choices[0], outfit: choices }
+      }
+      const piece = {
+        ...result,
+        id: Crypto.randomUUID(),
+        photo: 'data:image/png;base64,' + result.photo,
+      }
+      return { piece, cutout: piece.photo, original, size }
+    }
     const piece = await analyze(original)
     return { piece, cutout: piece.photo, original, size }
   } catch {
     return {
       original,
       size,
+      cutoutOnly,
       piece: {
         id: Crypto.randomUUID(),
         photo: original,
@@ -142,6 +171,7 @@ export async function reanalyzeCrop(source: Capture, bounds: Bounds): Promise<Ca
   if (!canCrop(source)) throw new Error('Original photo unavailable')
   const crop = cropPixels(bounds, source.size)
   const full = crop.width === source.size.width && crop.height === source.size.height
+  if (full && source.cutoutOnly) throw new Error('Frame one item first')
   let image = source.original
   if (!full) {
     const result = await manipulateAsync(source.original, [{ crop }], {

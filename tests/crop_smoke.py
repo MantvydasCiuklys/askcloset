@@ -9,7 +9,10 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def store_screenshot(browser):
-    """Two items with a header and footer, rendered from the included samples."""
+    """A storefront with a strong border that needs the manual crop fallback.
+
+    The plain flat lay is covered by shop_photo_smoke.py.
+    """
     page = browser.new_page(viewport={"width": 840, "height": 720})
     folder = Path(__file__).resolve().parents[1] / "assets"
 
@@ -23,7 +26,7 @@ def store_screenshot(browser):
           section {{ display:flex; background:#f0ecfa }}
           img {{ width:380px; height:520px; padding:20px; object-fit:contain }}
         </style>
-        New arrivals
+        <header style="background:#352741;color:#fff">New arrivals</header>
         <section>{product("shopping/cherry.webp")}{product("items/jeans.webp")}</section>
         Shop the collection
     """)

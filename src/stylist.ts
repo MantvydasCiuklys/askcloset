@@ -1,3 +1,5 @@
+import { dailyPicks, type Preset } from './dailyRanking.ts'
+import { styleNotes } from './styleNotes.ts'
 export const categories = [
   'Tops',
   'Bottoms',
@@ -197,57 +199,9 @@ const sets: [string, string, string, Occasion, number][] = [
     26,
   ],
 ]
-const affinity: Record<Occasion, Style[]> = {
-  Everyday: ['Casual', 'Minimal', 'Classic'],
-  Weekend: ['Casual', 'Streetwear', 'Sporty'],
-  Work: ['Classic', 'Minimal', 'Elegant'],
-  'Date night': ['Elegant', 'Classic', 'Minimal'],
-  Evening: ['Elegant', 'Minimal'],
-  Travel: ['Sporty', 'Casual', 'Streetwear'],
-}
-const bright = ['Red', 'Orange', 'Yellow', 'Purple', 'Pink', 'Green']
-function warmth(p: Piece) {
-  if (p.category === 'Outerwear') return 9
-  if (/wool|cashmere/i.test(p.material)) return 5
-  if (/sweater|jeans|hoodie|cardigan|denim|sweatshirt/i.test(p.name)) return 3
-  return 0
-}
-function rng(text: string) {
-  let s = 5
-  for (const c of text) s = (s * 31 + c.charCodeAt(0)) | 0
-  return () => {
-    s = (Math.imul(1664525, s) + 1013904223) >>> 0
-    return s / 4294967296
-  }
-}
 
-export function makeLook(parts: Piece[], occasion: Occasion): Look {
-  const ids = parts.map((p) => p.id)
-  const base = parts.find((p) => ['Dresses', 'Tops', 'Outerwear'].includes(p.category)) ?? parts[0]
-  const accent = parts.find((p) => p.category === 'Bags') ?? parts.find((p) => p.category === 'Shoes')
-  const colored = parts.find((p) => bright.includes(p.color))
-  const title = colored
-    ? colored.color + ' accents'
-    : parts.some((p) => p.category === 'Dresses')
-      ? 'Simple elegance'
-      : parts.some((p) => p.category === 'Outerwear')
-        ? 'Effortless layers'
-        : {
-            Everyday: 'Everyday ease',
-            Work: 'Clean lines',
-            Weekend: 'Weekend rhythm',
-            Travel: 'On the move',
-            Evening: 'Evening edit',
-            'Date night': 'A little romance',
-          }[occasion]
-  const other =
-    parts.find((p) => p.category === 'Bottoms' && p !== base) ??
-    parts.find((p) => p !== base && p !== accent)
-  const tip = accent && base !== accent ? ' Finish with your ' + accent.name.toLowerCase() + '.' : ''
-  const story = other
-    ? 'Pair your ' + base.name.toLowerCase() + ' with your ' + other.name.toLowerCase() + '.' + tip
-    : 'Start with your ' + base.name.toLowerCase() + '.' + tip
-  return { ids, occasion, title, story }
+export function makeLook(parts: Piece[], occasion: Occasion, weather?: Weather): Look {
+  return { ids: parts.map((p) => p.id), occasion, ...styleNotes(parts, occasion, weather) }
 }
 
 // Pinning a sample explicitly switches from the personal closet to the demo.
@@ -257,7 +211,13 @@ export function stylingItems(items: Piece[], pin?: string) {
   return items.filter((p) => isPersonal(p) === personal)
 }
 
-export function wardrobeHint(items: Piece[]) {
+export function wardrobeHint(wardrobe: Piece[], requiredIds: readonly string[] = []) {
+  // A dress can complete the wardrobe, but it cannot finish a look that
+  // has a locked shirt or pair of trousers.
+  const separates = wardrobe.some(
+    (p) => requiredIds.includes(p.id) && (p.category === 'Tops' || p.category === 'Bottoms'),
+  )
+  const items = separates ? wardrobe.filter((p) => p.category !== 'Dresses') : wardrobe
   const clean = items.filter((p) => !p.laundry)
   if (!clean.length) return
   const has = (category: Category, pool = clean) => pool.some((p) => p.category === category)
@@ -279,157 +239,62 @@ export function wardrobeHint(items: Piece[]) {
   return 'Add ' + missing.join(' and ') + ' to complete a look.'
 }
 
+function sampleLooks(data: Data, items: Piece[], style: Style, fixed: boolean, day: string): Preset[] {
+  if (!items.length || items.some(isPersonal)) return []
+  const available = new Set(
+    items
+      .filter((p) =>
+        catalog.some(
+          ([id, name, category, color, material]) =>
+            p.id === id &&
+            p.category === category &&
+            p.color === color &&
+            p.material === material &&
+            p.name === name,
+        ),
+      )
+      .map((p) => p.id),
+  )
+  const { occasion, weather } = data
+  return sets.flatMap(([raw, title, story, event, temp], i) => {
+    const ids = raw.split(' ')
+    if (!ids.every((id) => available.has(id)) || Math.abs(temp - weather.temp) > 7) return []
+    const first =
+      i === 0 &&
+      data.firstDay === day &&
+      occasion === 'Everyday' &&
+      style === 'Any style' &&
+      !fixed &&
+      weather.temp >= 15 &&
+      weather.temp <= 21 &&
+      !Object.keys(data.ratings).length
+    return [
+      { look: { ids, title, story, occasion }, starter: first, bonus: event === occasion ? 2 : 0.5 },
+    ]
+  })
+}
+
 export function recommend(
   data: Data,
   style: Style,
   pin: string | undefined,
   round: number,
   day = localDate(),
+  keep: readonly string[] = [],
 ): Look[] {
-  const { occasion, weather, ratings } = data
-  const items = stylingItems(data.items, pin).filter((p) => !p.laundry)
-  const byId = new Map(items.map((p) => [p.id, p]))
-  if (!items.length || (pin && !byId.has(pin))) return []
-  const random = rng([day, occasion, style, pin, round].join(':'))
-  const preferred = style
-  const likes = new Map<string, number>()
-  const preferences = new Map<string, number>()
-  const features = (p: Piece) => [p.style, p.color, p.material].filter(Boolean)
-  // Learn from other outfits with a similar palette, material or cut.
-  function learn(id: string, weight: number) {
-    likes.set(id, (likes.get(id) ?? 0) + weight)
-    const piece = byId.get(id)
-    if (piece)
-      for (const tag of features(piece)) preferences.set(tag, (preferences.get(tag) ?? 0) + weight)
-  }
-  for (const outfit of data.saved) for (const id of outfit.ids) learn(id, 0.4)
-  for (const [key, r] of Object.entries(ratings)) {
-    for (const id of key.split('|')) learn(id, r)
-  }
-  const scores = new Map(
-    items.map((p) => {
-      const taste = Math.max(-3, Math.min(3, likes.get(p.id) ?? 0))
-      const match = features(p).reduce((sum, tag) => sum + Math.tanh((preferences.get(tag) ?? 0) / 3), 0)
-      let point =
-        (affinity[occasion].includes(p.style) ? 1.2 : 0) +
-        (preferred === p.style ? 3 : 0) +
-        taste * 1.1 +
-        match * 0.5
-      if (
-        ['Rainy', 'Snowy'].includes(weather.condition) &&
-        /suede|sandals|sunglasses|silk/i.test(p.material + ' ' + p.name)
-      )
-        point -= 6
-      if (weather.temp > 23 && warmth(p) >= 5) point -= 4
-      if (weather.temp < 11 && warmth(p) >= 5) point += 2
-      if (weather.temp < 11 && /t-shirt|tee|sandal|heels|shorts|satin/i.test(p.name)) point -= 5
-      if (occasion === 'Work' && /blazer|trousers|shirt|loafer/i.test(p.name)) point += 1.3
-      if (['Evening', 'Date night'].includes(occasion) && /dress|heels|skirt/i.test(p.name)) point += 2
-      return [p.id, point]
-    }),
+  const required = new Set(pin ? [pin, ...keep] : keep)
+  const items = stylingItems(data.items, pin ?? keep[0]).filter((p) => !p.laundry)
+  if (!items.length) return []
+  const samples = sampleLooks(data, items, style, required.size > 0, day)
+  return dailyPicks(items, data, style, required, day, round, samples).map(
+    (c) =>
+      c.preset ??
+      makeLook(
+        c.parts.map((o) => o.item),
+        data.occasion,
+        data.weather,
+      ),
   )
-  const options = new Map<string, { look: Look; score: number }>()
-  function add(
-    parts: Piece[],
-    bonus = 0,
-    ideal = 26 - parts.reduce((s, p) => s + warmth(p), 0),
-    preset?: Look,
-  ) {
-    if (!parts.length || (pin && !parts.some((p) => p.id === pin))) return
-    const look = preset ?? makeLook(parts, occasion)
-    const key = keyFor(look)
-    if (options.has(key)) return
-    const bold = new Set(parts.filter((p) => bright.includes(p.color)).map((p) => p.color))
-    const missesStyle = preferred !== 'Any style' && !parts.some((p) => p.style === preferred)
-    const score =
-      (parts.reduce((s, p) => s + scores.get(p.id)!, 0) * 4) / parts.length -
-      (missesStyle ? 8 : 0) -
-      (ratings[key] === -1 ? 25 : 0) +
-      bonus -
-      Math.abs(weather.temp - ideal) * 0.45 -
-      Math.max(0, bold.size - 1) * 3 +
-      random() * (round === 0 ? 2 : 5) +
-      (ratings[key] ?? 0) * 3
-    options.set(key, { look, score })
-  }
-  sets.forEach(([raw, title, story, event, temp], i) => {
-    const ids = raw.split(' ')
-    if (
-      !ids.every(
-        (id) => byId.has(id) && byId.get(id)!.category === catalog.find((r) => r[0] === id)?.[2],
-      )
-    )
-      return
-    const first =
-      i === 0 &&
-      data.firstDay === day &&
-      round === 0 &&
-      occasion === 'Everyday' &&
-      preferred === 'Any style' &&
-      !pin &&
-      weather.temp >= 15 &&
-      weather.temp <= 21 &&
-      !['Rainy', 'Snowy'].includes(weather.condition) &&
-      !Object.keys(ratings).length &&
-      !items.some(isPersonal)
-    const bonus = first ? 30 : (round === 0 ? 3 : 0) + (event === occasion ? 3 : 0)
-    add(
-      ids.map((id) => byId.get(id)!),
-      bonus,
-      temp,
-      { ids, title, story, occasion },
-    )
-  })
-  const pools = Object.fromEntries(
-    categories.map((cat) => [cat, items.filter((p) => p.category === cat)]),
-  ) as Record<Category, Piece[]>
-  const fixed = pin ? byId.get(pin) : null
-  function pick(c: Category) {
-    if (fixed?.category === c) return fixed
-    const pool = pools[c]
-    return pool[Math.floor(random() * pool.length)]
-  }
-  for (let n = 0; n < 200; n++) {
-    const dress =
-      fixed?.category === 'Dresses' ||
-      (!!pools.Dresses.length &&
-        !['Bottoms', 'Tops'].includes(fixed?.category ?? '') &&
-        (!pools.Tops.length ||
-          !pools.Bottoms.length ||
-          random() < (['Date night', 'Evening'].includes(occasion) ? 0.6 : 0.12)))
-    const outer =
-      !pools.Tops.length ||
-      weather.temp < 14 ||
-      fixed?.category === 'Outerwear' ||
-      random() < (weather.temp > 22 ? 0.03 : 0.24)
-        ? pick('Outerwear')
-        : null
-    if (outer?.id === 'suede' && (dress || fixed?.category === 'Tops')) continue
-    const base = dress
-      ? [pick('Dresses')]
-      : [outer?.id === 'suede' ? null : pick('Tops'), pick('Bottoms')]
-    const parts = [outer, ...base, pick('Shoes'), pick('Bags'), pick('Accessories')].filter(
-      (p): p is Piece => !!p,
-    )
-    add(parts)
-  }
-  if (!options.size) add(fixed ? [fixed] : [items[0]])
-  const out: Look[] = []
-  while (out.length < 5 && options.size) {
-    let best = -Infinity,
-      next!: Look
-    for (const { look, score } of options.values()) {
-      const overlaps = out.map((x) => x.ids.filter((id) => id !== pin && look.ids.includes(id)).length)
-      const adjusted = score - 1.6 * overlaps.reduce((sum, n) => sum + n, 0) - Math.max(0, ...overlaps)
-      if (adjusted > best) {
-        best = adjusted
-        next = look
-      }
-    }
-    out.push(next)
-    options.delete(keyFor(next))
-  }
-  return out
 }
 export function removePieces(data: Data, ids: string[]): Data {
   const keep = (look: Look) => !look.ids.some((x) => ids.includes(x))

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { View, ActivityIndicator, Linking } from 'react-native'
+import { View, Linking, useWindowDimensions } from 'react-native'
 import { canCrop, capture, captureMany, type BatchPhoto, type Capture } from './capture'
 import * as Crypto from 'expo-crypto'
 import { WardrobeStart, ScanStart } from './WardrobeStart'
 import { scanWardrobe } from './scan'
+import type { Size } from './cropGeometry'
+import { PhotoProgress } from './PhotoProgress'
 import { reviewBatch } from './batchDuplicates'
 import { basicCatalog, basicName } from './basics'
 import { matchingBasic, photoForBasic } from './basicPhotos'
@@ -53,6 +55,7 @@ type EditorProps = {
   owned?: Piece[]
   startCrop?: boolean
   startScan?: boolean
+  startOutfit?: boolean
   basics?: () => void
   replace?: Piece
 } & (
@@ -62,9 +65,17 @@ type EditorProps = {
 
 export function Editor(props: EditorProps) {
   const { item, check, onBatch, replace, owned = [] } = props
-  const [scanMode, setScanMode] = useState(!!props.startScan)
-  const [extra, setExtra] = useState(false)
+  const { width } = useWindowDimensions()
+  const [scanMode, setScanMode] = useState<'flat' | 'outfit' | undefined>(
+    props.startOutfit ? 'outfit' : props.startScan ? 'flat' : undefined,
+  )
+  const [preview, setPreview] = useState<string>()
+  const [progress, setProgress] = useState<{ current: number; total: number }>()
+  const [unidentified, setUnidentified] = useState<Capture>()
+  const [extra, setExtra] = useState<Capture>()
   const [batch, setBatch] = useState<BatchPhoto[]>([])
+  // Keep the original hidden after returning from a crop or detail edit.
+  const [scanView, setScanView] = useState({ visible: true, page: 0 })
   const [editing, setEditing] = useState<number>()
   const active = useRef(true)
   useEffect(() => {
@@ -87,31 +98,75 @@ export function Editor(props: EditorProps) {
     warn('')
     setCropping(false)
   }
+  function retryScan(photo?: Capture) {
+    if (photo?.cutoutOnly) setScanMode('outfit')
+    setUnidentified(photo)
+    warn('We couldn’t separate the pieces. Crop one garment or try individual photos.')
+  }
   async function scan(camera: boolean) {
     warn('')
     try {
-      const results = await scanWardrobe(camera, () => working('Finding each piece…'))
+      let frame: { original: string; size: Size } | undefined
+      const results = await scanWardrobe(
+        camera,
+        () => {
+          setUnidentified(undefined)
+          working(scanMode === 'outfit' ? 'Separating your outfit…' : 'Finding each piece…')
+        },
+        scanMode,
+        (original, size) => {
+          frame = { original, size }
+          if (active.current) setPreview(original)
+        },
+      )
       if (!active.current || !results) return
       if (results.length) setBatch(results)
-      else warn('No separate pieces found. Leave more space around each piece or add individual photos.')
+      else if (!frame) retryScan()
+      else
+        retryScan({
+          ...frame,
+          cutoutOnly: scanMode === 'outfit',
+          piece: {
+            id: Crypto.randomUUID(),
+            photo: frame.original,
+            name: '',
+            color: '',
+            material: '',
+            style: 'Casual',
+            category: 'Tops',
+          },
+        })
     } catch (e) {
       if (active.current) warn(e instanceof Error ? e.message : 'Couldn’t scan this photo. Try again.')
     } finally {
-      if (active.current) working('')
+      if (active.current) {
+        setPreview(undefined)
+        working('')
+      }
     }
   }
   async function pickMany() {
     warn('')
     try {
       const results = await captureMany(
-        (current, total) => working(`Checking photo ${current} of ${total}`),
+        (current, total) => {
+          working(`Checking photo ${current} of ${total}`)
+          setProgress({ current, total })
+        },
         () => active.current,
       )
-      if (results && active.current) setBatch([...batch, ...results])
+      if (results && active.current) {
+        const only = !batch.length && results.length === 1 ? results[0].capture : undefined
+        if (only?.cutoutOnly && !only.cutout) return retryScan(only)
+        setBatch([...batch, ...results])
+      }
     } catch {
       warn('Couldn’t open the photo library. Try choosing your photos again.')
     } finally {
-      if (active.current) working('')
+      if (active.current) {
+        setProgress(undefined)
+        working('')
+      }
     }
   }
   function reviewPhoto(index: number) {
@@ -119,9 +174,11 @@ export function Editor(props: EditorProps) {
     if (!shot) return
     setEditing(index)
     showPhoto(shot)
+    if (shot.cutoutOnly && !shot.cutout) setCropping(true)
   }
   function backToPhotos() {
     setDraft(undefined)
+    setCropping(false)
     setEditing(undefined)
     setSource(undefined)
     warn('')
@@ -129,14 +186,24 @@ export function Editor(props: EditorProps) {
   async function pick(camera: boolean, append = false) {
     warn('')
     try {
-      const result = await capture(camera, () => working('Removing background and identifying details…'))
+      const result = await capture(
+        camera,
+        () => working('Identifying your piece…'),
+        setPreview,
+        !!onBatch && !replace && !item,
+      )
       if (!result || !active.current) return
-      if (append) {
+      if (!append && result.cutoutOnly && !result.cutout) return retryScan(result)
+      if (append || (onBatch && (result.outfit || result.cutoutOnly))) {
         const previous =
           source && draft
             ? [{ capture: { ...source, piece: confirmed(draft) }, included: !!draft.name.trim() }]
             : batch
-        setBatch([...previous, { capture: result, included: !!result.piece.name.trim() }])
+        const additions = (result.outfit ?? [result]).map((shot) => ({
+          capture: shot,
+          included: !!shot.piece.name.trim(),
+        }))
+        setBatch([...previous, ...additions])
         backToPhotos()
         return
       }
@@ -156,6 +223,7 @@ export function Editor(props: EditorProps) {
           : 'Couldn’t open that photo. Try a JPEG or PNG.',
       )
     } finally {
+      setPreview(undefined)
       working('')
     }
   }
@@ -169,7 +237,7 @@ export function Editor(props: EditorProps) {
     }
   }
   async function save() {
-    if (!draft?.name.trim()) return
+    if (!draft?.name.trim() || (source?.cutoutOnly && !source.cutout)) return
     const piece = confirmed(draft)
     if (item?.template && item.name === piece.name && piece.color && piece.color !== item.color) {
       const basic = basicCatalog.find((b) => b.template === item.template)
@@ -181,7 +249,11 @@ export function Editor(props: EditorProps) {
       setBatch(
         batch.map((entry, index) =>
           index === editing && source
-            ? { capture: { ...source, piece }, included: true, replaceId }
+            ? {
+                capture: { ...source, piece },
+                included: entry.included || !entry.capture?.piece.name.trim(),
+                replaceId,
+              }
             : entry,
         ),
       )
@@ -204,31 +276,30 @@ export function Editor(props: EditorProps) {
     }
   }
   if (cropping && canCrop(source))
-    return <Crop source={source} done={showPhoto} cancel={() => setCropping(false)} />
-  if (busy)
     return (
-      <View style={[center, { padding: 48, gap: 16 }]}>
-        <ActivityIndicator color={accent} size="large" />
-        <T f="m" style={{ textAlign: 'center' }}>
-          {busy}
-        </T>
-      </View>
+      <Crop
+        source={source}
+        done={showPhoto}
+        cancel={source.cutoutOnly && !source.cutout && !check ? backToPhotos : () => setCropping(false)}
+      />
     )
+  if (busy) return <PhotoProgress status={busy} preview={preview} progress={progress} />
+  if (canCrop(extra)) {
+    return (
+      <Crop
+        source={{ ...extra, crop: undefined }}
+        cancel={() => setExtra(undefined)}
+        done={(shot) => {
+          const piece = { ...shot.piece, id: Crypto.randomUUID() }
+          setBatch([...batch, { capture: { ...shot, piece }, included: true }])
+          setExtra(undefined)
+          setUnidentified(undefined)
+          warn('')
+        }}
+      />
+    )
+  }
   if (batch.length && onBatch && editing === undefined) {
-    const group = scanMode ? batch[0].capture : undefined
-    if (extra && canCrop(group)) {
-      return (
-        <Crop
-          source={{ ...group, crop: undefined }}
-          cancel={() => setExtra(false)}
-          done={(shot) => {
-            const piece = { ...shot.piece, id: Crypto.randomUUID() }
-            setBatch([...batch, { capture: { ...shot, piece }, included: true }])
-            setExtra(false)
-          }}
-        />
-      )
-    }
     return (
       <BatchReview
         owned={owned}
@@ -238,10 +309,14 @@ export function Editor(props: EditorProps) {
         back={() => {
           warn('')
           setBatch([])
+          setScanView({ visible: true, page: 0 })
         }}
         onBatch={onBatch}
         errorText={error}
-        addExtra={canCrop(group) ? () => setExtra(true) : undefined}
+        scanned={!!scanMode}
+        scanView={scanView}
+        setScanView={setScanView}
+        addExtra={setExtra}
         camera={() => pick(true, true)}
         library={pickMany}
       />
@@ -258,15 +333,20 @@ export function Editor(props: EditorProps) {
         </Tap>
       )}
       {!!error && <T color="#904530">{error}</T>}
+      {unidentified && canCrop(unidentified) && (
+        <Action secondary icon={CropIcon} label="Crop one piece" on={() => setExtra(unidentified)} />
+      )}
       {!clean && canCrop(source) && !source.piece.name && (
         <T color={muted} size={14}>
-          We couldn’t identify this photo. Crop around one item or enter the details manually.
+          {source.cutoutOnly
+            ? 'We couldn’t isolate a garment. Crop around one piece and leave faces outside the frame.'
+            : 'We couldn’t identify this photo. Crop around one item or enter the details manually.'}
         </T>
       )}
       {draft ? (
         <>
           <View style={{ backgroundColor: tile, height: 174, borderRadius: 17, padding: 12 }}>
-            <Photo key={draft.photo} item={draft} />
+            <Photo key={draft.photo} item={draft} shadow={!!clean && draft.photo === clean} />
           </View>
           {!item && source && (canCrop(source) || clean) && (
             <View
@@ -302,7 +382,7 @@ export function Editor(props: EditorProps) {
                   </T>
                 </Tap>
               )}
-              {!!clean && !!uncut && (
+              {!!clean && !!uncut && !source.cutoutOnly && (
                 <Tap
                   label="Toggle background"
                   style={[center, { minHeight: 38 }]}
@@ -404,7 +484,7 @@ export function Editor(props: EditorProps) {
                           : 'Add to wardrobe'
                 }
                 on={save}
-                disabled={!draft.name.trim()}
+                disabled={!draft.name.trim() || (!!source?.cutoutOnly && !clean)}
               />
             </View>
           </SheetFooter>
@@ -412,37 +492,66 @@ export function Editor(props: EditorProps) {
       ) : scanMode ? (
         <ScanStart
           pick={scan}
+          mode={scanMode}
           back={() => {
             warn('')
-            setScanMode(false)
+            setUnidentified(undefined)
+            setScanMode(undefined)
           }}
         />
       ) : (
         <>
-          {onBatch && props.basics && (
-            <WardrobeStart
-              basics={props.basics}
-              scan={() => {
-                warn('')
-                setScanMode(true)
-              }}
-            />
-          )}
-          <View style={{ gap: 7 }}>
+          <View style={{ gap: 8 }}>
             <T f="s" size={17}>
-              {replace ? replace.name : 'One item per photo'}
+              {replace ? replace.name : 'Single items or outfits'}
             </T>
             <T size={14} color={muted} style={{ lineHeight: 20 }}>
               {replace
                 ? 'Swap the reference image for your photo. Your saved outfits and plans will stay together.'
-                : 'We’ll remove the background and suggest details for each piece.'}
+                : 'We’ll separate the clothes and suggest details. Crop out faces before uploading.'}
             </T>
           </View>
           <View style={{ gap: 10 }}>
-            <Action icon={Camera} label="Take a photo" on={() => pick(true)} />
-            <Action icon={Images} secondary label="Choose photo" on={() => pick(false)} />
+            <View style={[row, { gap: 9 }]}>
+              <Action
+                icon={Camera}
+                label="Take a photo"
+                caption={width < 380 ? 'Camera' : undefined}
+                on={() => pick(true)}
+                style={{ flex: 1, paddingHorizontal: 5 }}
+              />
+              <Action
+                icon={Images}
+                secondary
+                label="Choose photo"
+                caption={width < 380 ? 'Library' : undefined}
+                on={() => pick(false)}
+                style={{ flex: 1, paddingHorizontal: 5 }}
+              />
+            </View>
             {onBatch && <Action secondary icon={CopyPlus} label="Add multiple photos" on={pickMany} />}
           </View>
+          {onBatch && props.basics && (
+            <View style={{ gap: 11 }}>
+              <View style={[row, { gap: 13 }]}>
+                <T f="s" size={15}>
+                  More ways to add
+                </T>
+                <View style={{ flex: 1, backgroundColor: line, height: 1 }} />
+              </View>
+              <WardrobeStart
+                basics={props.basics}
+                scan={() => {
+                  warn('')
+                  setScanMode('flat')
+                }}
+                outfit={() => {
+                  warn('')
+                  setScanMode('outfit')
+                }}
+              />
+            </View>
+          )}
         </>
       )}
     </>
