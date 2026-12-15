@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Heart,
   Layers3,
+  LockKeyhole,
   Shirt,
   Sparkles,
   ThumbsDown,
@@ -34,6 +35,8 @@ import {
   muted,
   accent,
   line,
+  lilac,
+  tile,
   row,
   spread,
   center,
@@ -188,12 +191,17 @@ export function Collage({
     </View>
   )
 }
-type TodayProps = {
+type KeepControls = {
+  pinned?: Piece
+  kept: readonly string[]
+  toggleKeep: (id: string) => void
+  clearKept: () => void
+}
+type TodayProps = KeepControls & {
   data: Data
   looks: Look[]
   index: number
   style: Style
-  pinned?: Piece
   setIndex: (n: number) => void
   generating: boolean
   generate: () => void
@@ -203,6 +211,86 @@ type TodayProps = {
   unpin: () => void
   onItem: (p: Piece) => void
 }
+function KeepPieces({ items, pinned, kept, toggleKeep, clearKept }: KeepControls & { items: Piece[] }) {
+  const { width } = useWindowDimensions()
+  const small = width < 600
+  const locks = kept.length + Number(!!pinned)
+  const tiny = width < 360 && items.length === 6
+  return (
+    <View style={{ gap: 6, marginTop: small ? 10 : 14 }}>
+      <View style={[spread, { minHeight: 28, gap: 6 }]}>
+        <View style={[row, { gap: 7, flexShrink: 1 }]} accessibilityLiveRegion="polite">
+          <LockKeyhole size={15} color={accent} strokeWidth={2} />
+          <T f="s" size={14} color={locks ? accent : ink} style={{ flexShrink: 1 }}>
+            {locks ? 'Keeping ' + locks + (locks === 1 ? ' piece' : ' pieces') : 'Choose pieces to keep'}
+          </T>
+        </View>
+        {!!locks && (
+          <Tap
+            label="Unlock all pieces"
+            on={clearKept}
+            style={[row, { gap: 4, paddingHorizontal: 3, minHeight: 28 }]}
+          >
+            <T size={13} color={muted} f="m">
+              Clear all
+            </T>
+            <X size={14} color={muted} />
+          </Tap>
+        )}
+      </View>
+      <View style={[row, { gap: tiny ? 4 : small ? 7 : 9 }]}>
+        {items.map((item) => {
+          const locked = pinned?.id === item.id || kept.includes(item.id)
+          return (
+            <Tap
+              key={item.id}
+              label={(locked ? 'Unlock ' : 'Keep ') + item.name}
+              selected={locked}
+              on={() => toggleKeep(item.id)}
+              style={[
+                center,
+                {
+                  flex: 1,
+                  maxWidth: small ? 60 : 68,
+                  height: small ? 49 : 57,
+                  padding: tiny ? 3 : 5,
+                  borderWidth: 1.5,
+                  borderColor: locked ? accent : 'transparent',
+                  backgroundColor: locked ? lilac : tile,
+                  borderRadius: 12,
+                },
+              ]}
+              hover={{ borderColor: locked ? accent : '#cbb2ec', backgroundColor: lilac }}
+            >
+              <Photo item={item} />
+              {locked && (
+                <View
+                  style={[
+                    center,
+                    {
+                      position: 'absolute',
+                      right: -3,
+                      top: -4,
+                      width: 19,
+                      height: 19,
+                      backgroundColor: accent,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: 'white',
+                    },
+                  ]}
+                >
+                  <LockKeyhole size={11} color="white" strokeWidth={2.2} />
+                </View>
+              )}
+            </Tap>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
 export function DailyCard(props: TodayProps) {
   const { data, looks, index, setIndex, generate, save, open, onItem, pinned, unpin, rate } = props
   const look = looks[index]
@@ -234,6 +322,30 @@ export function DailyCard(props: TodayProps) {
     },
   })
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
+  const preferences = (
+    <View style={[row, { gap: 14, marginTop: small ? 16 : 17 }]}>
+      <Selector
+        name="Occasion"
+        value={data.occasion}
+        icon={CalendarIcon}
+        on={() => open('occasion')}
+        small={narrow}
+      />
+      <Selector name="Style" value={props.style} icon={Shirt} on={() => open('style')} small={narrow} />
+    </View>
+  )
+  const plan = (
+    <Round
+      icon={planned ? Check : CalendarPlus}
+      label="Plan outfit"
+      on={() => open('plan')}
+      glyph={20}
+      plain
+      active={planned}
+      size={34}
+      style={{ marginRight: -5 }}
+    />
+  )
   return (
     <View
       style={{
@@ -338,62 +450,58 @@ export function DailyCard(props: TodayProps) {
           flexGrow: 1,
           flexBasis: stack ? 'auto' : 0,
           justifyContent: 'center',
-          paddingHorizontal: small ? 20 : narrow ? 30 : 42,
-          paddingVertical: small ? 21 : narrow ? 22 : 27,
+          paddingHorizontal: small ? 16 : narrow ? 26 : 36,
+          paddingVertical: small ? 15 : narrow ? 17 : 22,
         }}
       >
-        <View style={[spread, { marginBottom: small ? 7 : 10 }]}>
-          <View style={[row, { gap: 8, flexShrink: 1 }]}>
-            <Sparkles color={accent} fill="#e1d4ff" size={19} strokeWidth={1.8} />
-            <T f="b" size={12} color={accent} lines={1} style={{ letterSpacing: 1.55, flexShrink: 1 }}>
-              {pinned
-                ? 'STYLING ' + pinned.name.toUpperCase()
-                : index === 0
-                  ? 'TODAY’S PICK'
-                  : 'FOR YOU'}
-            </T>
-            {pinned && <Round label="Unpin item" icon={X} size={25} glyph={16} on={unpin} />}
+        {(!small || pinned) && (
+          <View style={[spread, { marginBottom: small ? 7 : 6 }]}>
+            <View style={[row, { gap: 8, flexShrink: 1 }]}>
+              <Sparkles color={accent} fill="#e1d4ff" size={19} strokeWidth={1.8} />
+              <T f="b" size={12} color={accent} lines={1} style={{ letterSpacing: 1.55, flexShrink: 1 }}>
+                {pinned
+                  ? 'STYLING ' + pinned.name.toUpperCase()
+                  : index === 0
+                    ? 'TODAY’S PICK'
+                    : 'FOR YOU'}
+              </T>
+              {pinned && <Round label="Unpin item" icon={X} size={25} glyph={16} on={unpin} />}
+            </View>
+            {!small && plan}
           </View>
-          <Round
-            icon={planned ? Check : CalendarPlus}
-            label="Plan outfit"
-            on={() => open('plan')}
-            glyph={20}
-            plain
-            active={planned}
-            size={34}
-            style={{ marginRight: -5 }}
-          />
+        )}
+        <View style={[spread, { gap: 6 }]}>
+          <T
+            f="h"
+            size={small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
+            style={{ flexShrink: 1, lineHeight: small ? 36 : 49 }}
+          >
+            {look.title}
+          </T>
+          {small && plan}
         </View>
-        <T f="h" size={small ? 32 : narrow ? 35 : 40} style={{ lineHeight: small ? 41 : 49 }}>
-          {look.title}
-        </T>
-        <T size={small ? 15 : 16} color="#6a686e" style={{ lineHeight: small ? 22 : 25, marginTop: 9 }}>
+        <T
+          size={small ? 14 : 16}
+          color="#6a686e"
+          style={{ lineHeight: small ? 20 : 24, marginTop: small ? 5 : 8 }}
+        >
           {look.story}
         </T>
-        <View style={[row, { gap: 14, marginTop: small ? 21 : narrow ? 22 : 26 }]}>
-          <Selector
-            name="Occasion"
-            value={data.occasion}
-            icon={CalendarIcon}
-            on={() => open('occasion')}
-            small={narrow}
-          />
-          <Selector
-            name="Style"
-            value={props.style}
-            icon={Shirt}
-            on={() => open('style')}
-            small={narrow}
-          />
-        </View>
-        <View style={[row, { gap: 12, marginTop: 19 }]}>
+        {!small && preferences}
+        <KeepPieces
+          items={items}
+          pinned={pinned}
+          kept={props.kept}
+          toggleKeep={props.toggleKeep}
+          clearKept={props.clearKept}
+        />
+        <View style={[row, { gap: 12, marginTop: small ? 15 : 20 }]}>
           <Action
             disabled={props.generating}
             label={props.generating ? 'Styling…' : 'Generate outfit'}
             icon={Sparkles}
             on={generate}
-            style={{ flex: 1, height: 53, borderRadius: 14 }}
+            style={{ flex: 1, height: small ? 47 : 51, borderRadius: 14, paddingHorizontal: 8 }}
           />
           <Round
             icon={Heart}
@@ -401,23 +509,25 @@ export function DailyCard(props: TodayProps) {
             fill
             label={saved ? 'Remove from saved' : 'Save outfit'}
             on={save}
-            size={53}
+            size={small ? 47 : 51}
             glyph={22}
             style={{ borderRadius: 14, borderColor: '#dedce0' }}
           />
         </View>
+        {small && preferences}
         <View
           style={[
             spread,
             {
               borderTopWidth: 1,
               borderTopColor: line,
-              marginTop: small ? 20 : 24,
-              paddingTop: small ? 16 : 18,
+              marginTop: small ? 17 : 19,
+              paddingTop: small ? 12 : 14,
+              gap: 7,
             },
           ]}
         >
-          <T size={14} color={muted}>
+          <T size={14} color={muted} style={{ flexShrink: 1 }}>
             {rating === 1
               ? 'More looks like this'
               : rating === -1

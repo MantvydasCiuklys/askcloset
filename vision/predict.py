@@ -4,7 +4,7 @@ from pathlib import Path
 from functools import lru_cache
 import numpy as np
 import onnxruntime as rt
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageOps
 
 ROOT = Path(__file__).parent / 'models'
 Image.MAX_IMAGE_PIXELS = 18_000_000
@@ -91,16 +91,38 @@ def pixels(img,mean,std):
     data = (np.array(img)/255.-mean)/std
     return data.transpose(2,0,1)[None].astype('float32')
 
+
+def has_cutout(image):
+    # A rounded screenshot corner or a single transparent pixel is not
+    # evidence that the garment itself has already been isolated.
+    return sum(image.getchannel('A').histogram()[:30]) > image.width * image.height * .02
+
+
 def cutout(image, model=None):
-    if image.getchannel('A').getextrema()[0] < 30:
+    if has_cutout(image):
         return image
-    small = image.convert('RGB').resize((320,320),Image.Resampling.LANCZOS)
+    original = image.getchannel('A')
+    small = Image.new('RGB', image.size, 'white')
+    small.paste(image, mask=original)
+    small = small.resize((320,320),Image.Resampling.LANCZOS)
     x = pixels(small,[.485,.456,.406],[.229,.224,.225])
     mask = (model or session('u2netp.onnx')).run(None,{'input.1':x})[0].squeeze()
     mask = np.clip((mask-.12)/.76,0,1)
     if .015 < (mask > .4).mean() < .97:
-        image.putalpha(Image.fromarray((mask*255).astype('uint8')).resize(image.size,Image.Resampling.LANCZOS))
+        matte = Image.fromarray((mask*255).astype('uint8')).resize(image.size,Image.Resampling.LANCZOS)
+        image.putalpha(ImageChops.darker(matte, original))
     return image
+
+
+def encode_cutout(image):
+    # Transparent PNG pixels still carry RGB data. Remove hidden background
+    # content and faint halos left by resampling the alpha channel.
+    clean = image.copy()
+    clean.paste((0, 0, 0, 0), mask=image.getchannel('A').point(lambda alpha: 255 if alpha < 12 else 0))
+    out = io.BytesIO()
+    clean.save(out, format='PNG', optimize=False)
+    return base64.b64encode(out.getvalue()).decode()
+
 
 def visual_features(img, model):
     stage = Image.new('RGB',img.size,'white')
@@ -164,7 +186,9 @@ def describe(img, model):
     elif shade == 'Charcoal' and abs(r-g) < 12 and min(r,g) - b > 14: shade='Olive'
     elif r>90 and max(g,b)<.22*r and np.percentile(fg[:,0],90)>130: shade='Red'
     elif r>g+26 and r>b+24 and r<125 and g-b<9: shade='Burgundy'
-    elif r>g+15 and g>b+7 and r<120: shade='Brown'
+    # Warm mid-browns can land nearest the olive swatch in brightness.
+    # A clear red lead distinguishes them from muted greens and khaki.
+    elif (r>g+15 and g>b+7 and r<120) or (shade=='Olive' and r<155 and r-g>18): shade='Brown'
     elif label in ['necklace','earrings'] and r>b+28: shade='Gold'
     elif r>190 and r-b>64 and g-b>42: shade='Yellow'
     elif label in ['jeans','denim jacket'] and b-r>12 and b>g: shade='Blue'
@@ -197,13 +221,13 @@ def analyze(file, model=None):
     if img is None:
         raise ValueError('No clear subject in the photo')
     clean = cutout(img)
+    if not has_cutout(clean):
+        raise ValueError('No clear garment. Crop the photo or check the item manually.')
     box = clean.getchannel('A').point(lambda p: 255 if p>60 else 0).getbbox()
     if not box: raise ValueError('No subject')
     clean = clean.crop(box)
     clean.thumbnail((850,850),Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    clean.save(out,format='PNG',optimize=False)
-    return {**describe(clean,model or session('vision.onnx')), 'photo':base64.b64encode(out.getvalue()).decode()}
+    return {**describe(clean,model or session('vision.onnx')), 'photo':encode_cutout(clean)}
 
 if __name__ == '__main__':
     print(json.dumps(analyze(sys.stdin.buffer)))

@@ -27,9 +27,9 @@ app.UseStaticFiles(new StaticFileOptions{FileProvider=web});
 app.MapWardrobes(db, clerk, container);
 
 app.MapPost("/api/analyze", (HttpContext ctx, Photo body, PhotoWorkers workers) =>
-    workers.Analyze(body.Image, false, ctx.RequestAborted));
+    workers.Analyze(body.Image, body.Mode == "auto" ? PhotoMode.Auto : PhotoMode.Single, ctx.RequestAborted));
 app.MapPost("/api/scan", (HttpContext ctx, Photo body, PhotoWorkers workers) =>
-    workers.Analyze(body.Image, true, ctx.RequestAborted));
+    workers.Analyze(body.Image, body.Mode == "outfit" ? PhotoMode.Outfit : PhotoMode.FlatLay, ctx.RequestAborted));
 
 var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
 app.MapPost("/api/stylist", (Selection s, CancellationToken stop)=>Refine.Choose(s,http,config,stop));
@@ -50,4 +50,4 @@ app.MapGet("/api/weather",async (string city)=>{
 });
 app.MapFallbackToFile("index.html",new StaticFileOptions{FileProvider=web});
 app.Run();
-record Photo(string Image);
+record Photo(string Image, string? Mode = null);

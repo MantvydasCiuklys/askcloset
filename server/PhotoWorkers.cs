@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 
+enum PhotoMode : byte { Single, FlatLay, Outfit, Auto }
+
 // Each worker serves exactly one caller at a time. Reuse the most recently
 // released process first so a sequential import only loads the models once.
 sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifetime,
@@ -12,12 +14,12 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
     private readonly string python = config["FORMA_PYTHON"] ??
         Path.Combine(Directory.GetCurrentDirectory(), ".venv/bin/python");
 
-    public async Task<IResult> Analyze(string image, bool scan, CancellationToken aborted)
+    public async Task<IResult> Analyze(string image, PhotoMode mode, CancellationToken aborted)
     {
         if (string.IsNullOrWhiteSpace(image)) return Results.BadRequest();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
             aborted, lifetime.ApplicationStopping);
-        timeout.CancelAfter(TimeSpan.FromSeconds(scan ? 45 : 35));
+        timeout.CancelAfter(TimeSpan.FromSeconds(mode is PhotoMode.FlatLay or PhotoMode.Outfit ? 45 : 35));
         var stop = timeout.Token;
 
         if (!await capacity.WaitAsync(3000, stop)) return Results.StatusCode(429);
@@ -31,7 +33,7 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
                 {
                     stop.ThrowIfCancellationRequested();
                     process = Acquire();
-                    var result = await Exchange(process, bytes, scan, stop);
+                    var result = await Exchange(process, bytes, mode, stop);
                     lock (idle)
                     {
                         stop.ThrowIfCancellationRequested();
@@ -83,13 +85,13 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
         return process;
     }
 
-    private static async Task<byte[]> Exchange(Process process, byte[] image, bool scan, CancellationToken stop)
+    private static async Task<byte[]> Exchange(Process process, byte[] image, PhotoMode mode, CancellationToken stop)
     {
         using var cancel = stop.Register(() => Kill(process));
         var input = process.StandardInput.BaseStream;
         var output = process.StandardOutput.BaseStream;
         byte[] header = new byte[5];
-        header[0] = scan ? (byte)1 : (byte)0;
+        header[0] = (byte)mode;
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(1), image.Length);
         await input.WriteAsync(header, stop);
         await input.WriteAsync(image, stop);

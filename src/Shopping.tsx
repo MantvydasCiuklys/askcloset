@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Sparkles,
   Camera,
-  Crop,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -12,7 +11,6 @@ import {
   Pencil,
   Plus,
   Bookmark,
-  X,
   Check,
   Shirt,
   Link2,
@@ -23,7 +21,7 @@ import {
 } from 'lucide-react-native'
 import { isPersonal, type Piece, type Data, type Look } from './stylist'
 import { checkPurchase, examples, type Idea } from './purchase'
-import { capture, canCrop, type Capture } from './capture'
+import { capture, type Capture } from './capture'
 import { upload } from './service'
 import { Editor } from './Forms'
 import { ShoppingLook } from './ShoppingLook'
@@ -61,6 +59,8 @@ import {
   asEntry,
   type Session,
 } from './checks'
+import * as Crypto from 'expo-crypto'
+import { ChooseGarment, CheckedPhoto, QuickMatches, PhotoDetail } from './ShopPhoto'
 import { PhotoDrop } from './PhotoDrop'
 import { RecentChecks, CheckPrompt } from './ShoppingHeader'
 type Props = {
@@ -93,6 +93,7 @@ type Panel =
   | 'breakdown'
   | 'wishlistCompare'
   | 'recentCompare'
+  | 'selectGarment'
   | 'clear'
 function Counter({ n }: { n: number }) {
   return (
@@ -265,7 +266,11 @@ export function Shopping({
   function showPhoto(shot: Capture, url?: string) {
     setPreview(undefined)
     setLoading(undefined)
-    if (!shot.cutout) {
+    if (shot.outfit?.length) {
+      setDraft(shot)
+      setDraftUrl(url)
+      setPanel('selectGarment')
+    } else if (!shot.cutout) {
       setDraft(shot)
       setDraftUrl(url)
       setPanel('edit')
@@ -278,7 +283,7 @@ export function Shopping({
   async function pick(camera: boolean, url?: string) {
     warn('')
     try {
-      const shot = await capture(camera, startPhoto, setPreview)
+      const shot = await capture(camera, startPhoto, setPreview, true)
       if (shot && mounted.current) showPhoto(shot, url)
     } catch (e) {
       if (!mounted.current) return
@@ -347,53 +352,21 @@ export function Shopping({
     : decision.explanation
   const sharedLink = session.shared ?? link
   const url = productLink(sharedLink)
+  const otherPieces = check?.outfit?.length
+    ? () => {
+        setDraft(check)
+        setDraftUrl(session.url)
+        setPanel('selectGarment')
+      }
+    : undefined
   const selector = check ? (
-    <View style={[row, { gap: small ? 6 : 10 }]}>
-      <Tap label="View checked photo" on={() => setPanel('store')} style={[row, { gap: 8 }]}>
-        {!otherChecks.length ? (
-          <Thumb p={candidate} size={small ? 36 : 48} />
-        ) : (
-          <Shirt size={17} color={accent} />
-        )}
-        <T f="m" size={small ? 13 : 15}>
-          {existing?.status === 'wish' ? 'Wishlist item' : 'Your photo'}
-        </T>
-      </Tap>
-      {canCrop(check) && (
-        <Tap
-          label="Crop store photo"
-          on={() => edit(true)}
-          style={[
-            row,
-            center,
-            {
-              gap: 6,
-              height: small ? 32 : 36,
-              minWidth: small ? 32 : 36,
-              borderRadius: 22,
-              borderWidth: 1,
-              borderColor: line,
-              paddingHorizontal: small ? 0 : 12,
-            },
-          ]}
-        >
-          <Crop size={16} color={ink} />
-          {!small && (
-            <T f="m" size={14}>
-              Crop
-            </T>
-          )}
-        </Tap>
-      )}
-      <Round
-        icon={Pencil}
-        label="Edit detected details"
-        size={small ? 32 : 36}
-        glyph={15}
-        on={() => edit()}
-      />
-      <Round icon={X} label="Discard check" size={small ? 32 : 36} glyph={17} on={discard} />
-    </View>
+    <CheckedPhoto
+      shot={check}
+      saved={existing?.status === 'wish'}
+      inspect={() => setPanel('store')}
+      edit={edit}
+      discard={discard}
+    />
   ) : (
     <View style={[row, { gap: small ? 4 : 9 }]}>
       {w >= 375 && (
@@ -621,9 +594,36 @@ export function Shopping({
               ]}
             >
               {selector}
-              {source}
+              {!check && source}
             </View>
           )}
+          {check &&
+            (!!count ? (
+              <QuickMatches
+                scope={source}
+                choose={otherPieces}
+                hasCategory={wardrobe.some((p) => p.category === candidate.category)}
+                similar={similar.length}
+                pairs={pairs.length}
+                looks={coverage.complete}
+                show={(part) => setPanel(part)}
+              />
+            ) : (
+              <View style={[spread, { marginBottom: 10, gap: 6, flexWrap: 'wrap' }]}>
+                {otherPieces && (
+                  <Tap
+                    label="Pick another piece from this photo"
+                    on={otherPieces}
+                    style={{ paddingVertical: 6 }}
+                  >
+                    <T color={accent} f="s" size={14}>
+                      Other pieces
+                    </T>
+                  </Tap>
+                )}
+                {source}
+              </View>
+            ))}
           {check && suggested && (
             <View
               style={[
@@ -693,7 +693,6 @@ export function Shopping({
             setPage={(page) => setSession({ ...session, page })}
             alternative={replacement}
             sample={demo}
-            source={!stack && check ? source : undefined}
             inspectSimilar={() => {
               if (similar[0]) detail(similar[0].piece, 'compare')
             }}
@@ -1054,16 +1053,45 @@ export function Shopping({
           <Action label="Cancel" secondary on={close} />
         </Sheet>
       )}
+      {panel === 'selectGarment' && draft?.outfit && (
+        <ChooseGarment
+          source={draft}
+          choices={draft.outfit.filter((shot) => !data.items.some((p) => p.id === shot.piece.id))}
+          select={(shot) => {
+            const id = shot.piece.id
+            if (recent.some((row) => row.check.piece.id === id)) change(switchCheck(session, id))
+            else {
+              const stored = data.shopping?.find((entry) => entry.piece.id === id)
+              const check = stored
+                ? { piece: stored.piece, original: stored.piece.photo ?? '' }
+                : { ...shot, outfit: draft.outfit }
+              change(openCheck(session, { check, url: stored?.url ?? draftUrl, focus: stored?.focus }))
+            }
+          }}
+          crop={() => {
+            setDraft({
+              original: draft.original,
+              size: draft.size,
+              cutoutOnly: true,
+              outfit: draft.outfit,
+              piece: {
+                id: Crypto.randomUUID(),
+                photo: draft.original,
+                name: '',
+                color: '',
+                category: 'Tops',
+                material: '',
+                style: 'Casual',
+              },
+            })
+            setPanel('crop')
+          }}
+          close={close}
+        />
+      )}
       {panel === 'store' && (
         <Sheet title={candidate.name} close={close}>
-          <View style={{ height: 230, backgroundColor: lilac, padding: 15, borderRadius: 18 }}>
-            <Photo item={candidate} shadow />
-          </View>
-          <T color={muted}>
-            {[candidate.category, candidate.color, candidate.material, candidate.style]
-              .filter(Boolean)
-              .join(' · ')}
-          </T>
+          <PhotoDetail shot={check} candidate={candidate} />
           {check && <Action label="Edit item details" on={edit} icon={Pencil} secondary />}
         </Sheet>
       )}

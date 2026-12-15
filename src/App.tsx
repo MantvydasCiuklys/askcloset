@@ -90,6 +90,7 @@ import {
   refine,
 } from './service'
 import { DailyCard, Collage } from './Outfit'
+import { outfitSignature } from './dailyRanking'
 import { Clothes, Saved, Planner, Calendar, Empty } from './Collection'
 import { WardrobeStart } from './WardrobeStart'
 import { Basics } from './BasicsPicker'
@@ -124,6 +125,7 @@ type ModalName =
   | 'swap'
   | 'add'
   | 'scan'
+  | 'outfitScan'
   | 'basics'
   | 'replace'
 const fonts = {
@@ -269,6 +271,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const [data, setData] = useState(initial)
   const [style, setStyle] = useState<Style>(data.preference)
   const [pin, setPin] = useState<string>()
+  const [kept, setKept] = useState<string[]>([])
+  const stylingRequest = useRef(0)
   const [looks, setLooks] = useState<Look[]>(() => recommend(data, style, undefined, 0))
   const [index, setIndex] = useState(0)
   const [tab, setTab] = useState<Tab>('Shopping')
@@ -306,7 +310,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const collection = viewingSamples ? samples : personal
   const todayItems = stylingItems(data.items, pin ?? look?.ids[0])
   const todaySamples = !!todayItems.length && !isPersonal(todayItems[0])
-  const hint = !todaySamples && wardrobeHint(todayItems)
+  const hint = !todaySamples && wardrobeHint(todayItems, pin ? [pin, ...kept] : kept)
   const swapPool = item
     ? stylingItems(data.items, item.id).filter(
         (p) => !p.laundry && p.category === item.category && p.id !== item.id,
@@ -361,6 +365,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     })
   }
   function go(t: Tab) {
+    cancelStyling()
     close()
     setTab(t)
     setDetail(undefined)
@@ -394,9 +399,24 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     const sub = Linking.addEventListener('url', handle)
     return () => sub.remove()
   }, [])
-  function refresh(d: Data, sty: Style, id: string | undefined) {
+  // A slow response may refer to a different outfit, a previous selection
+  // or a wardrobe the shopper has since edited.
+  function cancelStyling() {
+    stylingRequest.current++
+    setGenerating(false)
+  }
+  function refresh(d: Data, sty: Style, id: string | undefined, keep = kept) {
+    cancelStyling()
     round.current = 0
-    const choices = recommend(d, sty, id, 0)
+    const available = stylingItems(d.items, id ?? keep[0])
+    let valid = keep.filter((key) => available.some((p) => p.id === key && !p.laundry))
+    let choices = recommend(d, sty, id, 0, undefined, valid)
+    // An edit can change a garment's category, making a pair impossible.
+    if (!choices.length && valid.length) {
+      valid = []
+      choices = recommend(d, sty, id, 0)
+    }
+    setKept(valid)
     setLooks(choices)
     setStyle(sty)
     setPin(id)
@@ -404,19 +424,51 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     setDetail(undefined)
     close()
   }
-  async function generate() {
-    const choices = recommend(data, style, pin, ++round.current)
-    if (choices.length && look) {
-      const match = choices.findIndex((c) => keyFor(c) === keyFor(look))
-      if (choices.length === 1 && match >= 0) return notify('Add more pieces to unlock new combinations')
-      const previous = match >= 0 ? choices.splice(match, 1) : []
-      setGenerating(true)
-      const picks = await refine(data, style, choices).catch(() => choices)
-      setGenerating(false)
-      if (round.current === 0) return
-      setLooks([...picks, ...previous])
+  function alternatives(choices: Look[], fixed: string | undefined, keep: string[]) {
+    const required = new Set(fixed ? [fixed, ...keep] : keep)
+    const signature = (l: Look) => outfitSignature(partOf(data.items, l), required)
+    const current = signature(look)
+    return choices.filter((l) => signature(l) !== current)
+  }
+  function choosePieces(next: string[], fixed: string | undefined) {
+    if (!look) return
+    cancelStyling()
+    const choices = recommend(data, style, fixed, 0, undefined, next)
+    if (!choices.length) return notify('Try a different combination of pieces.')
+    round.current = 0
+    setKept(next)
+    setPin(fixed)
+    // Keep the current outfit on screen while the user picks more pieces.
+    // Releasing the last sample pin restores their own wardrobe.
+    if (todaySamples && personal.length && !fixed && !next.length) {
+      setLooks(choices)
       setIndex(0)
+    } else {
+      const other = alternatives(choices, fixed, next).slice(0, 4)
+      const currentIndex = Math.min(index, other.length)
+      other.splice(currentIndex, 0, look)
+      setLooks(other)
+      setIndex(currentIndex)
     }
+  }
+  async function generate() {
+    if (!look || generating) return
+    const request = ++stylingRequest.current
+    const options = recommend(data, style, pin, ++round.current, undefined, kept)
+    const choices = alternatives(options, pin, kept)
+    if (!choices.length)
+      return notify(
+        kept.length || pin
+          ? 'Try unlocking a piece for more options.'
+          : 'Add more pieces to unlock new combinations',
+      )
+    setGenerating(true)
+    const picks = await refine(data, style, choices).catch(() => choices)
+    if (stylingRequest.current !== request) return
+    setGenerating(false)
+    setLooks(data.ratings[keyFor(look)] < 0 ? picks : [...picks.slice(0, 4), look])
+    setIndex(0)
+    if (mobile) scroller.current?.scrollTo({ y: 0, animated: true })
   }
   useEffect(() => {
     let active = true
@@ -436,7 +488,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     return () => {
       active = false
     }
-  }, [data, style, pin])
+  }, [data, style, pin, kept])
   function toggle(l: Look) {
     const saved = data.saved.filter((s) => keyFor(s) !== keyFor(l))
     const add = saved.length === data.saved.length
@@ -445,6 +497,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     notify(add ? 'Outfit saved' : 'Removed from saved')
   }
   function rate(n: number) {
+    cancelStyling()
     const key = keyFor(look),
       ratings = { ...data.ratings }
     if (ratings[key] === n) delete ratings[key]
@@ -490,7 +543,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     const next = { ...data, items }
     change(next)
     setBrowseSamples(false)
-    refresh(next, style, personal.some((p) => p.id === pin) ? pin : undefined)
+    refresh(next, style, personal.some((p) => p.id === pin) ? pin : undefined, todaySamples ? [] : kept)
     setSession(personalChecks)
     notify(
       added < pieces.length
@@ -530,6 +583,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       next,
       style,
       (p.laundry && pin === p.id) || (!exists && !personal.some((x) => x.id === pin)) ? undefined : pin,
+      !exists && todaySamples ? [] : kept,
     )
     if (boughtLook) setSavedPage('Outfits')
     notify(exists ? 'Item updated' : boughtLook ? 'Item added and outfit saved' : 'Added to wardrobe')
@@ -542,7 +596,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     next.shopping = entries.filter((e) => !ids.includes(e.piece.id))
     const removedPhotos = data.items.flatMap((p) => (p.photo && ids.includes(p.id) ? [p.photo] : []))
     change(next, removedPhotos)
-    refresh(next, style, undefined)
+    refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
     notify(ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared')
   }
   const nav = (
@@ -762,7 +816,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           )}
           {tab === 'Today' && (
             <>
-              <View style={[spread, { marginBottom: small ? 19 : 22, gap: 6 }]}>
+              <View style={[spread, { marginBottom: small ? 12 : 22, gap: 6 }]}>
                 <View style={[row, { gap: small ? 5 : 12, flexShrink: 1 }]}>
                   <T
                     f="h"
@@ -781,17 +835,24 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 <View
                   style={[
                     row,
-                    { gap: 10, marginBottom: 15, backgroundColor: lilac, padding: 12, borderRadius: 14 },
+                    {
+                      gap: 10,
+                      marginBottom: small ? 12 : 15,
+                      backgroundColor: lilac,
+                      paddingVertical: small ? 6 : 12,
+                      paddingHorizontal: 12,
+                      borderRadius: 14,
+                    },
                   ]}
                 >
                   <Shirt size={18} color={accent} />
                   <T size={14} f="m" style={{ flex: 1, lineHeight: 20 }}>
-                    {todaySamples ? 'Styling the sample wardrobe' : hint}
+                    {todaySamples ? (small ? 'Sample wardrobe' : 'Styling the sample wardrobe') : hint}
                   </T>
                   {todaySamples && personal.length ? (
                     <Tap
                       label="Use my wardrobe"
-                      on={() => refresh(data, style, undefined)}
+                      on={() => refresh(data, style, undefined, [])}
                       style={{ padding: 5 }}
                     >
                       <T color={accent} size={14} f="s">
@@ -812,16 +873,33 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   data={data}
                   looks={looks}
                   index={index}
-                  setIndex={setIndex}
+                  setIndex={(n) => {
+                    cancelStyling()
+                    setIndex(n)
+                  }}
                   style={style}
                   pinned={data.items.find((p) => p.id === pin)}
-                  onItem={inspect}
+                  onItem={(p) => {
+                    cancelStyling()
+                    inspect(p)
+                  }}
                   rate={rate}
-                  unpin={() => refresh(data, style, undefined)}
+                  kept={kept}
+                  toggleKeep={(id) => {
+                    if (pin === id) choosePieces(kept, undefined)
+                    else
+                      choosePieces(
+                        kept.includes(id) ? kept.filter((key) => key !== id) : [...kept, id],
+                        pin,
+                      )
+                  }}
+                  clearKept={() => choosePieces([], undefined)}
+                  unpin={() => choosePieces(kept, undefined)}
                   save={() => toggle(look)}
                   generate={generate}
                   generating={generating}
                   open={(v) => {
+                    cancelStyling()
                     setDetail(undefined)
                     open(v)
                   }}
@@ -856,7 +934,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   <T f="h" size={small ? 31 : 43}>
                     Build your wardrobe
                   </T>
-                  <WardrobeStart wide basics={pickBasics} scan={() => open('scan')} />
+                  <WardrobeStart
+                    wide
+                    basics={pickBasics}
+                    scan={() => open('scan')}
+                    outfit={() => open('outfitScan')}
+                  />
                 </View>
               )}
               {!!personal.length && !!samples.length && (
@@ -1180,6 +1263,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 ])
                 setIndex(0)
                 setPin(undefined)
+                setKept([])
+                round.current = 0
                 go('Today')
                 notify('Outfit updated')
               }}
@@ -1243,7 +1328,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               icon={Sparkles}
               on={() => {
                 go('Today')
-                refresh(data, style, item.id)
+                refresh(data, style, item.id, [])
               }}
             />
           )}
@@ -1281,7 +1366,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           />
         </Sheet>
       )}
-      {(modal === 'add' || modal === 'scan' || modal === 'edit' || modal === 'replace') && (
+      {(modal === 'add' ||
+        modal === 'scan' ||
+        modal === 'outfitScan' ||
+        modal === 'edit' ||
+        modal === 'replace') && (
         <Sheet
           title={modal === 'edit' ? 'Edit item' : modal === 'replace' ? 'Add my photo' : 'Add item'}
           close={close}
@@ -1289,9 +1378,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           <Editor
             item={modal === 'edit' ? item : undefined}
             on={editItem}
-            onBatch={modal === 'add' || modal === 'scan' ? addBatch : undefined}
+            onBatch={
+              modal === 'add' || modal === 'scan' || modal === 'outfitScan' ? addBatch : undefined
+            }
             basics={pickBasics}
             startScan={modal === 'scan'}
+            startOutfit={modal === 'outfitScan'}
             replace={modal === 'replace' ? item : undefined}
             owned={personal}
           />
