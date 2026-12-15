@@ -68,7 +68,9 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
   const userId = user?.id
   const sessionId = session?.id
   let ended = false
-  const current = () => !ended && clerk.user?.id === userId && clerk.session?.id === sessionId
+  let signingOut = false
+  const current = () =>
+    !ended && !signingOut && clerk.user?.id === userId && clerk.session?.id === sessionId
   function leave() {
     if (ended) return
     ended = true
@@ -77,6 +79,14 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
     location.reload()
   }
   clerk.addListener(() => {
+    // Clerk may clear the active session before the sign-out request has settled.
+    // Reloading here cancels that request. A different user or session still exits.
+    if (
+      signingOut &&
+      (!clerk.user || clerk.user.id === userId) &&
+      (!clerk.session || clerk.session.id === sessionId)
+    )
+      return
     if (!current()) leave()
   })
   window.addEventListener('pageshow', (event) => {
@@ -105,7 +115,21 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
     label: user.primaryEmailAddress?.emailAddress || user.fullName || user.id,
     headers: async () => ({ ...(await authorization()), 'X-Account-Scope': scope }),
     signOut: async () => {
-      await clerk.signOut({ redirectUrl: location.origin })
+      if (!current()) throw new Error('Account changed.')
+      signingOut = true
+      const previous = document.body.style.visibility
+      document.body.style.visibility = 'hidden'
+      try {
+        await clerk.signOut({ redirectUrl: location.origin })
+      } catch (error) {
+        signingOut = false
+        if (current()) document.body.style.visibility = previous
+        else if (!ended) {
+          window.alert('Could not confirm sign-out. Check your account after reloading.')
+          leave()
+        }
+        throw error
+      }
       leave()
     },
     manage: () => clerk.openUserProfile(),

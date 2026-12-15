@@ -25,7 +25,19 @@ def run(browser):
           },
           addListener(fn) {this.onChange = fn},
           openSignIn() {this.select('A')},
-          async signOut() {this.select(null)}
+          async signOut() {
+            const previous = this.user.id
+            // Clerk notifies listeners before its network request settles.
+            this.user = this.session = null
+            this.onChange()
+            const ok = await new Promise(resolve => { window.finishLogout = resolve })
+            delete window.finishLogout
+            if (!ok) {
+              this.select(previous)
+              throw new Error('simulated network error')
+            }
+            this.select(null)
+          }
         }
     """)
     scopes = {k: "clerk:" + k * 64 for k in ("A", "B")}
@@ -104,8 +116,19 @@ def run(browser):
         visible("Signed in as Member B")
         expect(page.get_by_label("First name")).to_have_value("Second")
         assert page.evaluate("localStorage.getItem('" + scopes["B"] + ":forma-state')") is None
-        tap("Sign out")
+        for success in (False, True):
+            tap("Sign out")
+            page.wait_for_function("() => typeof window.finishLogout === 'function'", timeout=2500)
+            assert page.evaluate("document.body.style.visibility === 'hidden'")
+            assert page.evaluate("sessionStorage.getItem('test-member')") == "B"
+            page.evaluate("ok => window.finishLogout(ok)", success)
+            if not success:
+                visible("Could not sign out. Try again.")
+                visible("Signed in as Member B")
         visible("Sign in")
+        page.reload()
+        visible("Sign in")
+        assert page.evaluate("sessionStorage.getItem('test-member')") is None
         tap("Profile and preferences")
         expect(page.get_by_label("First name")).to_have_value(demo["name"])
         assert not errors, errors
