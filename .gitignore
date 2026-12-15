@@ -8,3 +8,5 @@ server/bin/
 server/obj/
 .env*
 vision/models/*
+tests/ClerkTests/bin/
+tests/ClerkTests/obj/

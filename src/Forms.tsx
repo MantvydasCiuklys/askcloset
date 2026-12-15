@@ -466,8 +466,8 @@ export function Profile({ data, on, clear }: { data: Data; on: (d: Data) => void
       <View style={{ borderTopColor: line, borderTopWidth: 1, paddingTop: 15, gap: 11 }}>
         <T f="s">Your wardrobe</T>
         <T size={14} color={muted} style={{ lineHeight: 22 }}>
-          Your collection is linked to this browser or device. {data.items.filter(isPersonal).length}{' '}
-          personal items · {data.items.filter((p) => !isPersonal(p)).length} samples
+          {data.items.filter(isPersonal).length} personal items ·{' '}
+          {data.items.filter((p) => !isPersonal(p)).length} samples
         </T>
         {data.items.some((p) => !isPersonal(p)) && (
           <Action secondary danger label="Clear sample wardrobe" icon={Trash2} on={clear} />

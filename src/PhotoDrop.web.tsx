@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { ImagePlus } from 'lucide-react-native'
+import { requirePhotoAccount } from './service'
 import { captureFile } from './capture'
 import type { PhotoDropProps } from './PhotoDrop'
 import { T, accent, center, lilac, muted, paper } from './ui'
@@ -40,6 +41,7 @@ export function PhotoDrop(props: PhotoDropProps) {
     }
 
     async function read(files: FileList) {
+      if (!requirePhotoAccount()) return
       const file = files[0]
       if (files.length > 1) return callbacks.current.onError('Check one image at a time.')
       if (!file?.size || !/^image\/(png|jpeg|webp|avif)$/i.test(file.type))
