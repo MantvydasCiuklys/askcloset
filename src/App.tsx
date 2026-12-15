@@ -281,6 +281,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const [detail, setDetail] = useState<Look>()
   const [date, setDate] = useState(localDate())
   const [banner, message] = useState('')
+  const [signOutFailed, setSignOutFailed] = useState(false)
   const [issue, setIssue] = useState<'local' | 'sync' | 'retrying' | 'conflict'>()
   const saveAttempt = useRef(0)
   const [generating, setGenerating] = useState(false)
@@ -1034,9 +1035,13 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 <Action
                   label="Sign out"
                   secondary
-                  on={() => void account.signOut().catch(() => notify('Could not sign out. Try again.'))}
+                  on={() => {
+                    setSignOutFailed(false)
+                    void account.signOut().catch(() => setSignOutFailed(true))
+                  }}
                 />
               </View>
+              {signOutFailed && <T color="#923050">Could not sign out. Try again.</T>}
             </View>
           )}
           {account.kind === 'demo' && Platform.OS === 'web' && (
