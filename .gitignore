@@ -1,0 +1,10 @@
+.expo/
+.venv/
+node_modules/
+__pycache__/
+data/
+dist/
+server/bin/
+server/obj/
+.env*
+vision/models/*

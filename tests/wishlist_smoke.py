@@ -1,0 +1,128 @@
+"""Compare wishlist finds on desktop and phone without changing either record."""
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def run(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 860})
+    page.set_default_timeout(10000)
+    errors, writes = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda r: writes.append(r.method)
+            if "/api/" in r.url and r.method != "GET" else None)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).last
+
+    def tap(label):
+        button(label).click()
+
+    def visible(text):
+        expect(page.get_by_text(text, exact=True).last).to_be_visible()
+
+    def shot(name):
+        if os.getenv("CAPTURE"):
+            page.wait_for_timeout(300)
+            page.screenshot(path=f"/tmp/wishlist-{name}-{width}.png")
+
+    def save(name, price=None):
+        tap("Check example " + name)
+        if name == cardigan:
+            tap("Both")
+        tap("Wishlist")
+        if price:
+            page.get_by_label("Price (€)", exact=True).fill(price)
+        with page.expect_response(
+            lambda r: r.request.method == "PUT" and r.url.endswith("/api/state")
+        ) as stored:
+            tap("Save to wishlist")
+        assert stored.value.ok
+        entries = stored.value.request.post_data_json["shopping"]
+        assert entries[0]["piece"]["name"] == name and entries[0]["status"] == "wish"
+        if name == cardigan:
+            assert entries[0]["focus"] == "both"
+        expect(button("Wishlisted")).to_be_visible()
+
+    try:
+        page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
+        cardigan, boots, bag = "Cherry red cardigan", "Black ankle boots", "Olive shoulder bag"
+        save(cardigan, "79")
+        tap("Check example " + boots)
+        tap("Compare with wishlist")
+        visible("Price not set")
+        visible("€79.00")
+        tap("View outfits for " + boots)
+        tap("Back to my check")
+        visible("Great addition")
+        assert writes == ["PUT"], writes
+        save(boots, "99.50")
+        tap("Check example " + bag)
+        tap("Compare with wishlist")
+        tap("Choose " + boots)
+        visible("€99.50")
+        visible(bag)
+        tap("Choose again")
+        tap("Choose " + cardigan)
+        visible("€79.00")
+        tap("Back to my check")
+        visible(bag)
+        assert writes == ["PUT", "PUT"], writes
+        page.reload()
+        tap("Saved")
+        tap("Saved shopping")
+        tap("Compare finds")
+        visible("Sample wardrobe · 23 items")
+        visible("€79.00")
+        visible("€99.50")
+        visible("Looks with shoes")
+        visible("No substitute")
+        visible("Think twice")
+        visible("Great addition")
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+        shot("compare")
+        tap("View similar pieces for " + cardigan)
+        visible("Crew neck sweater")
+        tap("Back to comparison")
+        tap("View outfits for " + boots)
+        visible("Outfit ideas")
+        tap("Next look")
+        tap("Previous look")
+        shot("outfit")
+        tap("Back to comparison")
+        tap("Check again with " + cardigan)
+        visible("Red with buttons would be new.")
+        assert writes == ["PUT", "PUT"], writes
+
+        save(bag)
+        tap("Shopping history and wishlist")
+        tap("Compare finds")
+        tap("Choose " + boots)
+        tap("Choose " + bag)
+        visible("Price not set")
+        tap("Choose again")
+        tap("Choose " + cardigan)
+        tap("Choose " + boots)
+        visible("€79.00")
+        tap("Close")
+        for name in (cardigan, boots, bag):
+            expect(button("View " + name)).to_be_visible()
+        assert writes == ["PUT"] * 3, writes
+        assert not errors, errors
+        print(f"Compared two and three wishlist finds at {width}px.", flush=True)
+    except Exception:
+        print(width, errors, writes, page.locator("body").inner_text()[:1000])
+        shot("failure")
+        raise
+    finally:
+        page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium")
+        )
+        for width in (1380, 390):
+            run(browser, width)
+        browser.close()

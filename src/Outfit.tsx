@@ -1,0 +1,490 @@
+import { ProductImage as Image } from './ProductImage'
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  Animated,
+  View,
+  useWindowDimensions,
+  PanResponder,
+  Platform,
+  type ViewStyle,
+} from 'react-native'
+import {
+  CalendarDays as CalendarIcon,
+  CalendarPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Layers3,
+  Shirt,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react-native'
+import { Piece, Data, Look, Style, partOf, keyFor, localDate } from './stylist'
+import {
+  Tap,
+  T,
+  Photo,
+  Round,
+  Action,
+  Selector,
+  ink,
+  muted,
+  accent,
+  line,
+  row,
+  spread,
+  center,
+} from './ui'
+
+type Placement = [Piece | undefined, number, number, number, number, number]
+function layout(items: Piece[]): Placement[] {
+  const part = (kind: string) => items.find((p) => p.category === kind)
+  const [dress, outer, top, bottom, shoes, bag, acc] = [
+    'Dresses',
+    'Outerwear',
+    'Tops',
+    'Bottoms',
+    'Shoes',
+    'Bags',
+    'Accessories',
+  ].map(part)
+  const main = dress ?? bottom
+  const shirt = outer ?? top
+  const pair = items.length < 3
+  const twoLayer = !!outer && !!top
+  const long = (outer?.template ?? outer?.id) === 'trench'
+  const isSmall = (acc?.template ?? acc?.id) === 'hoops'
+  if (pair)
+    return items.map((p, i) => [
+      p,
+      items.length === 1 ? 345 : i ? 470 : 220,
+      235,
+      items.length === 1 ? 420 : 236,
+      360,
+      i ? 7 : -7,
+    ])
+  const pants: Placement = [main, shirt ? 491 : 311, 238, dress ? 180 : 206, 405, shirt ? 10 : -7]
+  const layer: Placement = [
+    shirt,
+    main ? (twoLayer ? 207 : 223) : 325,
+    long ? 227 : 182,
+    long ? 230 : twoLayer ? 255 : 315,
+    long ? 385 : twoLayer ? 269 : 299,
+    -9,
+  ]
+  const second: Placement = [twoLayer ? top : undefined, 321, 200, 163, 181, 4]
+  const handbag: Placement = [
+    bag,
+    main && shirt ? 146 : shirt ? 132 : 501,
+    long ? 361 : 338,
+    150,
+    159,
+    -12,
+  ]
+  const shoe: Placement = [
+    shoes,
+    main && shirt ? 322 : shirt ? 512 : 341,
+    main && shirt ? 370 : 352,
+    197,
+    143,
+    -12,
+  ]
+  const extra: Placement = [
+    acc,
+    shirt ? 375 : 150,
+    isSmall ? 90 : 70,
+    isSmall ? 77 : 99,
+    isSmall ? 72 : 62,
+    16,
+  ]
+  if (!main && !shirt)
+    return [
+      [bag, 248, 184, 257, 253, -7],
+      [acc, 488, 154, 168, 122, 9],
+      [shoes, 418, 342, 229, 170, -9],
+    ]
+  if (!shirt && main) {
+    extra[1] = 475
+    extra[2] = 104
+    handbag[1] = 163
+    handbag[2] = 259
+    shoe[1] = 489
+    shoe[2] = 333
+  }
+  if (!bag) {
+    shoe[1] = main && shirt ? 241 : shoe[1]
+  }
+  if (shoes?.id === 'burgundy') {
+    shoe[3] = 186
+    shoe[4] = 120
+    shoe[2] = 377
+  }
+  return [pants, layer, second, handbag, shoe, extra]
+}
+export const backgrounds = ['#eeebf9', '#f4e9df', '#e7edf5', '#f2ebdf', '#f3e7ec']
+export function Collage({
+  items,
+  onItem,
+  tint = 0,
+  portrait = false,
+  style,
+  children,
+}: {
+  items: Piece[]
+  onItem?: (p: Piece) => void
+  tint?: number
+  portrait?: boolean
+  style?: ViewStyle
+  children?: React.ReactNode
+}) {
+  const [box, setBox] = useState({ width: 0, height: 0 })
+  // Fill the narrower, paired shopping cards without stretching garment photos.
+  const sceneWidth = portrait ? 570 : 690
+  const sceneHeight = portrait ? 570 : 488
+  const scale = Math.min(box.width / sceneWidth, box.height / sceneHeight)
+  return (
+    <View
+      style={[
+        center,
+        { overflow: 'hidden', backgroundColor: backgrounds[tint % backgrounds.length] },
+        style,
+      ]}
+      onLayout={(e) => setBox(e.nativeEvent.layout)}
+    >
+      {scale > 0 && (
+        <View style={{ position: 'absolute', width: sceneWidth * scale, height: sceneHeight * scale }}>
+          {layout(items).map(([p, cx, cy, w, h, angle]) => {
+            if (!p) return null
+            const rect: ViewStyle = {
+              position: 'absolute',
+              left: ((cx * sceneWidth) / 690 - w / 2) * scale,
+              top: ((cy * sceneHeight) / 488 - h / 2) * scale,
+              width: w * scale,
+              height: h * scale,
+              transform: [{ rotate: angle + 'deg' }],
+            }
+            return onItem ? (
+              <Tap
+                key={p.id}
+                on={() => onItem(p)}
+                style={rect}
+                label={p.name}
+                hover={{ transform: [{ rotate: angle + 'deg' }, { scale: 1.04 }] }}
+              >
+                <Garment item={p} />
+              </Tap>
+            ) : (
+              <View key={p.id} style={rect}>
+                <Garment item={p} />
+              </View>
+            )
+          })}
+        </View>
+      )}
+      {children}
+    </View>
+  )
+}
+type TodayProps = {
+  data: Data
+  looks: Look[]
+  index: number
+  style: Style
+  pinned?: Piece
+  setIndex: (n: number) => void
+  generating: boolean
+  generate: () => void
+  rate: (n: number) => void
+  save: () => void
+  open: (what: 'look' | 'occasion' | 'style' | 'plan') => void
+  unpin: () => void
+  onItem: (p: Piece) => void
+}
+export function DailyCard(props: TodayProps) {
+  const { data, looks, index, setIndex, generate, save, open, onItem, pinned, unpin, rate } = props
+  const look = looks[index]
+  const items = partOf(data.items, look)
+  const key = keyFor(look),
+    saved = data.saved.some((l) => keyFor(l) === key)
+  const rating = data.ratings[key]
+  const { width: w } = useWindowDimensions()
+  const stack = w < 920,
+    small = w < 600,
+    narrow = w < 1120
+  const arrow = small ? 32 : 40
+  const transition = useRef(new Animated.Value(1)).current
+  useEffect(() => {
+    transition.setValue(0.65)
+    Animated.timing(transition, {
+      toValue: 1,
+      duration: 260,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start()
+  }, [key])
+  function move(delta: number) {
+    setIndex((index + delta + looks.length) % looks.length)
+  }
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dy) < 20,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) > 35) move(g.dx < 0 ? 1 : -1)
+    },
+  })
+  const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
+  return (
+    <View
+      style={{
+        borderRadius: small ? 20 : 26,
+        overflow: 'hidden',
+        backgroundColor: 'white',
+        borderWidth: 1,
+        borderColor: line,
+        flexDirection: stack ? 'column' : 'row',
+      }}
+    >
+      <View
+        {...swipe.panHandlers}
+        style={
+          stack
+            ? { height: Math.min(480, (w - 32) * 0.76) }
+            : { width: '57%', minHeight: narrow ? 420 : 454 }
+        }
+      >
+        <Animated.View style={{ flex: 1, opacity: transition }}>
+          <Collage items={items} onItem={onItem} tint={index} style={{ flex: 1 }} />
+        </Animated.View>
+        {looks.length > 1 && (
+          <>
+            <View
+              style={{ position: 'absolute', top: '50%', marginTop: -arrow / 2, left: small ? 9 : 21 }}
+            >
+              <Round
+                label="Previous look"
+                icon={ChevronLeft}
+                on={() => move(-1)}
+                plain
+                size={arrow}
+                glyph={small ? 18 : 22}
+              />
+            </View>
+            <View
+              style={{ position: 'absolute', top: '50%', marginTop: -arrow / 2, right: small ? 9 : 21 }}
+            >
+              <Round
+                label="Next look"
+                icon={ChevronRight}
+                on={() => move(1)}
+                plain
+                size={arrow}
+                glyph={small ? 18 : 22}
+              />
+            </View>
+            <View
+              style={[
+                row,
+                center,
+                { position: 'absolute', bottom: small ? 6 : 15, alignSelf: 'center' },
+              ]}
+            >
+              {looks.map((_, i) => (
+                <Tap
+                  key={i}
+                  label={'Show look ' + (i + 1)}
+                  selected={index === i}
+                  on={() => setIndex(i)}
+                  style={[center, { padding: 5, height: 26 }]}
+                >
+                  <View
+                    style={{
+                      width: index === i ? 19 : 7,
+                      height: 7,
+                      borderRadius: 12,
+                      backgroundColor: index === i ? ink : '#c8c3d6',
+                    }}
+                  />
+                </Tap>
+              ))}
+            </View>
+          </>
+        )}
+        <Tap
+          label="View outfit pieces"
+          on={() => open('look')}
+          style={[
+            row,
+            {
+              position: 'absolute',
+              bottom: small ? 10 : 21,
+              left: small ? 12 : 22,
+              borderRadius: 30,
+              gap: 6,
+              backgroundColor: '#ffffffeb',
+              paddingHorizontal: small ? 7 : 10,
+              height: small ? 29 : 34,
+            },
+          ]}
+        >
+          <Layers3 size={small ? 14 : 16} color={ink} strokeWidth={1.7} />
+          <T f="m" size={small ? 12 : 13}>
+            {items.length} {items.length === 1 ? 'piece' : 'pieces'}
+          </T>
+        </Tap>
+      </View>
+      <View
+        style={{
+          flexGrow: 1,
+          flexBasis: stack ? 'auto' : 0,
+          justifyContent: 'center',
+          paddingHorizontal: small ? 20 : narrow ? 30 : 42,
+          paddingVertical: small ? 21 : narrow ? 22 : 27,
+        }}
+      >
+        <View style={[spread, { marginBottom: small ? 7 : 10 }]}>
+          <View style={[row, { gap: 8, flexShrink: 1 }]}>
+            <Sparkles color={accent} fill="#e1d4ff" size={19} strokeWidth={1.8} />
+            <T f="b" size={12} color={accent} lines={1} style={{ letterSpacing: 1.55, flexShrink: 1 }}>
+              {pinned
+                ? 'STYLING ' + pinned.name.toUpperCase()
+                : index === 0
+                  ? 'TODAY’S PICK'
+                  : 'FOR YOU'}
+            </T>
+            {pinned && <Round label="Unpin item" icon={X} size={25} glyph={16} on={unpin} />}
+          </View>
+          <Round
+            icon={planned ? Check : CalendarPlus}
+            label="Plan outfit"
+            on={() => open('plan')}
+            glyph={20}
+            plain
+            active={planned}
+            size={34}
+            style={{ marginRight: -5 }}
+          />
+        </View>
+        <T f="h" size={small ? 32 : narrow ? 35 : 40} style={{ lineHeight: small ? 41 : 49 }}>
+          {look.title}
+        </T>
+        <T size={small ? 15 : 16} color="#6a686e" style={{ lineHeight: small ? 22 : 25, marginTop: 9 }}>
+          {look.story}
+        </T>
+        <View style={[row, { gap: 14, marginTop: small ? 21 : narrow ? 22 : 26 }]}>
+          <Selector
+            name="Occasion"
+            value={data.occasion}
+            icon={CalendarIcon}
+            on={() => open('occasion')}
+            small={narrow}
+          />
+          <Selector
+            name="Style"
+            value={props.style}
+            icon={Shirt}
+            on={() => open('style')}
+            small={narrow}
+          />
+        </View>
+        <View style={[row, { gap: 12, marginTop: 19 }]}>
+          <Action
+            disabled={props.generating}
+            label={props.generating ? 'Styling…' : 'Generate outfit'}
+            icon={Sparkles}
+            on={generate}
+            style={{ flex: 1, height: 53, borderRadius: 14 }}
+          />
+          <Round
+            icon={Heart}
+            active={saved}
+            fill
+            label={saved ? 'Remove from saved' : 'Save outfit'}
+            on={save}
+            size={53}
+            glyph={22}
+            style={{ borderRadius: 14, borderColor: '#dedce0' }}
+          />
+        </View>
+        <View
+          style={[
+            spread,
+            {
+              borderTopWidth: 1,
+              borderTopColor: line,
+              marginTop: small ? 20 : 24,
+              paddingTop: small ? 16 : 18,
+            },
+          ]}
+        >
+          <T size={14} color={muted}>
+            {rating === 1
+              ? 'More looks like this'
+              : rating === -1
+                ? 'Fewer looks like this'
+                : 'How do you like this look?'}
+          </T>
+          <View style={[row, { gap: 9 }]}>
+            <Round
+              icon={ThumbsUp}
+              active={rating === 1}
+              label="Like outfit"
+              on={() => rate(1)}
+              size={37}
+              glyph={17}
+            />
+            <Round
+              icon={ThumbsDown}
+              active={rating === -1}
+              label="Dislike outfit"
+              on={() => rate(-1)}
+              size={37}
+              glyph={17}
+            />
+          </View>
+        </View>
+      </View>
+    </View>
+  )
+}
+
+function Garment({ item }: { item: Piece }) {
+  if (item.id !== 'burgundy') return <Photo item={item} shadow />
+  const shadow =
+    Platform.OS === 'web' ? ({ filter: 'drop-shadow(1px 5px 4px rgba(40,22,18,.18))' } as any) : null
+  return (
+    <>
+      <Image
+        source={require('../assets/shoe-left.webp')}
+        accessibilityLabel={item.name}
+        resizeMode="contain"
+        style={[
+          {
+            position: 'absolute',
+            height: '70%',
+            width: '84%',
+            top: 0,
+            left: 0,
+            transform: [{ rotate: '-6deg' }],
+          },
+          shadow,
+        ]}
+      />
+      <Image
+        source={require('../assets/shoe-right.webp')}
+        resizeMode="contain"
+        style={[
+          {
+            position: 'absolute',
+            height: '70%',
+            width: '84%',
+            bottom: 0,
+            right: 0,
+            transform: [{ rotate: '10deg' }],
+          },
+          shadow,
+        ]}
+      />
+    </>
+  )
+}

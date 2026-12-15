@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "AskCloset",
+    "slug": "askcloset",
+    "version": "1.0.0",
+    "scheme": ["askcloset", "forma"],
+    "icon": "./assets/brand/icon.png",
+    "splash": {
+      "image": "./assets/brand/splash.png",
+      "backgroundColor": "#281F31",
+      "resizeMode": "contain"
+    },
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "themeColor": "#FFFFFF",
+      "description": "Before you buy it, ask your closet. Snap a photo to spot similar pieces and see outfits with clothes you already own."
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Use your camera to check a find against your closet or add a garment to your wardrobe.",
+          "photosPermission": "Choose a photo to check a find against your closet or add a garment to your wardrobe.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-font"
+    ],
+    "ios": { "bundleIdentifier": "app.forma.stylist", "supportsTablet": true },
+    "android": {
+      "package": "app.forma.stylist",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/foreground.png",
+        "backgroundColor": "#281F31"
+      }
+    }
+  }
+}

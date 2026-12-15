@@ -1,0 +1,545 @@
+import React from 'react'
+import { View, useWindowDimensions, Text, PanResponder } from 'react-native'
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Shirt,
+  ArrowUpRight,
+  CircleDot,
+  LayoutGrid,
+} from 'lucide-react-native'
+import { T, Tap, Round, Photo, accent, lilac, line, ink, row, spread, center, muted, font } from './ui'
+import type { Idea, Focus, Decision } from './purchase'
+import type { Piece } from './stylist'
+import { basicPiece, suggestedBasics } from './basics'
+import { Collage } from './Outfit'
+
+type ComparisonProps = {
+  candidate: Piece
+  decision: Decision
+  focus: Focus
+  choose: (value: Focus) => void
+  ideas: Idea[]
+  page: number
+  setPage: (value: number) => void
+  alternative?: Piece
+  sample: boolean
+  source?: React.ReactNode
+  inspectSimilar: () => void
+  show: (idea: Idea, replace?: Piece, usingOwned?: boolean) => void
+  inspect: () => void
+  add: () => void
+  basics: () => void
+  empty: boolean
+  similar?: Piece
+  breakdown: () => void
+}
+
+const badges = {
+  'Great addition': ['#16614b', '#e5f6ef'],
+  'Think twice': ['#805316', '#fcf2dc'],
+  'Probably skip': ['#9b364b', '#fcecef'],
+  'Need more information': ['#5b5369', '#efedf3'],
+}
+const swatches: Record<string, string> = {
+  red: '#b41029',
+  brown: '#6d4630',
+  black: '#2c2a2a',
+  white: '#fff',
+  olive: '#788251',
+  yellow: '#efc944',
+  blue: '#4568a0',
+  'light blue': '#a9c5e1',
+  green: '#548654',
+  beige: '#e4cbae',
+  gray: '#989898',
+  grey: '#989898',
+  pink: '#ee9fb7',
+  purple: '#9e71b1',
+  orange: '#ea7433',
+  navy: '#27365e',
+  cream: '#fff3df',
+}
+function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }) {
+  const [color, backgroundColor] = badges[verdict]
+  return (
+    <Tap
+      on={on}
+      label="Explain verdict"
+      style={[
+        row,
+        {
+          gap: 4,
+          paddingHorizontal: 10,
+          paddingVertical: 8,
+          backgroundColor,
+          borderRadius: 24,
+          alignSelf: 'center',
+        },
+      ]}
+    >
+      <View style={{ width: 7, height: 7, borderRadius: 5, backgroundColor: color }} />
+      <T size={13} f="s" color={color}>
+        {verdict}
+      </T>
+      <ChevronRight color={color} size={14} />
+    </Tap>
+  )
+}
+function Headline({ value, size }: { value: string; size: number }) {
+  const [main, last] = value.split(
+    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|very close visual match\.|buttons up, too\.|would be new\.)$/,
+  )
+  return (
+    <Text
+      accessibilityRole="header"
+      style={{
+        fontFamily: font.h,
+        color: ink,
+        fontSize: size,
+        letterSpacing: -0.048 * size,
+        lineHeight: Math.round(size * 1.22),
+        flexShrink: 1,
+      }}
+    >
+      {main}
+      {!!last && <Text style={{ fontFamily: font.i, color: accent }}>{last}</Text>}
+    </Text>
+  )
+}
+type CardProps = {
+  label: string
+  items: Piece[]
+  title: string
+  kind: 'store' | 'own' | 'look' | 'sample'
+  on: () => void
+}
+function Card({ label, items, title, kind, on }: CardProps) {
+  const { width: w, height: h } = useWindowDimensions()
+  const small = w < 640
+  const Icon = kind === 'store' ? Camera : kind === 'own' || kind === 'sample' ? Check : Shirt
+  const fill = kind === 'store' ? '#f0ebfb' : '#f7f0e9'
+  const inset = small ? 10 : w < 940 ? 14 : 19
+  return (
+    <Tap
+      label={label}
+      on={on}
+      hover={{ opacity: 0.9 }}
+      style={{
+        flex: 1,
+        borderRadius: small ? 16 : 22,
+        overflow: 'hidden',
+        backgroundColor: fill,
+        paddingTop: inset,
+        paddingBottom: small ? 4 : 10,
+      }}
+    >
+      <View
+        style={[
+          spread,
+          {
+            flexDirection: small ? 'column-reverse' : 'row',
+            gap: small ? 7 : 10,
+            paddingHorizontal: inset,
+          },
+        ]}
+      >
+        <T
+          size={small ? (w < 365 ? 13 : 14) : w < 860 ? 15 : 17}
+          f="s"
+          style={{
+            flexShrink: 1,
+            textAlign: small ? 'center' : 'left',
+            minHeight: w < 370 ? 34 : undefined,
+          }}
+          lines={2}
+        >
+          {title}
+        </T>
+        <View
+          style={[
+            row,
+            {
+              borderRadius: 24,
+              backgroundColor: '#fffffff5',
+              gap: small ? 4 : 6,
+              paddingHorizontal: small ? 9 : 12,
+              paddingVertical: small ? 6 : 8,
+            },
+          ]}
+        >
+          <Icon size={small ? 14 : 16} color={accent} strokeWidth={2} />
+          <T size={small ? 11.5 : 13} f="m">
+            {kind === 'store'
+              ? 'In store'
+              : kind === 'sample'
+                ? 'Sample closet'
+                : kind === 'own'
+                  ? items[0].template
+                    ? 'Your basic'
+                    : 'In your closet'
+                  : 'Outfit idea'}
+          </T>
+        </View>
+      </View>
+      <View
+        style={[
+          center,
+          {
+            height: small
+              ? Math.min(265, (w - 42) * 0.495)
+              : Math.min(348, w * 0.29, Math.max(260, h * 0.365)),
+            marginTop: small ? 1 : 4,
+          },
+        ]}
+      >
+        {items.length > 1 ? (
+          <Collage
+            items={items}
+            portrait={small}
+            style={{ width: '100%', height: '100%', backgroundColor: fill }}
+          />
+        ) : (
+          <View style={{ width: '85%', height: '90%', transform: [{ rotate: '-6deg' }] }}>
+            <Photo item={items[0]} shadow />
+          </View>
+        )}
+        {!small && (
+          <View
+            style={[
+              center,
+              {
+                position: 'absolute',
+                right: 14,
+                bottom: 4,
+                width: 30,
+                height: 30,
+                borderRadius: 20,
+                backgroundColor: '#ffffffdb',
+              },
+            ]}
+          >
+            <ArrowUpRight size={16} color={ink} />
+          </View>
+        )}
+      </View>
+    </Tap>
+  )
+}
+export function Comparison({
+  candidate,
+  decision,
+  focus,
+  choose,
+  ideas,
+  page,
+  setPage,
+  alternative,
+  sample,
+  source,
+  inspectSimilar,
+  show,
+  inspect,
+  add,
+  basics,
+  empty,
+  similar,
+  breakdown,
+}: ComparisonProps) {
+  const { width: w } = useWindowDimensions()
+  const small = w < 640
+  const look = ideas[page]
+  const showChoices = !!decision.options.length && !!decision.alternative && !!look
+  const swatch = swatches[candidate.color.toLowerCase()]
+  const nav = (delta: number) => setPage((page + delta + ideas.length) % ideas.length)
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) =>
+      ideas.length > 1 && Math.abs(g.dx) > 25 && Math.abs(g.dy) < 20,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) > 35) nav(g.dx < 0 ? 1 : -1)
+    },
+  })
+  const headSize = small ? (w < 365 ? 25 : 30) : w < 940 ? 34 : 42
+  const noWardrobe = empty && !sample
+  const title = noWardrobe ? 'What would you wear with this?' : decision.headline
+  const alt = look && alternative
+  return (
+    <View>
+      <View
+        style={[
+          row,
+          {
+            flexWrap: small && decision.verdict !== 'Need more information' ? 'nowrap' : 'wrap',
+            gap: small ? 8 : 16,
+            marginBottom: small ? 13 : 16,
+          },
+        ]}
+      >
+        <Headline size={headSize} value={title} />
+        {!noWardrobe && <Badge verdict={decision.verdict} on={breakdown} />}
+      </View>
+      {(source || showChoices) && (
+        <View style={[spread, { marginBottom: small ? 14 : 18, gap: 12, flexWrap: 'wrap' }]}>
+          {showChoices ? (
+            <View
+              style={[
+                row,
+                {
+                  gap: small ? 9 : 18,
+                  flexWrap: 'wrap',
+                  maxWidth: '100%',
+                  width: small ? '100%' : undefined,
+                },
+              ]}
+            >
+              <T size={small ? 14 : 16} f="s">
+                What caught your eye?
+              </T>
+              <View
+                style={[
+                  row,
+                  { gap: 7, flexWrap: 'wrap', maxWidth: '100%', width: small ? '100%' : undefined },
+                ]}
+              >
+                {decision.options.map(({ id, label }) => {
+                  const active = focus === id,
+                    color = active ? 'white' : ink
+                  return (
+                    <Tap
+                      key={id}
+                      on={() => choose(id)}
+                      selected={active}
+                      label={label}
+                      style={[
+                        row,
+                        {
+                          gap: 6,
+                          paddingHorizontal: small ? (w < 370 ? 7 : 12) : 17,
+                          maxWidth: '100%',
+                          flexGrow: small ? 1 : 0,
+                          justifyContent: 'center',
+                          minHeight: small ? 37 : 40,
+                          borderRadius: 30,
+                          borderWidth: 1,
+                          borderColor: active ? ink : line,
+                          backgroundColor: active ? ink : 'white',
+                        },
+                      ]}
+                    >
+                      {id === 'color' && swatch && (
+                        <View
+                          style={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: active ? '#ffffff70' : '#281f3120',
+                            backgroundColor: swatch,
+                          }}
+                        />
+                      )}
+                      {id === 'feature' && <CircleDot size={15} strokeWidth={1.7} color={color} />}
+                      <T
+                        size={small ? (w < 370 ? 12.5 : 13.5) : 14}
+                        color={color}
+                        f="s"
+                        lines={2}
+                        style={{ flexShrink: 1 }}
+                      >
+                        {label}
+                      </T>
+                    </Tap>
+                  )
+                })}
+              </View>
+            </View>
+          ) : (
+            <T color={muted} size={15}>
+              {empty
+                ? 'Start with the clothes you wear most.'
+                : look
+                  ? 'Choose an outfit to inspect the pieces.'
+                  : 'Check your wardrobe for something similar.'}
+            </T>
+          )}
+          {source}
+        </View>
+      )}
+      <View style={[row, { gap: small ? 8 : 18, alignItems: 'stretch' }]} {...swipe.panHandlers}>
+        <Card
+          kind="store"
+          title={candidate.name}
+          items={alt ? look.items : [candidate]}
+          on={() => (alt ? show(look, alt) : inspect())}
+          label={alt ? 'See ' + look.occasion + ' outfit' : 'View store item'}
+        />
+        {alt ? (
+          <Card
+            kind={sample ? 'sample' : 'own'}
+            title={alt.name}
+            items={[alt, ...look.items.slice(1)]}
+            label={'See owned ' + look.occasion + ' outfit'}
+            on={() => show(look, alt, true)}
+          />
+        ) : look ? (
+          <Card
+            kind="look"
+            title={look.occasion}
+            items={look.items}
+            on={() => show(look)}
+            label={'See ' + look.occasion + ' outfit'}
+          />
+        ) : similar ? (
+          <Card
+            kind={sample ? 'sample' : 'own'}
+            title={similar.name}
+            items={[similar]}
+            label="View similar item"
+            on={inspectSimilar}
+          />
+        ) : (
+          <Tap
+            on={empty ? basics : add}
+            label={empty ? 'Pick basics' : 'Add clothes to compare'}
+            style={[
+              center,
+              {
+                flex: 1,
+                gap: w < 365 ? 8 : 12,
+                padding: small ? 12 : 25,
+                borderWidth: 1,
+                borderStyle: 'dashed',
+                borderColor: '#d6c6ec',
+                borderRadius: small ? 16 : 22,
+                backgroundColor: '#fbf9ff',
+              },
+            ]}
+          >
+            {empty ? (
+              <View style={[row, center, { maxWidth: '100%', gap: 4 }]}>
+                {suggestedBasics([], candidate)
+                  .slice(0, 3)
+                  .map((b, i) => (
+                    <View
+                      key={b.template}
+                      style={{
+                        flexShrink: 1,
+                        width: small ? 43 : 70,
+                        height: small ? (w < 365 ? 40 : 56) : 91,
+                        transform: [{ rotate: (i - 1) * 8 + 'deg' }],
+                      }}
+                    >
+                      <Photo item={basicPiece(b.template, b.color, 'suggest-' + b.template)} shadow />
+                    </View>
+                  ))}
+              </View>
+            ) : (
+              <View
+                style={[center, { backgroundColor: lilac, width: 44, height: 44, borderRadius: 24 }]}
+              >
+                <Shirt size={22} color={accent} />
+              </View>
+            )}
+            <T f="h" size={small ? 19 : 26} style={{ textAlign: 'center' }}>
+              {empty ? 'Start with one piece' : 'Build an outfit'}
+            </T>
+            <T color={muted} size={small ? 13 : 15} style={{ textAlign: 'center', maxWidth: 280 }}>
+              {empty
+                ? 'Tap what you own. No photos needed.'
+                : 'Add something you’d wear with this piece.'}
+            </T>
+            <T color={accent} size={small ? 13 : 15} f="s">
+              {empty ? 'Pick basics →' : 'Add clothes →'}
+            </T>
+          </Tap>
+        )}
+      </View>
+      {!!look && (
+        <View
+          style={[
+            row,
+            center,
+            { gap: small ? (w < 370 ? 7 : 13) : 14, marginTop: small ? 12 : 15, flexWrap: 'wrap' },
+          ]}
+        >
+          {ideas.length > 1 && (
+            <Round
+              label="Previous outfit ideas"
+              icon={ChevronLeft}
+              size={small ? 38 : 35}
+              on={() => nav(-1)}
+            />
+          )}
+          {small ? (
+            <View style={[row, center, { gap: 10, minWidth: w < 370 ? 119 : 136 }]}>
+              <T f="s" size={15}>
+                {look.occasion}
+              </T>
+              <T color={muted} size={14}>
+                {page + 1} / {ideas.length}
+              </T>
+            </View>
+          ) : (
+            <View style={[row, { gap: 4, flexWrap: 'wrap', justifyContent: 'center', flexShrink: 1 }]}>
+              {ideas.map((idea, i) => (
+                <Tap
+                  key={idea.occasion}
+                  label={'Show ' + idea.occasion + ' outfit'}
+                  selected={i === page}
+                  on={() => setPage(i)}
+                  style={{
+                    borderRadius: 12,
+                    paddingVertical: 10,
+                    paddingHorizontal: w < 850 ? 9 : 15,
+                    backgroundColor: i === page ? lilac : 'white',
+                  }}
+                >
+                  <T
+                    size={w < 850 ? 14 : 15}
+                    color={i === page ? accent : muted}
+                    f={i === page ? 's' : 'm'}
+                  >
+                    {idea.occasion}
+                  </T>
+                </Tap>
+              ))}
+            </View>
+          )}
+          {ideas.length > 1 && (
+            <Round
+              label="Next outfit ideas"
+              icon={ChevronRight}
+              size={small ? 38 : 35}
+              on={() => nav(1)}
+            />
+          )}
+          {ideas.length > 1 && (
+            <Tap
+              label="Outfit breakdown"
+              on={breakdown}
+              style={[
+                row,
+                {
+                  gap: 6,
+                  minHeight: 38,
+                  paddingHorizontal: small ? 6 : 12,
+                  borderLeftWidth: 1,
+                  borderColor: line,
+                },
+              ]}
+            >
+              <LayoutGrid color={accent} size={17} />
+              {w >= 900 && (
+                <T f="s" size={14} color={accent}>
+                  All looks
+                </T>
+              )}
+            </Tap>
+          )}
+        </View>
+      )}
+    </View>
+  )
+}

@@ -1,0 +1,78 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  euroCents,
+  productLink,
+  savings,
+  sharedProductLink,
+  upsertEntry,
+  type ShoppingEntry,
+} from '../src/journal.ts'
+import { examples } from '../src/purchase.ts'
+
+test('euro entries support comma or point and reject invalid or ambiguous values', () => {
+  assert.equal(euroCents(' 79 '), 7900)
+  assert.equal(euroCents('17,5'), 1750)
+  assert.equal(euroCents('1.15'), 115)
+  assert.equal(euroCents('0'), 0)
+  for (const input of [
+    '',
+    ' ',
+    '-30',
+    '32,401',
+    '1e2',
+    '€77',
+    '12 100',
+    'Infinity',
+    '99999999999999999999',
+  ]) {
+    assert.equal(euroCents(input), undefined)
+  }
+})
+
+test('links preserve retailer parameters and allow only full HTTP(S) links without credentials', () => {
+  const url = 'https://store.example.com/p/123?variant=red&size=1#notes'
+  assert.equal(productLink(' ' + url + ' '), url)
+  assert.equal(productLink('http://store.example.com'), 'http://store.example.com/')
+  for (const link of [
+    '',
+    'javascript:alert(1)',
+    'data:text/html,test',
+    'file:///path',
+    '//shop.example',
+    'https://',
+    'https://a:b@shop.example',
+    'https://x a',
+    'https://example.com/a\nnext',
+  ]) {
+    assert.equal(productLink(link), undefined)
+  }
+})
+
+test('only manually priced skips count, and changing a decision replaces earlier savings', () => {
+  const first: ShoppingEntry = { date: 1, piece: examples[0], priceCents: 7900, status: 'skipped' }
+  const second: ShoppingEntry = { date: 2, piece: examples[1], status: 'skipped' }
+  const entries = upsertEntry([first], second)
+  assert.deepEqual(savings(entries), { cents: 7900, count: 1 })
+  const edited = upsertEntry(entries, { ...first, priceCents: 6799 })
+  assert.deepEqual(savings(edited), { cents: 6799, count: 1 })
+  assert.equal(edited[0], second)
+  const wish = upsertEntry(edited, { ...first, date: 3, status: 'wish' })
+  assert.equal(wish.length, 2)
+  assert.deepEqual(savings(wish), { cents: 0, count: 0 })
+  assert.deepEqual(savings([{ ...first, status: 'bought', date: 4 }, ...entries]), {
+    cents: 0,
+    count: 0,
+  })
+  assert.deepEqual(savings([...entries, first]), { cents: 7900, count: 1 })
+  assert.equal(entries[1], first)
+})
+
+test('shared products accept a standalone web URL or one embedded in text', () => {
+  assert.equal(
+    sharedProductLink('?text=Summer+top+https%3A%2F%2Fshop.example%2Ftop%3Fsize%3DM'),
+    'https://shop.example/top?size=M',
+  )
+  assert.equal(sharedProductLink('?url=https%3A%2F%2Fshop.example%2Fp'), 'https://shop.example/p')
+  assert.equal(sharedProductLink('?url=javascript%3Avoid%280%29'), undefined)
+})
