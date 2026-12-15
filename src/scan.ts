@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import * as ImagePicker from 'expo-image-picker'
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
-import { api } from './service'
+import { api, requirePhotoAccount } from './service'
 import type { BatchPhoto } from './capture'
 import type { Bounds } from './cropGeometry'
 import type { Piece } from './stylist'
@@ -40,6 +40,7 @@ export async function scanWardrobe(
   camera: boolean,
   start: () => void,
 ): Promise<BatchPhoto[] | undefined> {
+  if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
     throw new Error('Allow camera access in settings or choose a photo instead.')
   const result = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({

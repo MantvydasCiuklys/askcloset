@@ -10,7 +10,7 @@ const isFailure = (kind: SaveError['kind']) => (error: unknown) =>
   error instanceof SaveError && error.kind === kind
 
 // Each test owns a private disk, transport and device identity.
-function fixture() {
+function fixture(account = false) {
   const disk = new Map<string, string>()
   const writes: string[] = []
   const sent: Data[] = []
@@ -50,6 +50,7 @@ function fixture() {
         sent.push(snapshot)
         await driver.put(snapshot)
       },
+      account,
     )
   return { disk, writes, sent, driver, open, reads: () => reads }
 }
@@ -189,5 +190,41 @@ test('a corrupt local record or a pending marker for a different installation is
   disk.set(PENDING, 'another-device')
   await assert.rejects(open().load())
   assert.equal(writes.length, 0)
+  assert.equal(sent.length, 0)
+})
+
+test('members replace a stale cache, retain pending edits on conflict and remove clean copies', async () => {
+  const { disk, driver, open, reads } = fixture(true)
+  disk.set(DEVICE, 'member-device')
+  disk.set(STATE, JSON.stringify({ ...freshData(), name: 'Stale' }))
+  const current = { ...freshData(), name: 'Current' }
+  driver.read = async () => current
+  const member = open()
+  assert.deepEqual(await member.load(), current)
+  assert.equal(disk.has(STATE), false)
+  const edited = { ...current, name: 'Changed' }
+  driver.put = async () => {
+    throw new SaveError('conflict')
+  }
+  await assert.rejects(member.persist(edited), isFailure('conflict'))
+  const reopened = open()
+  assert.deepEqual(await reopened.load(), edited)
+  assert.equal(reads(), 1)
+  assert.ok(reopened.hasPendingSync())
+  driver.put = async () => {}
+  await reopened.retrySync(edited)
+  assert.equal(disk.has(PENDING), false)
+  assert.equal(disk.has(STATE), false)
+})
+
+test('members cannot silently use a stale clean copy on account read failure', async () => {
+  const { disk, driver, open, sent } = fixture(true)
+  disk.set(STATE, JSON.stringify(freshData()))
+  driver.read = async () => {
+    throw new Error('unavailable')
+  }
+  const member = open()
+  await assert.rejects(member.load(), /unavailable/)
+  await assert.rejects(member.persist(freshData()), isFailure('local'))
   assert.equal(sent.length, 0)
 })

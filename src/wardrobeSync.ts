@@ -11,8 +11,8 @@ type Storage = {
 }
 
 export class SaveError extends Error {
-  readonly kind: 'local' | 'sync'
-  constructor(kind: 'local' | 'sync', cause?: unknown) {
+  readonly kind: 'local' | 'sync' | 'conflict'
+  constructor(kind: 'local' | 'sync' | 'conflict', cause?: unknown) {
     super(kind === 'local' ? 'Could not save on this device.' : 'Could not confirm sync.', { cause })
     this.kind = kind
   }
@@ -40,6 +40,7 @@ export function createWardrobeSync(
   newToken: () => string,
   readRemote: () => Promise<unknown>,
   writeRemote: (snapshot: string) => Promise<void>,
+  account = false,
 ) {
   const disk = queue()
   const network = queue()
@@ -60,13 +61,24 @@ export function createWardrobeSync(
     token = existing ?? newToken()
     // Only a successful null response establishes that a returning device
     // has no server wardrobe. Transport and parse errors must reach the UI.
-    const raw = local !== null ? JSON.parse(local) : existing ? await readRemote() : null
-    const data = raw === null && local === null ? freshData() : checked(raw)
+    // A signed-in browser must fetch the account on first use and refresh a
+    // clean cache after other devices edit it. Never drop a pending local edit.
+    const remote = account && (!marker || local === null)
+    const raw = remote
+      ? await readRemote()
+      : local !== null
+        ? JSON.parse(local)
+        : existing
+          ? await readRemote()
+          : null
+    const data = raw === null && (remote || local === null) ? freshData() : checked(raw)
     const snapshot = JSON.stringify(data)
     if (!existing) await storage.setItem(DEVICE, token)
-    if (local === null) {
+    if (local === null || remote) {
       if (marker) await storage.removeItem(PENDING)
-      await storage.setItem(STATE, snapshot)
+      if (account) {
+        if (local !== null) await storage.removeItem(STATE)
+      } else await storage.setItem(STATE, snapshot)
     }
     latest = durable = snapshot
     pending = !!marker && local !== null
@@ -119,8 +131,10 @@ export function createWardrobeSync(
           if (snapshot !== latest || snapshot !== durable) return
           await storage.removeItem(PENDING)
           pending = false
+          if (account) await storage.removeItem(STATE)
         })
       } catch (error) {
+        if (error instanceof SaveError) throw error
         throw new SaveError('sync', error)
       }
     })

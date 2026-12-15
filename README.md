@@ -51,13 +51,15 @@ npm start
 
 Open [the local app](http://localhost:3000). Setup downloads about 153 MiB of checksummed model files and prepares text embeddings. Run setup again if you change the vocabulary in `vision/predict.py`. The start script serves the most recent web and API builds. Use `npm run dev` to rebuild and serve after changes.
 
+See the [Clerk pilot guide](CLERK.md) before turning on web accounts or migrating an existing wardrobe. Leave both Clerk variables unset for the original private device demo.
+
 For native development keep the API running. Set `EXPO_PUBLIC_API_URL` to its base URL reachable from the device, with no trailing slash, and run `npm run native`. Use HTTPS for physical devices. Camera capture depends on browser and OS support. Desktop browsers normally show a file chooser. A production mobile release also needs signing, store configuration and device testing.
 
 ## Brand and compatibility
 
 The app name is **AskCloset**. The hanger doubles as a speech bubble. The outlined wordmark in `assets/brand/logo.json` uses Lora SemiBold Italic for “Ask” and Lora SemiBold for “Closet”. The interface uses Lora for headings and DM Sans for text and controls. The app icons live in `assets/brand/` and browser icons in `public/`.
 
-The original installation IDs, device storage keys, deep link alias, database settings and photo container remain in place so upgrades can access existing wardrobes. The primary deep link scheme is `askcloset://`. The browser key is scoped to the current site. Moving to a new domain would require a separate transfer mechanism for existing users.
+The original installation IDs, device storage keys, deep link alias, database settings and photo container remain in place. With the web pilot enabled, sign in on the original browser and choose whether to move the wardrobe and photos. The native pilot is local demo only. The primary deep link scheme is `askcloset://`. The browser key is scoped to the current site. Moving to a new domain would require a separate transfer mechanism for existing users.
 
 The web app accepts a URL-encoded product link in `?url=` or in shared text via `?text=`. The manifest registers a share target in supporting browsers when installed. Native builds accept `askcloset://check?url=` followed by an encoded web URL. Pasting works independently of share support. A store URL can include private query parameters, so check the link before saving it.
 
@@ -71,7 +73,7 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 - The React Native client uses Expo SDK 54. `src/stylist.ts` ranks looks within the active wardrobe by weather, occasion, color, style, saves, votes and day. It reduces overlap between the five suggestions and excludes laundry. Very small wardrobes may only yield a partial look. Treat the weather input as styling guidance.
 - The ASP.NET Core API in `server/` starts up to two local processes running `vision/worker.py`. Each handles one photo at a time and reuses the loaded recognition models for later photos. The first call loads the models. An interrupted or failed process is replaced before the next request. U²-Net isolates the foreground, CLIP classifies the garment against a fixed vocabulary and pixel statistics estimate color. No clothing photo is sent to an external AI service. Extra CLIP comparisons help distinguish buttoned cardigans from pullovers, T-shirts from collared shirts and different types of jackets and coats. Type, closure, style, fabric and color are estimates that you can edit. Model files come from [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) and [rembg's U²-Net release](https://github.com/danielgatis/rembg/releases). The sample clothing cutouts were generated for this demo. The [example avatar](https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=160&h=160&fit=crop&crop=faces) is from Unsplash.
 - `POST /api/scan` runs `vision/scan.py` on a single group photo. It combines foreground segmentation with an estimate of the background color from the edges. Up to six distinct regions go through the garment classifier with shared model sessions. Each result includes crop coordinates for manual correction. The client keeps unsaved crops in memory. An unclear garment can be labeled manually.
-- Metadata is kept in device storage and PostgreSQL. The server stores selected photos in PostgreSQL by default. A random per-installation token scopes the wardrobe and photos. **Clearing site data loses the device key**. This demo has no login, account recovery, cross-device sync or billing. Keep it private. Add real user authentication, quotas, deletion and retention policies before a public launch.
+- Metadata is kept in device storage and PostgreSQL. The server stores selected photos in PostgreSQL by default. The private device demo uses a random per-installation token. **Clearing site data before transfer loses the device key**. The optional Clerk web pilot uses a separate account per verified issuer and subject. A signed-out pilot visitor has a local demo with no private photos or cloud sync. Keep development instances private. Before public launch plan production authentication, quotas, deletion and retention.
 - Pending metadata edits are saved locally and retried on the next launch, browser reconnect or return to the native app. The warning banner also offers a manual retry. If local storage is unavailable or full, keep the app open and resolve that error first. The server still needs to be reachable for photo analysis, uploads and retrieving photos. Use one active editing session per device.
 - City lookups send the city to [Open-Meteo](https://open-meteo.com/) for geocoding and current conditions. Manual weather works without a weather service.
 
@@ -80,6 +82,8 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 | Variable | Purpose |
 | --- | --- |
 | PORT | HTTP port, default 3000 |
+| CLERK_PUBLISHABLE_KEY | AskCloset development publishable key, paired with an exact origin. See [Clerk pilot](CLERK.md). |
+| CLERK_ALLOWED_ORIGINS | One exact origin for the current environment. Use a separate local database and origin for tests. |
 | FORMA_DB | Optional Npgsql connection string. Otherwise a private PostgreSQL cluster starts in data/pg on loopback, using PGPORT or 55321. |
 | FORMA_PYTHON | Override the default .venv/bin/python interpreter. |
 | AZURE_STORAGE_CONNECTION_STRING | Optional Azure Blob storage for new images in the private forma-photos container. Retain the connection to read them. |

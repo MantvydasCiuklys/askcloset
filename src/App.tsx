@@ -18,6 +18,7 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold'
 import { Lora_400Regular } from '@expo-google-fonts/lora/400Regular'
 import { Lora_400Regular_Italic } from '@expo-google-fonts/lora/400Regular_Italic'
 import { Brand } from './Brand'
+import type { Account } from './account'
 import {
   ShoppingBag,
   UserRound,
@@ -76,8 +77,12 @@ import {
 } from './stylist'
 import {
   load,
+  prepareAccount,
+  previousDevice,
+  transferDevice,
   persist,
   retrySync,
+  reloadCloud,
   hasPendingSync,
   SaveError,
   deletePhoto,
@@ -133,12 +138,23 @@ const fonts = {
 export default function App() {
   const [fontsReady, err] = useFonts(fonts)
   const [initial, setInitial] = useState<Data>()
+  const [account, setAccount] = useState<Account>()
+  const [device, setDevice] = useState<string>()
+  const [decided, setDecided] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [attempt, retry] = useState(0)
   useEffect(() => {
     let active = true
-    load()
-      .then((data) => {
+    prepareAccount()
+      .then(async (access) => {
+        const previous = !decided && access.kind === 'member' ? await previousDevice() : null
+        if (!active) return
+        setAccount(access)
+        if (previous) {
+          setDevice(previous)
+          return
+        }
+        const data = await load()
         if (active) setInitial(data)
       })
       .catch(() => {
@@ -147,12 +163,21 @@ export default function App() {
     return () => {
       active = false
     }
-  }, [attempt])
+  }, [attempt, decided])
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {(fontsReady || err) && initial ? (
-        <Home initial={initial} />
+      {(fontsReady || err) && device && account?.kind === 'member' ? (
+        <Transfer
+          account={account}
+          device={device}
+          proceed={() => {
+            setDevice(undefined)
+            setDecided(true)
+          }}
+        />
+      ) : (fontsReady || err) && initial && account ? (
+        <Home initial={initial} account={account} />
       ) : (
         <View
           style={[center, { flex: 1, gap: 24, backgroundColor: paper }]}
@@ -185,7 +210,62 @@ export default function App() {
   )
 }
 
-function Home({ initial }: { initial: Data }) {
+function Transfer({
+  account,
+  device,
+  proceed,
+}: {
+  account: Extract<Account, { kind: 'member' }>
+  device: string
+  proceed: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function move() {
+    setBusy(true)
+    try {
+      await transferDevice(device)
+      proceed()
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not move your wardrobe. Try again.')
+      setBusy(false)
+    }
+  }
+  return (
+    <ScrollView contentContainerStyle={[center, { flexGrow: 1, backgroundColor: paper, padding: 24 }]}>
+      <View style={{ maxWidth: 440, width: '100%', gap: 18 }}>
+        <Brand width={174} />
+        <T f="h" size={29}>
+          Move your previous wardrobe?
+        </T>
+        <T style={{ lineHeight: 23 }}>
+          You’re signed in as <T f="s">{account.label}</T>. This browser has a wardrobe key from before
+          sign-in.
+        </T>
+        <T color={muted} style={{ lineHeight: 22 }}>
+          Only move it if it belongs to you. This transfers the wardrobe, saved photos and pending edits
+          to this account only. The old device key will stop working. An existing account wardrobe cannot
+          be replaced.
+        </T>
+        {problem ? <T color="#923050">{problem}</T> : null}
+        <Action
+          label={busy ? 'Moving wardrobe…' : 'Move my wardrobe and photos'}
+          disabled={busy}
+          on={move}
+        />
+        <Action label="Continue without transferring" secondary disabled={busy} on={proceed} />
+        <Action
+          label="Sign out"
+          secondary
+          disabled={busy}
+          on={() => void account.signOut().catch(() => setProblem('Could not sign out. Try again.'))}
+        />
+      </View>
+    </ScrollView>
+  )
+}
+
+function Home({ initial, account }: { initial: Data; account: Account }) {
   const [data, setData] = useState(initial)
   const [style, setStyle] = useState<Style>(data.preference)
   const [pin, setPin] = useState<string>()
@@ -201,7 +281,7 @@ function Home({ initial }: { initial: Data }) {
   const [detail, setDetail] = useState<Look>()
   const [date, setDate] = useState(localDate())
   const [banner, message] = useState('')
-  const [issue, setIssue] = useState<'local' | 'sync' | 'retrying'>()
+  const [issue, setIssue] = useState<'local' | 'sync' | 'retrying' | 'conflict'>()
   const saveAttempt = useRef(0)
   const [generating, setGenerating] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -247,8 +327,10 @@ function Home({ initial }: { initial: Data }) {
         await persist(next)
       }
       if (current === saveAttempt.current) setIssue(undefined)
+      return current === saveAttempt.current && !hasPendingSync()
     } catch (error) {
       if (current === saveAttempt.current) setIssue(error instanceof SaveError ? error.kind : 'local')
+      return false
     }
   }
   useEffect(() => {
@@ -268,9 +350,14 @@ function Home({ initial }: { initial: Data }) {
     })
     return () => sub.remove()
   }, [issue, data])
-  function change(next: Data) {
+  function change(next: Data, removedPhotos: string[] = []) {
     setData(next)
-    void store(next)
+    // A conflicting edit must not delete photos still used by the cloud copy.
+    void store(next).then((committed) => {
+      if (account.kind === 'member' && !committed) return
+      for (const id of removedPhotos)
+        deletePhoto(id).catch(() => notify('Could not delete the stored photo'))
+    })
   }
   function go(t: Tab) {
     close()
@@ -381,14 +468,15 @@ function Home({ initial }: { initial: Data }) {
           removed.map((e) => e.piece.id),
         ),
       )
+    const removedPhotos: string[] = []
     for (const { piece } of removed) {
       if (
         piece.photo &&
         ![...data.items, ...shopping.map((e) => e.piece)].some((p) => p.photo === piece.photo)
       )
-        deletePhoto(piece.photo).catch(() => notify('Could not delete the stored photo'))
+        removedPhotos.push(piece.photo)
     }
-    change({ ...data, shopping })
+    change({ ...data, shopping }, removedPhotos)
   }
   function reopen(entry: ShoppingEntry) {
     const index = examples.findIndex((p) => p.id === entry.piece.id)
@@ -451,11 +539,8 @@ function Home({ initial }: { initial: Data }) {
     setSession((s) => forgetChecks(s, ids))
     const next = removePieces(data, ids)
     next.shopping = entries.filter((e) => !ids.includes(e.piece.id))
-    change(next)
-    data.items.forEach((p) => {
-      if (p.photo && ids.includes(p.id))
-        deletePhoto(p.photo).catch(() => notify('Could not delete the stored photo'))
-    })
+    const removedPhotos = data.items.flatMap((p) => (p.photo && ids.includes(p.id) ? [p.photo] : []))
+    change(next, removedPhotos)
     refresh(next, style, undefined)
     notify(ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared')
   }
@@ -591,6 +676,25 @@ function Home({ initial }: { initial: Data }) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={[frame, { paddingTop: tab === 'Shopping' ? (small ? 16 : 22) : small ? 23 : 29 }]}>
+          {account.kind === 'demo' && (
+            <View
+              style={[
+                row,
+                { gap: 12, marginBottom: 15, backgroundColor: lilac, borderRadius: 14, padding: 14 },
+              ]}
+            >
+              <T color={ink} size={14} style={{ flex: 1, lineHeight: 20 }}>
+                {Platform.OS === 'web'
+                  ? 'Local demo · Sign in to upload photos, sync or recover a previous wardrobe.'
+                  : 'Local demo · Sign in on the web to upload photos and sync.'}
+              </T>
+              <Action
+                label={Platform.OS === 'web' ? 'Sign in' : 'Learn more'}
+                on={account.signIn}
+                style={{ height: 39, paddingHorizontal: 14 }}
+              />
+            </View>
+          )}
           {issue && (
             <View
               style={[
@@ -601,11 +705,19 @@ function Home({ initial }: { initial: Data }) {
               <T size={14} color="#714712" style={{ flex: 1, lineHeight: 20 }}>
                 {issue === 'local'
                   ? 'Couldn’t save changes on this device. Check available storage before closing the app.'
-                  : issue === 'retrying'
-                    ? 'Syncing changes…'
-                    : 'Changes saved on this device. Waiting to sync.'}
+                  : issue === 'conflict'
+                    ? 'Your account wardrobe changed elsewhere. These edits are saved only on this device.'
+                    : issue === 'retrying'
+                      ? 'Syncing changes…'
+                      : 'Changes saved on this device. Waiting to sync.'}
               </T>
-              {issue === 'retrying' ? (
+              {issue === 'conflict' ? (
+                <Action
+                  label="Load account copy"
+                  secondary
+                  on={() => void reloadCloud().catch(() => notify('Could not reload the account copy.'))}
+                />
+              ) : issue === 'retrying' ? (
                 <ActivityIndicator color={accent} />
               ) : (
                 <Tap label="Retry sync" style={{ padding: 6 }} on={() => void store(data, true)}>
@@ -907,6 +1019,35 @@ function Home({ initial }: { initial: Data }) {
       )}
       {modal === 'profile' && (
         <Sheet title="Profile & preferences" close={close}>
+          {account.kind === 'member' && (
+            <View style={{ gap: 10 }}>
+              <T f="s">Signed in as {account.label}</T>
+              <View style={[row, { gap: 10 }]}>
+                <Action
+                  label="Account"
+                  secondary
+                  on={() => {
+                    close()
+                    account.manage()
+                  }}
+                />
+                <Action
+                  label="Sign out"
+                  secondary
+                  on={() => void account.signOut().catch(() => notify('Could not sign out. Try again.'))}
+                />
+              </View>
+            </View>
+          )}
+          {account.kind === 'demo' && Platform.OS === 'web' && (
+            <Action
+              label="Sign in"
+              on={() => {
+                close()
+                account.signIn()
+              }}
+            />
+          )}
           <Profile
             data={data}
             on={(next) => {
