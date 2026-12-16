@@ -7,18 +7,38 @@ import EmbeddedPostgres from 'embedded-postgres'
 
 const dotnet =
   [homedir() + '/.local/dotnet/dotnet', homedir() + '/.dotnet/dotnet'].find(existsSync) ?? 'dotnet'
+const local = process.argv.includes('--clerk-local') || process.env.CLERK_ENVIRONMENT === 'development'
 const env = { ...process.env, ASPNETCORE_URLS: 'http://0.0.0.0:' + (process.env.PORT || 3000) }
+if (local) {
+  const origin = URL.parse(env.CLERK_ALLOWED_ORIGINS)
+  if (
+    env.CLERK_ENVIRONMENT !== 'development' ||
+    !origin ||
+    origin.origin !== env.CLERK_ALLOWED_ORIGINS ||
+    origin.protocol !== 'http:' ||
+    !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)
+  )
+    throw new Error('Use CLERK_ENVIRONMENT=development and an exact HTTP loopback origin.')
+  env.ASPNETCORE_URLS = origin.origin
+  env.DOTNET_ENVIRONMENT = 'Development'
+  // Never activate an inherited database or photo store during a local rehearsal.
+  delete env.FORMA_DB
+  delete env.AZURE_STORAGE_CONNECTION_STRING
+  if (process.platform === 'win32') env.FORMA_PYTHON ??= resolve('.venv/Scripts/python.exe')
+}
 const binary = 'server/bin/Release/net10.0/Forma.dll'
 if (!existsSync('dist/index.html'))
   execFileSync('npx', ['expo', 'export', '--platform', 'web'], { stdio: 'inherit' })
 if (!existsSync(binary)) execFileSync(dotnet, ['build', 'server', '-c', 'Release'], { stdio: 'inherit' })
 if (!env.FORMA_DB) {
-  mkdirSync('data', { recursive: true, mode: 0o700 })
-  if (!existsSync('data/password'))
-    writeFileSync('data/password', randomBytes(32).toString('hex'), { mode: 0o600 })
-  const password = readFileSync('data/password', 'utf8')
-  const databaseDir = resolve('data/pg')
-  const port = Number(process.env.PGPORT || 55321)
+  const data = local ? 'data/clerk-development' : 'data'
+  mkdirSync(data, { recursive: true, mode: 0o700 })
+  const passwordFile = resolve(data, 'password')
+  if (!existsSync(passwordFile))
+    writeFileSync(passwordFile, randomBytes(32).toString('hex'), { mode: 0o600 })
+  const password = readFileSync(passwordFile, 'utf8')
+  const databaseDir = resolve(data, 'pg')
+  const port = Number(process.env.PGPORT || (local ? 25498 : 55321))
   const pg = new EmbeddedPostgres({
     databaseDir,
     password,
@@ -31,7 +51,9 @@ if (!env.FORMA_DB) {
     onLog: () => {},
   })
   if (!existsSync(databaseDir + '/PG_VERSION')) await pg.initialise()
-  await pg.start()
+  await pg.start().catch(() => {
+    throw new Error(`Could not start the embedded PostgreSQL cluster on 127.0.0.1:${port}. Check PGPORT and local port reservations.`)
+  })
   env.FORMA_DB = 'Host=127.0.0.1;Port=' + port + ';Username=forma;Database=postgres;Password=' + password
 }
 const api = spawn(dotnet, [binary], { env, stdio: 'inherit' })

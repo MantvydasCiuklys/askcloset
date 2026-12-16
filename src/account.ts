@@ -44,11 +44,18 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
   if (config.enabled === false) return { kind: 'legacy' }
   if (config.enabled !== true) throw new Error('Invalid account settings.')
   if (nativeNotice) return { kind: 'demo', signIn: nativeNotice }
+  const development =
+    config.publishableKey?.startsWith('pk_test_') &&
+    /^https:\/\/[a-z0-9-]+\.clerk\.accounts\.dev$/.test(config.issuer)
+  const production =
+    config.publishableKey?.startsWith('pk_live_') &&
+    location.protocol === 'https:' &&
+    config.issuer === 'https://clerk.' + location.hostname
   if (
     !Array.isArray(config.origins) ||
-    !config.origins.includes(location.origin) ||
-    !/^https:\/\/[a-z0-9-]+\.clerk\.accounts\.dev$/.test(config.issuer) ||
-    !config.publishableKey?.startsWith('pk_test_')
+    config.origins.length !== 1 ||
+    config.origins[0] !== location.origin ||
+    (!development && !production)
   )
     throw new Error('Account settings do not match this site.')
 

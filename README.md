@@ -82,7 +82,7 @@ npm start
 
 Open [the local app](http://localhost:3000). Setup downloads about 294 MiB of checksummed model files and prepares text embeddings. Run setup again if you change the vocabulary in `vision/predict.py`. The start script serves the most recent web and API builds. Use `npm run dev` to rebuild and serve after changes.
 
-See the [Clerk pilot guide](CLERK.md) before turning on web accounts or migrating an existing wardrobe. Leave both Clerk variables unset for the original private device demo.
+For local sign-in run `npm run dev:clerk` after configuring [Clerk environments](CLERK.md). Leave all three Clerk variables unset for the original private device demo.
 
 For native development keep the API running. Set `EXPO_PUBLIC_API_URL` to its base URL reachable from the device, with no trailing slash, and run `npm run native`. Use HTTPS for physical devices. Camera capture depends on browser and OS support. Desktop browsers normally show a file chooser. A production mobile release also needs signing, store configuration and device testing.
 
@@ -115,7 +115,8 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 | Variable | Purpose |
 | --- | --- |
 | PORT | HTTP port, default 3000 |
-| CLERK_PUBLISHABLE_KEY | AskCloset development publishable key, paired with an exact origin. See [Clerk pilot](CLERK.md). |
+| CLERK_ENVIRONMENT | `development`, `test` or `production`. See [Clerk environments](CLERK.md). |
+| CLERK_PUBLISHABLE_KEY | AskCloset publishable key for the selected environment. |
 | CLERK_ALLOWED_ORIGINS | One exact origin for the current environment. Use a separate local database and origin for tests. |
 | FORMA_DB | Optional Npgsql connection string. Otherwise a private PostgreSQL cluster starts in data/pg on loopback, using PGPORT or 55321. |
 | FORMA_PYTHON | Override the default .venv/bin/python interpreter. |

@@ -77,7 +77,7 @@ import { RecentChecks } from './ShoppingHeader'
 import { ShoppingStart } from './ShoppingStart'
 import { IdentifyFind } from './IdentifyFind'
 import { describeSwap, findAdvice } from './findAdvice'
-import { DescribeFind } from './DescribeFind'
+import { DescribeFind } from './DescribeFind.tsx'
 type Props = {
   data: Data
   session: Session

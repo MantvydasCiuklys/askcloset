@@ -22,29 +22,44 @@ sealed class ClerkSessions
     {
         var key = config["CLERK_PUBLISHABLE_KEY"];
         var origins = config["CLERK_ALLOWED_ORIGINS"];
-        if (key is null && origins is null) return null;
-        return new ClerkSessions(key ?? "", origins ?? "", client);
+        var stage = config["CLERK_ENVIRONMENT"];
+        if (stage is null && key is null && origins is null) return null;
+        return new ClerkSessions(key ?? "", origins ?? "", stage, client);
     }
 
-    ClerkSessions(string key, string origins, HttpClient? client)
+    ClerkSessions(string key, string origins, string? stage, HttpClient? client)
     {
-        http = client ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
-            Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 256 * 1024
+        Origins = origins.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        if (Origins.Count != 1 || (stage != null && !Origins.Contains(origins)))
+            throw new InvalidOperationException("Configure one origin per environment.");
+        var origin = Origins.Single();
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u) ||
+            origin != u.GetLeftPart(UriPartial.Authority) || u.UserInfo.Length != 0)
+            throw new InvalidOperationException("Set CLERK_ALLOWED_ORIGINS to one exact origin.");
+        var hosted = u.Scheme == "https" && Regex.IsMatch(u.Host,
+            @"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z");
+        var allowed = stage switch {
+            null => u.Scheme == "https" || (u.Scheme == "http" && u.IsLoopback), // Existing pilot
+            "development" => u.Scheme == "http" && u.Host is "localhost" or "127.0.0.1" or "[::1]",
+            "test" => hosted,
+            "production" => hosted && u.IsDefaultPort && !Regex.IsMatch(u.Host,
+                @"(^|\.)(railway\.(app|net|internal|com)|accounts\.dev)\z"),
+            _ => false
         };
-        if (key.Length > 256 || !Regex.IsMatch(key, @"^pk_test_[A-Za-z0-9+/_-]+={0,2}\z"))
-            throw new InvalidOperationException("Set a Clerk development publishable key.");
+        if (!allowed) throw new InvalidOperationException("Invalid origin for CLERK_ENVIRONMENT.");
+        var live = stage == "production";
+        if (key.Length > 256 || !Regex.IsMatch(key, live
+            ? @"^pk_live_[A-Za-z0-9+/_-]+={0,2}\z" : @"^pk_test_[A-Za-z0-9+/_-]+={0,2}\z"))
+            throw new InvalidOperationException("Set a Clerk publishable key for this environment.");
         var host = Base64UrlEncoder.Decode(key.Split('_', 3)[2].TrimEnd('='));
-        if (!Regex.IsMatch(host, @"^[a-z0-9][a-z0-9-]{0,62}\.clerk\.accounts\.dev\$\z"))
+        if (live ? host != "clerk." + u.Host + "$" :
+            !Regex.IsMatch(host, @"^[a-z0-9][a-z0-9-]{0,62}\.clerk\.accounts\.dev\$\z"))
             throw new InvalidOperationException("Invalid Clerk domain.");
         Issuer = "https://" + host[..^1];
         PublishableKey = key;
-        Origins = origins.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
-        if (Origins.Count != 1) throw new InvalidOperationException("Configure one origin per environment.");
-        foreach (var value in Origins)
-            if (!Uri.TryCreate(value, UriKind.Absolute, out var u) ||
-                !(u.Scheme == "https" || (u.Scheme == "http" && u.IsLoopback)) ||
-                value != u.GetLeftPart(UriPartial.Authority) || u.UserInfo.Length != 0)
-                throw new InvalidOperationException("Set CLERK_ALLOWED_ORIGINS to exact HTTPS origins.");
+        http = client ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
+            Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 256 * 1024
+        };
     }
 
     async Task<SecurityKey?> KeyFor(string id, CancellationToken stop)

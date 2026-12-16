@@ -41,11 +41,12 @@ using var key = RSA.Create(2048);
 using var foreign = RSA.Create(2048);
 var jwks = new KeyHandler(key.ExportParameters(false), issuer);
 using var keys = new HttpClient(jwks);
-ClerkSessions? Settings(string? publishableKey, string? origins) {
+ClerkSessions? Settings(string? publishableKey, string? origins, string? stage = null, HttpClient? keyClient = null) {
     var config = new ConfigurationManager();
     config["CLERK_PUBLISHABLE_KEY"] = publishableKey;
     config["CLERK_ALLOWED_ORIGINS"] = origins;
-    return ClerkSessions.FromConfiguration(config, keys);
+    config["CLERK_ENVIRONMENT"] = stage;
+    return ClerkSessions.FromConfiguration(config, keyClient ?? keys);
 }
 var clerk = Settings(pk, origin)!;
 foreach (var (badKey, badOrigin) in new (string?,string?)[] {
@@ -54,10 +55,31 @@ foreach (var (badKey, badOrigin) in new (string?,string?)[] {
     ("pk_test_" + Encode("test.example.com$"), origin)
 }) await Reject(() => Task.FromResult(Settings(badKey, badOrigin)));
 
-string Jwt(string user, string? claim = null, object? value = null, RSA? signer = null) {
+const string testSite = "https://askcloset-test.up.railway.app";
+const string site = "https://app.example.test";
+const string liveIssuer = "https://clerk.app.example.test";
+static string LiveKey(string site) => "pk_live_" + Encode("clerk." + new Uri(site).Host + "$");
+var liveKey = LiveKey(site);
+Check(Settings(pk, origin, "development")!.Issuer == issuer, "Wrong local issuer.");
+Check(Settings(pk, testSite, "test")!.Issuer == issuer, "Wrong test issuer.");
+using var liveKeys = new HttpClient(new KeyHandler(key.ExportParameters(false), liveIssuer));
+var production = Settings(liveKey, site, "production", liveKeys)!;
+Check(production.Issuer == liveIssuer, "Wrong production issuer.");
+foreach (var (badKey, badOrigin, stage) in new (string?,string?,string?)[] {
+    (null, null, "test"), (pk, origin, ""), (pk, site, "prod"), (liveKey, site, null),
+    (pk, testSite, "development"), (liveKey, origin, "development"), (pk, origin, "test"),
+    (liveKey, testSite, "test"), (pk, "https://*.example.test", "test"), (pk, site + "," + site, "test"),
+    (pk, site + "/", "test"), (pk, site, "production"), (pk.Replace("test", "live"), site, "production"),
+    (liveKey, testSite, "production"), (LiveKey(testSite), testSite, "production"),
+    (LiveKey(issuer), issuer, "production"), (liveKey, site + ":8443", "production"),
+    (liveKey, "https://other.example.test", "production"), (LiveKey(origin), origin, "production")
+}) await Reject(() => Task.FromResult(Settings(badKey, badOrigin, stage)));
+
+string Jwt(string user, string? claim = null, object? value = null, RSA? signer = null,
+           string tokenIssuer = issuer, string party = origin) {
     var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     var claims = new Dictionary<string, object?> {
-        ["sub"] = user, ["iss"] = issuer, ["azp"] = origin, ["sid"] = "sess_demo",
+        ["sub"] = user, ["iss"] = tokenIssuer, ["azp"] = party, ["sid"] = "sess_demo",
         ["nbf"] = now - 5, ["iat"] = now, ["exp"] = now + 60
     };
     if (claim != null) {
@@ -68,6 +90,15 @@ string Jwt(string user, string? claim = null, object? value = null, RSA? signer 
     var signature = (signer ?? key).SignData(Encoding.ASCII.GetBytes(message), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     return message + "." + Base64UrlEncoder.Encode(signature);
 }
+
+var request = new DefaultHttpContext().Request;
+request.Headers.Origin = site;
+request.Headers.Authorization = "Bearer " + Jwt("user_A", tokenIssuer: liveIssuer, party: site);
+Check(await production.Owner(request) != null, "Production rejected its own token.");
+request.Headers.Authorization = "Bearer " + Jwt("user_A", party: site);
+Check(await production.Owner(request) == null, "Production accepted a development issuer.");
+request.Headers.Authorization = "Bearer " + Jwt("user_A", tokenIssuer: liveIssuer, party: testSite);
+Check(await production.Owner(request) == null, "Production accepted a test origin.");
 
 async Task<WebApplication> Start(ClerkSessions? sessions) {
     var builder = WebApplication.CreateBuilder();
@@ -113,6 +144,7 @@ try {
     await using var app = await Start(clerk);
     await WardrobeApi.Initialize(db, clerk); // Restart and retry additive migration.
     await Reject(() => WardrobeApi.Initialize(db, null));
+    await Reject(() => WardrobeApi.Initialize(db, production));
     await Reject(() => WardrobeApi.Initialize(db, Settings("pk_test_" + Encode("different.clerk.accounts.dev$"), origin)));
     await Expect(old.GetAsync("state"), 401);
     using var guest = Client(app, device: device);
