@@ -4,6 +4,26 @@ using Npgsql;
 using Azure.Storage.Blobs;
 
 var builder = WebApplication.CreateBuilder(args);
+var privateMode = builder.Configuration["RAILWAY_PRIVATE_MODE"];
+if (privateMode is not (null or "true" or "false"))
+    throw new InvalidOperationException("RAILWAY_PRIVATE_MODE must be true or false.");
+if (privateMode == "true") {
+    if (builder.Configuration["CLERK_ENVIRONMENT"] != "production")
+        throw new InvalidOperationException("RAILWAY_PRIVATE_MODE requires CLERK_ENVIRONMENT=production.");
+
+    // Keep infrastructure checks independent of application data and credentials.
+    var healthOnly = builder.Build();
+    healthOnly.Run(ctx => {
+        ctx.Response.Headers.CacheControl = "no-store";
+        if (ctx.Request.Method == "GET" && ctx.Request.Path.Value == "/healthz")
+            return ctx.Response.WriteAsJsonAsync(new { status = "private" });
+        ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return Task.CompletedTask;
+    });
+    healthOnly.Run();
+    return;
+}
+
 var root = Directory.GetCurrentDirectory();
 var webRoot = Path.Combine(root,"dist");
 Directory.CreateDirectory(webRoot);
@@ -22,6 +42,12 @@ if (config["AZURE_STORAGE_CONNECTION_STRING"] is string connection) {
     await container.CreateIfNotExistsAsync();
 }
 var web = new PhysicalFileProvider(webRoot);
+if (config["CLERK_ENVIRONMENT"] == "production") {
+    app.MapGet("/healthz", (HttpContext ctx) => {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { status = "ok" });
+    });
+}
 app.UseDefaultFiles(new DefaultFilesOptions{FileProvider=web});
 var contentTypes = new FileExtensionContentTypeProvider();
 contentTypes.Mappings[".glb"] = "model/gltf-binary";
