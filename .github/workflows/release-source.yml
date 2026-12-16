@@ -1,0 +1,26 @@
+name: Release source
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  source:
+    name: Require staging source
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the source branch and repository
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          BASE_REPO_ID: ${{ github.event.repository.id }}
+        run: |
+          if [[ "$HEAD_REF" != staging || "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]]; then
+            echo "::error::Release PRs to main must come from this repository's staging branch. Target staging for other changes."
+            exit 1
+          fi
