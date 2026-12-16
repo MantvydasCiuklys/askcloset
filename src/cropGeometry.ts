@@ -46,3 +46,13 @@ export function cropPixels(bounds: Bounds, image: Size) {
     height: clamp(Math.round(bounds.bottom * image.height) - originY, 1, image.height - originY),
   }
 }
+
+// Bounds on a capture always refer to the unrotated original. The scan map
+// can then keep its numbered markers aligned after editing one garment.
+export function rotateBounds(bounds: Bounds, quarterTurns: number): Bounds {
+  let result = bounds
+  for (let i = 0; i < ((quarterTurns % 4) + 4) % 4; i++) {
+    result = { left: 1 - result.bottom, top: result.left, right: 1 - result.top, bottom: result.right }
+  }
+  return result
+}

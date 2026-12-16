@@ -1,0 +1,450 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ActivityIndicator, View, useWindowDimensions } from 'react-native'
+import {
+  Brush,
+  Check,
+  Contrast,
+  Eraser,
+  Hand,
+  Minus,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Undo2,
+} from 'lucide-react-native'
+import { Action, SheetFooter, T, Tap, accent, center, ink, muted, row, spread, tile } from './ui'
+import type { RetouchProps } from './Retouch'
+import { openMask, type Point, type Tool } from './retouchMask'
+
+type Mask = Awaited<ReturnType<typeof openMask>>
+type Stroke = { id: number; point: Point; tool: Tool }
+const middle = { x: 0, y: 0 }
+const modes = { Erase: Eraser, Restore: Brush, Move: Hand }
+const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
+
+export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const cursor = useRef<HTMLSpanElement>(null)
+  const lens = useRef<HTMLCanvasElement>(null)
+  const stroke = useRef<Stroke | null>(null)
+  const keys = useRef<Point | null>(null)
+  const [mask, setMask] = useState<Mask>()
+  const [status, setStatus] = useState<ReturnType<Mask['status']>>()
+  const [error, warn] = useState('')
+  const [tool, select] = useState<Tool>('Erase')
+  const [size, setSize] = useState(27)
+  const [dark, setDark] = useState(false)
+  const [zoom, zoomTo] = useState(1)
+  const [pan, move] = useState(middle)
+  const [width, setWidth] = useState(0)
+  const { height, width: screenWidth } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const compact = height < 660
+  const footer = screenWidth < 600 ? insets.bottom : 0
+  const stage = Math.max(145, Math.min(414, height * 0.91 - (compact ? 366 : 410) - footer))
+  const small = width < 322
+  const scale =
+    mask && width ? Math.min((width - 26) / mask.width, (stage - 26) / mask.height) * zoom : 1
+  const w = (mask?.width ?? 1) * scale
+  const h = (mask?.height ?? 1) * scale
+  const x = clamp(pan.x, Math.max(0, (w - width + 26) / 2))
+  const y = clamp(pan.y, Math.max(0, (h - stage + 26) / 2))
+  const empty = status?.empty
+  const hint =
+    tool === 'Move'
+      ? 'Drag the photo, then choose a brush.'
+      : tool === 'Restore'
+        ? restore
+          ? 'Brush faded areas to bring them back.'
+          : 'Brush back what you erased.'
+        : 'Brush away any leftover background.'
+
+  useEffect(() => {
+    const stop = new AbortController()
+    setMask(undefined)
+    keys.current = null
+    lens.current!.style.display = 'none'
+    cursor.current!.style.display = 'none'
+    setStatus(undefined)
+    select('Erase')
+    zoomTo(1)
+    move(middle)
+    warn('')
+    openMask(canvas.current!, cutout, restore, stop.signal)
+      .then((surface) => {
+        if (!stop.signal.aborted) {
+          setMask(surface)
+          setStatus(surface.status())
+        }
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) warn('We couldn’t open this cutout. Go back and try another photo.')
+      })
+    return () => {
+      stop.abort()
+      stroke.current = null
+    }
+  }, [cutout, restore])
+
+  function edit(action?: () => void) {
+    if (!mask || !action || stroke.current) return
+    action()
+    setStatus(mask.status())
+    warn('')
+  }
+  function changeZoom(next: number) {
+    if (stroke.current) return
+    if (next === 1 && tool === 'Move') select('Erase')
+    move(next === 1 ? middle : { x: (x * next) / zoom, y: (y * next) / zoom })
+    zoomTo(next)
+  }
+  function paint(p: Point, touch: boolean) {
+    const brush = cursor.current!
+    brush.style.display = 'block'
+    brush.style.transform = 'translate(' + (p.x - size / 2) + 'px,' + (p.y - size / 2) + 'px)'
+    const current = stroke.current
+    if (!mask || !current || current.tool === 'Move') return
+    const imagePoint = (q: Point) => ({
+      x: (q.x - x - (width - w) / 2) / scale,
+      y: (q.y - y - (stage - h) / 2) / scale,
+    })
+    const end = imagePoint(p)
+    mask.paint(imagePoint(current.point), end, size / (2 * scale), current.tool)
+    // Keep the area hidden by a fingertip visible in the opposite corner.
+    if (touch) {
+      const view = lens.current!
+      view.style.display = 'block'
+      view.style.left = p.x < width / 2 ? 'auto' : '9px'
+      view.style.right = p.x < width / 2 ? '9px' : 'auto'
+      const ctx = view.getContext('2d')!
+      const mid = view.width / 2
+      const ratio = Math.min(4, 138 / size)
+      const half = mid / (ratio * scale)
+      ctx.clearRect(0, 0, view.width, view.height)
+      ctx.drawImage(
+        canvas.current!,
+        end.x - half,
+        end.y - half,
+        half * 2,
+        half * 2,
+        0,
+        0,
+        view.width,
+        view.height,
+      )
+      ctx.beginPath()
+      ctx.arc(mid, mid, (ratio * size) / 2, 0, 2 * Math.PI)
+      ctx.lineWidth = 5
+      ctx.strokeStyle = ink
+      ctx.stroke()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = 'white'
+      ctx.stroke()
+    }
+  }
+  function keypress(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!mask || stroke.current) return
+    const key = e.key
+    const start = keys.current ?? { x: width / 2, y: stage / 2 }
+    if ((e.metaKey || e.ctrlKey) && key.toLowerCase() === 'z') {
+      edit(e.shiftKey ? mask.redo : mask.undo)
+    } else if (key.startsWith('Arrow')) {
+      const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft')
+      const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp')
+      const step = e.shiftKey ? 1 : 8
+      if (tool === 'Move') move({ x: x + 2 * step * dx, y: y + 2 * step * dy })
+      else {
+        keys.current = {
+          x: Math.max(0, Math.min(width, start.x + dx * step)),
+          y: Math.max(0, Math.min(stage, start.y + dy * step)),
+        }
+        paint(keys.current, false)
+      }
+    } else if (tool !== 'Move' && (key === ' ' || key === 'Enter')) {
+      stroke.current = { id: -1, point: start, tool }
+      paint(start, false)
+      stroke.current = null
+      edit(mask.commit)
+    } else return
+    e.preventDefault()
+  }
+  function point(e: React.PointerEvent<HTMLDivElement>) {
+    const bounds = e.currentTarget.getBoundingClientRect()
+    return { x: e.clientX - bounds.left, y: e.clientY - bounds.top }
+  }
+  function begin(e: React.PointerEvent<HTMLDivElement>) {
+    if (!mask || stroke.current || !e.isPrimary || e.button !== 0) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const p = point(e)
+    stroke.current = { id: e.pointerId, point: p, tool }
+    if (tool !== 'Move') paint(p, e.pointerType === 'touch')
+  }
+  function drag(e: React.PointerEvent<HTMLDivElement>) {
+    const current = stroke.current
+    if (!mask || !e.isPrimary || (current && current.id !== e.pointerId)) return
+    const p = point(e)
+    if (current?.tool === 'Move') {
+      move({ x: x + p.x - current.point.x, y: y + p.y - current.point.y })
+    } else if (tool !== 'Move') paint(p, e.pointerType === 'touch')
+    if (current) current.point = p
+  }
+  function finish(e: React.PointerEvent<HTMLDivElement>) {
+    if (stroke.current?.id !== e.pointerId) return
+    if (e.type === 'pointerup' && stroke.current.tool !== 'Move') drag(e)
+    stroke.current = null
+    lens.current!.style.display = 'none'
+    cursor.current!.style.display = 'none'
+    edit(mask?.commit)
+  }
+  function apply() {
+    if (!mask || empty || stroke.current || !status?.changed) return
+    let uri: string
+    try {
+      uri = canvas.current!.toDataURL('image/png')
+      if (!uri.startsWith('data:image/png;base64,')) throw new Error()
+    } catch {
+      warn('The cutout couldn’t be saved. Try again or cancel.')
+      return
+    }
+    onApply(uri)
+  }
+  const checker: React.CSSProperties = {
+    backgroundColor: dark ? '#4a4252' : tile,
+    backgroundImage:
+      'repeating-conic-gradient(' + (dark ? '#544c5d' : '#ebe9ed') + ' 0 25%, transparent 0 50%)',
+    backgroundSize: '24px 24px',
+  }
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: compact ? 5 : 10 }}>
+      <div
+        style={{
+          position: 'relative',
+          height: !mask && error ? 0 : stage,
+          overflow: 'hidden',
+          touchAction: 'none',
+          userSelect: 'none',
+          borderRadius: 17,
+          cursor: tool === 'Move' ? 'grab' : 'none',
+          ...checker,
+        }}
+        role="application"
+        aria-label="Garment cutout"
+        aria-description="Arrow keys move the brush. Hold Shift for fine adjustments. Press Space to paint."
+        tabIndex={mask ? 0 : -1}
+        onKeyDown={keypress}
+        onFocus={() => {
+          if (tool !== 'Move') paint(keys.current ?? { x: width / 2, y: stage / 2 }, false)
+        }}
+        onBlur={() => {
+          if (!stroke.current) cursor.current!.style.display = 'none'
+        }}
+        onPointerDown={begin}
+        onPointerMove={drag}
+        onPointerUp={finish}
+        onLostPointerCapture={finish}
+        onPointerCancel={finish}
+        onPointerLeave={() => {
+          if (!stroke.current) cursor.current!.style.display = 'none'
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            top: (stage - h) / 2,
+            left: (width - w) / 2,
+            width: w,
+            height: h,
+            visibility: mask && width ? 'visible' : 'hidden',
+            pointerEvents: 'none',
+            transform: 'translate(' + x + 'px,' + y + 'px)',
+          }}
+        >
+          {mask && tool === 'Restore' && (
+            <img
+              src={mask.guide}
+              alt=""
+              draggable={false}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.3 }}
+            />
+          )}
+          <canvas
+            ref={canvas}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+          />
+        </div>
+        <span
+          ref={cursor}
+          style={{
+            display: 'none',
+            pointerEvents: 'none',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            boxSizing: 'border-box',
+            border: '2px solid white',
+            boxShadow: '0 0 0 1px ' + ink + ', inset 0 0 0 1px ' + ink,
+          }}
+        />
+        <canvas
+          ref={lens}
+          width={176}
+          height={176}
+          aria-hidden="true"
+          style={{
+            display: 'none',
+            pointerEvents: 'none',
+            position: 'absolute',
+            top: 9,
+            width: 88,
+            height: 88,
+            borderRadius: 50,
+            boxShadow: '0 2px 12px #251c3b40',
+            border: '2px solid white',
+            ...checker,
+          }}
+        />
+        {!mask && !error && (
+          <View style={[center, { height: '100%' }]}>
+            <ActivityIndicator color={accent} />
+          </View>
+        )}
+      </div>
+      {mask && (
+        <>
+          <View style={spread}>
+            {(
+              [
+                ['Undo', Undo2, !status?.undo, () => edit(mask.undo)],
+                ['Redo', Redo2, !status?.redo, () => edit(mask.redo)],
+                ['Reset edits', RotateCcw, !status?.changed, () => edit(mask.reset)],
+                ['Change background', Contrast, false, () => setDark(!dark)],
+                ['Zoom out', Minus, zoom <= 1, () => changeZoom(zoom / 2)],
+                ['Fit photo', null, false, () => changeZoom(1)],
+                ['Zoom in', Plus, zoom >= 8, () => changeZoom(zoom * 2)],
+              ] as const
+            ).map(([name, I, disabled, on]) => (
+              <Tap
+                key={name}
+                label={name}
+                disabled={disabled}
+                on={on}
+                style={[center, { width: small ? 36 : 42, height: 39, borderRadius: 12 }]}
+                hover={{ backgroundColor: tile }}
+              >
+                {I ? (
+                  <I size={19} color={ink} />
+                ) : (
+                  <T size={14} f="s">
+                    {zoom}×
+                  </T>
+                )}
+              </Tap>
+            ))}
+          </View>
+          <View style={[row, { padding: 4, gap: 2, backgroundColor: tile, borderRadius: 15 }]}>
+            {(Object.keys(modes) as Tool[]).map((mode) => {
+              const I = modes[mode]
+              const selected = tool === mode
+              const color = selected ? 'white' : ink
+              return (
+                <Tap
+                  key={mode}
+                  label={mode}
+                  selected={selected}
+                  disabled={mode === 'Move' && zoom === 1}
+                  on={() => {
+                    if (!stroke.current) select(mode)
+                  }}
+                  style={[
+                    row,
+                    center,
+                    {
+                      flex: mode === 'Restore' ? 1.18 : 1,
+                      minHeight: 40,
+                      gap: small ? 4 : 6,
+                      borderRadius: 12,
+                      backgroundColor: selected ? ink : tile,
+                    },
+                  ]}
+                >
+                  <I size={small ? 15 : 17} color={color} />
+                  <T f="s" size={small ? 13 : 14} color={color}>
+                    {mode}
+                  </T>
+                </Tap>
+              )
+            })}
+          </View>
+          {tool === 'Move' ? (
+            <View style={[center, { height: 42 }]}>
+              <T size={14} color={muted}>
+                {hint}
+              </T>
+            </View>
+          ) : (
+            <View style={[row, { gap: 13 }]}>
+              <T f="m" size={14}>
+                Brush size
+              </T>
+              <input
+                type="range"
+                min={5}
+                max={49}
+                step={1}
+                value={size}
+                aria-label="Brush size"
+                onChange={(e) => setSize(e.currentTarget.valueAsNumber)}
+                style={{
+                  accentColor: accent,
+                  height: 42,
+                  margin: 0,
+                  flex: 1,
+                  minWidth: 50,
+                  cursor: 'pointer',
+                }}
+              />
+              <View style={[center, { width: 46, height: 42 }]}>
+                <View style={{ width: size, height: size, borderRadius: 26, backgroundColor: accent }} />
+              </View>
+            </View>
+          )}
+          {!compact && (
+            <T size={small ? 13 : 14} style={{ textAlign: 'center', lineHeight: 19 }} color={muted}>
+              {tool === 'Move' ? 'Tap the zoom level to fit the photo.' : hint}
+            </T>
+          )}
+        </>
+      )}
+      <SheetFooter>
+        <View style={{ gap: 10 }}>
+          <T
+            size={13}
+            color={error || empty ? '#923050' : muted}
+            style={{ textAlign: 'center', lineHeight: 18 }}
+          >
+            {error ||
+              (empty
+                ? 'Restore part of the garment before applying changes.'
+                : 'We’ll send the edited cutout to the server to recheck your matches.')}
+          </T>
+          <View style={[row, { gap: 9 }]}>
+            <Action secondary label="Cancel" on={onCancel} style={{ flex: 1, paddingHorizontal: 5 }} />
+            <Action
+              label="Apply changes"
+              icon={small ? undefined : Check}
+              on={apply}
+              disabled={!status?.changed || empty}
+              style={{ flex: 1.72, paddingHorizontal: 5 }}
+            />
+          </View>
+        </View>
+      </SheetFooter>
+    </View>
+  )
+}

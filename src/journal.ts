@@ -63,6 +63,50 @@ export function sharedProductLink(query: string) {
   )
 }
 
+function evaluate(entry: ShoppingEntry, data: Data, wardrobe: Piece[]) {
+  const checked = checkPurchase(entry.piece, data, wardrobe)
+  const decision = checked.decision(entry.focus ?? 'color')
+  const { similar, coverage } = checked
+  const hasCategory = wardrobe.some((p) => p.category === entry.piece.category)
+  const outfits = coverage.rows.filter((r) => r.complete)
+  const best = outfits.find((r) => !r.alternatives.length) ?? outfits[0]
+  const close = similar.find((s) => s.visual >= 0.98)?.piece
+  return { entry, decision, hasCategory, coverage, similar, outfits, best, close }
+}
+
+// A saved verdict belongs to the original check. Revisit only the open item
+// with today's personal wardrobe, without changing its history or feedback.
+export function reviewWish(data: Data, entry: ShoppingEntry) {
+  const wardrobe = data.items.filter(isPersonal)
+  if (!wardrobe.length)
+    return {
+      verdict: undefined,
+      reason: 'A top, bottoms and shoes are enough to start checking outfits.',
+    }
+  const { decision, coverage, similar, close } = evaluate(entry, data, wardrobe)
+  const { complete, covered } = coverage
+  const { verdict, alternative } = decision
+  if (
+    verdict === 'Need more information' ||
+    (verdict === 'Think twice' && (close || !alternative || similar.some((s) => s.piece.laundry)))
+  )
+    return { verdict, reason: decision.explanation }
+  if (!covered)
+    return {
+      verdict,
+      reason: complete + ' outfits with your clothes. We found no similar piece in your wardrobe.',
+    }
+  // One garment can cover fewer looks than all the alternatives together.
+  const withWhat =
+    alternative && decision.covered === covered
+      ? 'your ' + alternative.name.toLowerCase()
+      : 'pieces you own'
+  const count =
+    covered < complete ? covered + ' of ' + complete : complete === 2 ? 'both' : 'all ' + complete
+  const looks = complete === 1 ? 'this outfit' : count + ' outfits'
+  return { verdict, reason: 'You can recreate ' + looks + ' with ' + withWhat + '.' }
+}
+
 // Only two example finds and an empty personal wardrobe can opt into the demo.
 export function compareWishes(data: Data, first: ShoppingEntry, second: ShoppingEntry) {
   const personal = data.items.filter(isPersonal)
@@ -71,27 +115,11 @@ export function compareWishes(data: Data, first: ShoppingEntry, second: Shopping
     !!data.items.length &&
     [first, second].every((e) => !isPersonal(e.piece) && examples.some((x) => x.id === e.piece.id))
   const wardrobe = demo ? data.items : personal
-  function evaluate(entry: ShoppingEntry) {
-    const checked = checkPurchase(entry.piece, data, wardrobe)
-    const decision = checked.decision(entry.focus ?? 'color')
-    const { similar, coverage } = checked
-    const hasCategory = wardrobe.some((p) => p.category === entry.piece.category)
-    const outfits = coverage.rows.filter((r) => r.complete)
-    const best = outfits.find((r) => !r.alternatives.length) ?? outfits[0]
-    return { entry, decision, hasCategory, coverage, similar, outfits, best }
-  }
-  const finds = [evaluate(first), evaluate(second)]
-  const advice = weigh(finds, wardrobe)
-  return { demo, count: wardrobe.length, finds, ...advice }
+  const finds = [evaluate(first, data, wardrobe), evaluate(second, data, wardrobe)]
+  return { demo, count: wardrobe.length, finds, ...weigh(finds, wardrobe) }
 }
 
-type Find = {
-  entry: ShoppingEntry
-  decision: import('./purchase.ts').Decision
-  coverage: import('./purchase.ts').Coverage
-  hasCategory: boolean
-  similar: { piece: Piece }[]
-}
+type Find = ReturnType<typeof evaluate>
 
 function weigh(finds: Find[], wardrobe: Piece[]) {
   const missing = finds.find((item) => !item.hasCategory)
@@ -131,6 +159,18 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
       title: 'Check again after laundry.',
       reason: 'A similar piece is unavailable. The comparison could change when it’s clean.',
     }
+  // A conflicting tag can prevent a close visual match from being counted as
+  // a swap. That uncertainty isn't evidence that the find adds more outfits.
+  const uncertain = finds.find((f) => f.close && f.decision.verdict === 'Think twice')
+  if (uncertain?.close)
+    return {
+      title: 'Check the close match first.',
+      reason:
+        label(uncertain) +
+        ' and your ' +
+        uncertain.close.name.toLowerCase() +
+        ' look similar. Some outfits may already be possible.',
+    }
   const [more, less] = a.coverage.uncovered > b.coverage.uncovered ? [a, b] : [b, a]
   if (more.coverage.uncovered !== less.coverage.uncovered && more.decision.verdict !== 'Probably skip')
     return {
@@ -143,7 +183,9 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
           ? 'The other item has ' +
             less.coverage.uncovered +
             (less.coverage.uncovered === 1 ? ' such look.' : ' such looks.')
-          : 'You can recreate all ' + less.coverage.complete + ' looks for the other item.'),
+          : 'You can recreate ' +
+            (less.coverage.complete === 2 ? 'both' : 'all ' + less.coverage.complete) +
+            ' looks for the other item.'),
     }
   if (more.coverage.uncovered === less.coverage.uncovered) {
     const pa = a.entry.priceCents,

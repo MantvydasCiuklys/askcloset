@@ -7,6 +7,7 @@ import sys
 from PIL import Image
 
 from predict import analyze
+from reconstruct import reconstruct
 from scan import scan
 from worn import outfit, auto_detect
 
@@ -18,7 +19,7 @@ def handle(source, target):
     if not header:
         return False
     mode, size = struct.unpack('>BI', header)
-    if mode not in (0, 1, 2, 3) or not 0 < size <= 8 * 1024 * 1024:
+    if mode not in (0, 1, 2, 3, 4) or not 0 < size <= 8 * 1024 * 1024:
         raise ValueError('Invalid photo frame')
     raw = source.read(size)
     if len(raw) != size:
@@ -26,7 +27,7 @@ def handle(source, target):
 
     try:
         with io.BytesIO(raw) as image:
-            result = (analyze, scan, outfit, auto_detect)[mode](image)
+            result = (analyze, scan, outfit, auto_detect, reconstruct)[mode](image)
         payload = json.dumps(result, allow_nan=False).encode()
     except (ValueError, OSError, SyntaxError, EOFError, Image.DecompressionBombError):
         # Bad or unrecognizable images are normal and do not poison the stream.

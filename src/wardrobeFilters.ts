@@ -24,24 +24,115 @@ export function wardrobeColors(items: Piece[]) {
   return [...colors.values()].sort((a, b) => a.localeCompare(b))
 }
 
+const equivalents = new Map<string, string[]>()
+for (const words of [
+  ['tee', 'tshirt'],
+  ['gray', 'grey'],
+  ['sweater', 'jumper', 'pullover'],
+  ['sneaker', 'trainer'],
+  ['trouser', 'pant', 'slack'],
+  ['cami', 'camisole'],
+  ['backpack', 'rucksack'],
+  ['handbag', 'purse'],
+  ['sunglass', 'shade', 'sunny'],
+  ['shoe', 'footwear'],
+  ['earring', 'hoop'],
+  ['jewelry', 'jewellery'],
+]) {
+  for (const word of words) equivalents.set(word, words)
+}
+
+function words(value: string) {
+  return normalize(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bt(?:ee)?\s+shirt/g, 'tshirt')
+    .replace(/\b(crew|turtle|mock)\s+neck/g, '$1neck')
+    .replace(/\b(trench|rain)coat/g, '$1 coat')
+    .split(/[\s.,/()&+:;'"_]+/)
+    .filter(Boolean)
+    .map((word) => {
+      if (word.endsWith('sses')) return word.slice(0, -2)
+      if (word.endsWith('ies')) return word.slice(0, -3) + 'y'
+      return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+    })
+}
+
+// Index only descriptive fields. The cache doesn't keep deleted clothes or their images alive.
+const index = new WeakMap<Piece, { key: string; terms: string[] }>()
+function searchTerms(p: Piece) {
+  const key = [p.name, p.color, p.material, p.style, p.category].join(' ')
+  const cached = index.get(p)
+  if (cached?.key === key) return cached.terms
+  const tokens = new Set(words(key))
+  if (tokens.has('trench') || tokens.has('parka')) tokens.add('coat')
+  if (tokens.has('bomber') || tokens.has('blazer')) tokens.add('jacket')
+  if (tokens.has('cardigan') || tokens.has('sweater') || tokens.has('jumper')) tokens.add('knitwear')
+  if (tokens.has('hoop') || tokens.has('earring') || tokens.has('necklace')) tokens.add('jewelry')
+  if (tokens.has('tshirt') || tokens.has('tee')) tokens.add('shirt')
+  if (tokens.has('slingback')) tokens.add('heel')
+  if (p.category === 'Bags' && (tokens.has('shoulder') || tokens.has('crescent'))) tokens.add('handbag')
+  const terms = [...tokens].flatMap((token) => equivalents.get(token) ?? [token])
+  index.set(p, { key, terms })
+  return terms
+}
+
+// Permit one transposed, missing or mistyped letter, only if there are no direct results.
+function near(term: string, word: string) {
+  if (term.length < 5 || term.length > 32 || Math.abs(term.length - word.length) > 1) return false
+  let i = 0
+  while (term[i] === word[i] && i < term.length) i++
+  if (term.length !== word.length) {
+    return term.length > word.length
+      ? term.slice(i + 1) === word.slice(i)
+      : word.slice(i + 1) === term.slice(i)
+  }
+  if (term.slice(i + 1) === word.slice(i + 1)) return true
+  return term[i] === word[i + 1] && term[i + 1] === word[i] && term.slice(i + 2) === word.slice(i + 2)
+}
+
+export function searchWardrobe(
+  items: Piece[],
+  category: Category | 'All',
+  search: string,
+  filters: WardrobeFilters,
+) {
+  const terms = words(
+    search.replace(/\bin (?:the )?laundry\b/gi, 'laundry').replace(/\bready to wear\b/gi, 'clean'),
+  )
+  const color = filters.color && normalize(filters.color)
+  const pool = items.filter((p) => {
+    if (category !== 'All' && category !== p.category) return false
+    if (filters.availability && !!p.laundry !== (filters.availability === 'In laundry')) return false
+    if (filters.style && p.style !== filters.style) return false
+    return !color || normalize(p.color) === color
+  })
+  function matches(p: Piece, fuzzy: boolean) {
+    const tokens = searchTerms(p)
+    let corrected = false
+    for (const term of terms) {
+      // Only a complete availability keyword should match the entire clean closet.
+      if ((term === 'laundry' && p.laundry) || (term === 'clean' && !p.laundry)) continue
+      // Match prefixes, not arbitrary substrings. “red” should never find “tailored”.
+      if (tokens.some((word) => word.startsWith(term))) continue
+      if (!fuzzy || corrected || !tokens.some((word) => near(term, word))) return false
+      corrected = true
+    }
+    return true
+  }
+  let visible = terms.length ? pool.filter((p) => matches(p, false)) : pool
+  const fallback = !visible.length && terms.some((term) => term.length >= 5)
+  if (fallback) visible = pool.filter((p) => matches(p, true))
+  // The wardrobe is already newest first. Sort only the copy, preserving import order.
+  if (filters.sort) visible.sort((a, b) => a.name.localeCompare(b.name))
+  return { visible, closeMatches: fallback && !!visible.length }
+}
+
 export function browseWardrobe(
   items: Piece[],
   category: Category | 'All',
   search: string,
   filters: WardrobeFilters,
 ) {
-  const terms = normalize(search).split(/\s+/).filter(Boolean)
-  const color = filters.color && normalize(filters.color)
-  const visible = items.filter((p) => {
-    if (category !== 'All' && category !== p.category) return false
-    if (filters.availability && !!p.laundry !== (filters.availability === 'In laundry')) return false
-    if (filters.style && p.style !== filters.style) return false
-    if (color && normalize(p.color) !== color) return false
-    if (!terms.length) return true
-    const details = normalize([p.name, p.color, p.material, p.style, p.category].join(' '))
-    return terms.every((term) => details.includes(term))
-  })
-  // The wardrobe is already newest first. Sort only the copy, preserving import order.
-  if (filters.sort) visible.sort((a, b) => a.name.localeCompare(b.name))
-  return visible
+  return searchWardrobe(items, category, search, filters).visible
 }

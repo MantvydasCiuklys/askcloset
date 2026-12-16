@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react-native'
 import { Piece, Data, Look, Style, partOf, keyFor, localDate } from './stylist'
+import { wasWorn, wearOf } from './wear'
 import {
   Tap,
   T,
@@ -207,6 +208,7 @@ type TodayProps = KeepControls & {
   generate: () => void
   rate: (n: number) => void
   save: () => void
+  wear?: () => void
   open: (what: 'look' | 'occasion' | 'style' | 'plan') => void
   unpin: () => void
   onItem: (p: Piece) => void
@@ -298,6 +300,7 @@ export function DailyCard(props: TodayProps) {
   const key = keyFor(look),
     saved = data.saved.some((l) => keyFor(l) === key)
   const rating = data.ratings[key]
+  const worn = wasWorn(data, wearOf(look, localDate()))
   const { width: w } = useWindowDimensions()
   const stack = w < 920,
     small = w < 600,
@@ -321,6 +324,8 @@ export function DailyCard(props: TodayProps) {
       if (Math.abs(g.dx) > 35) move(g.dx < 0 ? 1 : -1)
     },
   })
+  const today = data.plan[localDate()]
+  const plannedToday = today && keyFor(today) === key
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
   const preferences = (
     <View style={[row, { gap: 14, marginTop: small ? 16 : 17 }]}>
@@ -454,16 +459,18 @@ export function DailyCard(props: TodayProps) {
           paddingVertical: small ? 15 : narrow ? 17 : 22,
         }}
       >
-        {(!small || pinned) && (
+        {(!small || pinned || plannedToday) && (
           <View style={[spread, { marginBottom: small ? 7 : 6 }]}>
             <View style={[row, { gap: 8, flexShrink: 1 }]}>
               <Sparkles color={accent} fill="#e1d4ff" size={19} strokeWidth={1.8} />
               <T f="b" size={12} color={accent} lines={1} style={{ letterSpacing: 1.55, flexShrink: 1 }}>
                 {pinned
                   ? 'STYLING ' + pinned.name.toUpperCase()
-                  : index === 0
-                    ? 'TODAY’S PICK'
-                    : 'FOR YOU'}
+                  : plannedToday
+                    ? 'PLANNED FOR TODAY'
+                    : index === 0
+                      ? 'TODAY’S PICK'
+                      : 'FOR YOU'}
               </T>
               {pinned && <Round label="Unpin item" icon={X} size={25} glyph={16} on={unpin} />}
             </View>
@@ -495,13 +502,30 @@ export function DailyCard(props: TodayProps) {
           toggleKeep={props.toggleKeep}
           clearKept={props.clearKept}
         />
-        <View style={[row, { gap: 12, marginTop: small ? 15 : 20 }]}>
+        <View style={[row, { gap: small ? 7 : 12, marginTop: small ? 15 : 20 }]}>
+          {props.wear && (
+            <Action
+              label={worn ? 'Remove from today’s wear history' : 'Wear today'}
+              caption={worn ? 'Worn today' : 'Wear today'}
+              icon={worn ? Check : w < 390 ? undefined : Shirt}
+              on={props.wear}
+              style={{
+                flex: 1.13,
+                gap: 5,
+                height: small ? 47 : 51,
+                paddingHorizontal: 3,
+                ...(worn ? { backgroundColor: '#14624c' } : {}),
+              }}
+            />
+          )}
           <Action
             disabled={props.generating}
             label={props.generating ? 'Styling…' : 'Generate outfit'}
-            icon={Sparkles}
+            caption={props.wear && !props.generating ? 'New look' : undefined}
+            icon={w < 375 && props.wear ? undefined : Sparkles}
+            secondary={!!props.wear}
             on={generate}
-            style={{ flex: 1, height: small ? 47 : 51, borderRadius: 14, paddingHorizontal: 8 }}
+            style={{ flex: 1, gap: 5, height: small ? 47 : 51, borderRadius: 14, paddingHorizontal: 3 }}
           />
           <Round
             icon={Heart}

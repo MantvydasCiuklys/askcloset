@@ -1,11 +1,12 @@
 import React from 'react'
 import { View, useWindowDimensions, Image } from 'react-native'
-import { ChevronRight, Crop, Layers, Pencil, X, ScanLine } from 'lucide-react-native'
+import { Box, ChevronRight, Crop, Layers, Pencil, Plus, X, ScanLine } from 'lucide-react-native'
 import type { Capture } from './capture'
 import { canCrop } from './capture'
 import { basicColors } from './basicColors'
-import type { Piece } from './stylist'
+import type { Category, Piece } from './stylist'
 import { ScanMap } from './ScanMap'
+import { PhotoQualityHint } from './PhotoQualityHint'
 import {
   Photo,
   T,
@@ -46,6 +47,7 @@ export function ChooseGarment({ source, choices, select, crop, close }: ChoosePr
         <T color={muted} size={14} style={{ textAlign: 'center' }}>
           Tap a number or a piece to check your wardrobe.
         </T>
+        <PhotoQualityHint shot={source} />
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 13 }}>
         {choices.map((shot, i) => (
@@ -84,6 +86,11 @@ export function ChooseGarment({ source, choices, select, crop, close }: ChoosePr
             <T size={14} f="s" lines={2}>
               {shot.piece.name}
             </T>
+            {shot.reviewCrop && (
+              <T size={13} color={accent}>
+                Check cutout
+              </T>
+            )}
           </Tap>
         ))}
       </View>
@@ -96,12 +103,14 @@ export function CheckedPhoto({
   shot,
   saved,
   inspect,
+  spin,
   edit,
   discard,
 }: {
   shot: Capture
   saved: boolean
   inspect: () => void
+  spin?: () => void
   edit: (crop?: boolean) => void
   discard: () => void
 }) {
@@ -121,57 +130,79 @@ export function CheckedPhoto({
         Lavender: '#bea9da',
       } as Record<string, string>
     )[p.color]
+  const thumb = (
+    <View
+      style={[
+        center,
+        {
+          width: tiny ? 46 : 57,
+          height: tiny ? 52 : 60,
+          borderRadius: 13,
+          backgroundColor: tile,
+          padding: 5,
+        },
+      ]}
+    >
+      <Photo item={p} />
+    </View>
+  )
+  const details = (
+    <View style={{ gap: 3, flexShrink: 1, marginRight: w < 640 ? 0 : 8 }}>
+      <View style={[row, { gap: 5 }]}>
+        {spin ? <Box color={accent} size={15} /> : <ScanLine color={accent} size={14} />}
+        <T f="s" size={12} lines={1} style={{ flexShrink: 1 }} color={accent}>
+          {spin
+            ? saved
+              ? 'Wishlist · View 3D'
+              : 'View in 3D'
+            : saved
+              ? 'Wishlist item'
+              : p.template
+                ? 'Reference image'
+                : shot.reviewCrop
+                  ? 'Check cutout'
+                  : 'Your photo'}
+        </T>
+      </View>
+      <T f="s" lines={1} size={tiny ? 14 : 16}>
+        {p.name}
+      </T>
+      <View style={[row, { gap: 5 }]}>
+        {!!tone && (
+          <View
+            style={{
+              width: 11,
+              height: 11,
+              borderRadius: 6,
+              backgroundColor: tone,
+              borderWidth: 1,
+              borderColor: '#24172c26',
+            }}
+          />
+        )}
+        <T lines={1} size={tiny ? 12 : 13} color={muted} style={{ flexShrink: 1 }}>
+          {(w < 430 ? [p.style, p.category] : [p.color, p.style, p.category])
+            .filter(Boolean)
+            .join(' · ')}
+        </T>
+      </View>
+      {!saved && <PhotoQualityHint shot={shot} compact />}
+    </View>
+  )
   return (
     <View style={[row, { gap: tiny ? 5 : 8, flexShrink: 1, flexGrow: w < 920 ? 1 : 0 }]}>
+      {spin && (
+        <Tap label="View checked photo" on={inspect} style={{ marginRight: 2 }}>
+          {thumb}
+        </Tap>
+      )}
       <Tap
-        label="View checked photo"
-        on={inspect}
+        label={spin ? 'View in 3D' : 'View checked photo'}
+        on={spin ?? inspect}
         style={[row, { gap: 10, flexShrink: 1, flexGrow: w < 920 ? 1 : 0 }]}
       >
-        <View
-          style={[
-            center,
-            {
-              width: tiny ? 46 : 57,
-              height: tiny ? 52 : 60,
-              borderRadius: 13,
-              backgroundColor: tile,
-              padding: 5,
-            },
-          ]}
-        >
-          <Photo item={p} />
-        </View>
-        <View style={{ gap: 3, flexShrink: 1, marginRight: w < 640 ? 0 : 8 }}>
-          <View style={[row, { gap: 5 }]}>
-            <ScanLine color={accent} size={14} />
-            <T f="s" size={12} color={accent}>
-              {saved ? 'Wishlist item' : 'Your photo'}
-            </T>
-          </View>
-          <T f="s" lines={1} size={tiny ? 14 : 16}>
-            {p.name}
-          </T>
-          <View style={[row, { gap: 5 }]}>
-            {!!tone && (
-              <View
-                style={{
-                  width: 11,
-                  height: 11,
-                  borderRadius: 6,
-                  backgroundColor: tone,
-                  borderWidth: 1,
-                  borderColor: '#24172c26',
-                }}
-              />
-            )}
-            <T lines={1} size={tiny ? 12 : 13} color={muted} style={{ flexShrink: 1 }}>
-              {(w < 430 ? [p.style, p.category] : [p.color, p.style, p.category])
-                .filter(Boolean)
-                .join(' · ')}
-            </T>
-          </View>
-        </View>
+        {!spin && thumb}
+        {details}
       </Tap>
       {canCrop(shot) && (
         <Round label="Crop store photo" size={size} glyph={16} icon={Crop} on={() => edit(true)} />
@@ -187,21 +218,38 @@ type QuickProps = {
   pairs: number
   looks: number
   hasCategory: boolean
-  show: (part: 'pairs' | 'similar' | 'breakdown') => void
+  addCategory?: Category
+  show: (part: 'pairs' | 'similar' | 'breakdown' | 'compare') => void
   scope: React.ReactNode
+  save?: React.ReactNode
   choose?: () => void
 }
-export function QuickMatches({ similar, pairs, looks, hasCategory, show, scope, choose }: QuickProps) {
+export function QuickMatches({
+  similar,
+  pairs,
+  looks,
+  hasCategory,
+  addCategory,
+  show,
+  scope,
+  choose,
+  save,
+}: QuickProps) {
   const { width: w } = useWindowDimensions()
   const small = w < 640
   const stats = [
     {
       count: hasCategory ? similar : undefined,
-      title: 'Similar',
-      action: 'similar',
-      label: 'Review similar pieces',
+      title: addCategory ? 'Compare' : 'Similar',
+      action: addCategory ? 'compare' : 'similar',
+      label: addCategory ? 'Add ' + addCategory.toLowerCase() + ' to compare' : 'Review similar pieces',
     },
-    { count: pairs, title: 'Pairings', action: 'pairs', label: 'Review matching pieces' },
+    {
+      count: pairs,
+      title: pairs === 1 ? 'Pairing' : 'Pairings',
+      action: 'pairs',
+      label: 'Review matching pieces',
+    },
     {
       count: looks,
       title: looks === 1 ? 'Look' : 'Looks',
@@ -224,24 +272,31 @@ export function QuickMatches({ similar, pairs, looks, hasCategory, show, scope, 
             </T>
           </Tap>
         ) : (
-          <T size={small ? 13 : 15} f="s">
-            Wardrobe check
-          </T>
+          (save ?? (
+            <T size={small ? 13 : 15} f="s">
+              Wardrobe check
+            </T>
+          ))
         )}
         {scope}
       </View>
       <View style={[row, { borderRadius: 15, backgroundColor: '#f6f3fc', paddingVertical: 6 }]}>
         {stats.map(({ count, title, action, label }, i) => {
-          const active = !!count || action === 'breakdown'
+          const add = action === 'compare'
+          const active = !!count || action === 'breakdown' || add
           const content = (
             <>
-              <T color={count ? accent : muted} f="s" size={small ? 17 : 20}>
-                {count ?? '—'}
-              </T>
-              <T color={ink} f="m" size={small ? 12 : 15}>
+              {add ? (
+                <Plus color={accent} size={small ? 15 : 18} />
+              ) : (
+                <T color={count ? accent : muted} f="s" size={small ? 17 : 20}>
+                  {count ?? '—'}
+                </T>
+              )}
+              <T color={add ? accent : ink} f={add ? 's' : 'm'} size={small ? 12 : 15}>
                 {title}
               </T>
-              {active && w >= 380 && <ChevronRight color={accent} size={small ? 13 : 16} />}
+              {active && !add && w >= 380 && <ChevronRight color={accent} size={small ? 13 : 16} />}
             </>
           )
           const style = [
@@ -305,7 +360,7 @@ export function PhotoDetail({ shot, candidate }: { shot?: Capture; candidate: Pi
           ['Category', candidate.category],
           ['Color', candidate.color],
           ['Style', candidate.style],
-          ['Fabric estimate', candidate.material],
+          [candidate.materialEstimated ? 'Fabric estimate' : 'Fabric', candidate.material],
         ]
           .filter(([, v]) => v)
           .map(([label, value]) => (
@@ -323,7 +378,9 @@ export function PhotoDetail({ shot, candidate }: { shot?: Capture; candidate: Pi
           ))}
         {shot && (
           <T color={muted} size={13} style={{ lineHeight: 19 }}>
-            These details are estimates. Check the garment label to confirm the fabric.
+            {candidate.template
+              ? 'This illustration represents the type and color you chose. Actual details may differ.'
+              : 'These details are estimates. Check the garment label to confirm the fabric.'}
           </T>
         )}
       </View>

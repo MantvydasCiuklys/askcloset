@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { ImagePlus } from 'lucide-react-native'
 import { requirePhotoAccount } from './service'
-import { captureFile } from './capture'
 import type { PhotoDropProps } from './PhotoDrop'
 import { T, accent, center, lilac, muted, paper } from './ui'
 
@@ -26,38 +25,24 @@ export function PhotoDrop(props: PhotoDropProps) {
   }, [props])
 
   useEffect(() => {
-    let disposed = false
-    let busy = false
     let depth = 0
 
     function available(e: Event) {
       return (
         callbacks.current.enabled &&
-        !busy &&
         !editing(e.target) &&
         !editing(document.activeElement) &&
         !document.querySelector('[aria-modal="true"], [role="dialog"]')
       )
     }
 
-    async function read(files: FileList) {
+    function read(files: FileList) {
       if (!requirePhotoAccount()) return
       const file = files[0]
       if (files.length > 1) return callbacks.current.onError('Check one image at a time.')
       if (!file?.size || !/^image\/(png|jpeg|webp|avif)$/i.test(file.type))
         return callbacks.current.onError('Choose a JPEG, PNG, WebP or AVIF image.')
-      busy = true
-      callbacks.current.onStart()
-      try {
-        const shot = await captureFile(file, (uri) => {
-          if (!disposed) callbacks.current.preview(uri)
-        })
-        if (!disposed) callbacks.current.onPhoto(shot)
-      } catch {
-        if (!disposed) callbacks.current.onError('Couldn’t open that photo. Try a JPEG or PNG.')
-      } finally {
-        busy = false
-      }
+      callbacks.current.onFile(file)
     }
 
     function paste(e: ClipboardEvent) {
@@ -102,7 +87,6 @@ export function PhotoDrop(props: PhotoDropProps) {
     window.addEventListener('drop', drop)
     window.addEventListener('blur', reset)
     return () => {
-      disposed = true
       window.removeEventListener('paste', paste)
       window.removeEventListener('dragenter', enter)
       window.removeEventListener('dragover', over)

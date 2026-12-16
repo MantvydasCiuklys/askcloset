@@ -15,7 +15,9 @@ export function photoForBasic(basic: Piece, photo: Piece): Piece {
     template: undefined,
     photo: photo.photo,
     visual: photo.visual,
+    appearance: photo.appearance,
     material: basic.material || photo.material,
+    materialEstimated: basic.material ? basic.materialEstimated : photo.materialEstimated,
   }
 }
 

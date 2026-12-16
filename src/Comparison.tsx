@@ -8,12 +8,16 @@ import {
   Shirt,
   ArrowUpRight,
   CircleDot,
+  Columns2,
   LayoutGrid,
+  WashingMachine,
 } from 'lucide-react-native'
 import { T, Tap, Round, Photo, accent, lilac, line, ink, row, spread, center, muted, font } from './ui'
 import type { Idea, Focus, Decision } from './purchase'
 import type { Piece } from './stylist'
 import { basicPiece, suggestedBasics } from './basics'
+import { basicColors } from './basicColors'
+import { photoShade } from './appearance'
 import { Collage } from './Outfit'
 
 type ComparisonProps = {
@@ -27,11 +31,15 @@ type ComparisonProps = {
   alternative?: Piece
   sample: boolean
   source?: React.ReactNode
-  inspectSimilar: () => void
+  inspectSimilar: (piece: Piece) => void
+  pair?: Piece
+  inspectPair: (pair: Piece) => void
+  complete: boolean
   show: (idea: Idea, replace?: Piece, usingOwned?: boolean) => void
   inspect: () => void
   add: () => void
   basics: () => void
+  pick?: { label: string; on: () => void }
   empty: boolean
   similar?: Piece
   breakdown: () => void
@@ -43,25 +51,30 @@ const badges = {
   'Probably skip': ['#9b364b', '#fcecef'],
   'Need more information': ['#5b5369', '#efedf3'],
 }
-const swatches: Record<string, string> = {
-  red: '#b41029',
-  brown: '#6d4630',
-  black: '#2c2a2a',
-  white: '#fff',
-  olive: '#788251',
-  yellow: '#efc944',
-  blue: '#4568a0',
-  'light blue': '#a9c5e1',
-  green: '#548654',
-  beige: '#e4cbae',
-  gray: '#989898',
-  grey: '#989898',
-  pink: '#ee9fb7',
-  purple: '#9e71b1',
-  orange: '#ea7433',
-  navy: '#27365e',
-  cream: '#fff3df',
+const swatches = new Map(Object.entries(basicColors).map(([name, value]) => [name.toLowerCase(), value]))
+swatches.set('grey', basicColors.Gray)
+swatches.set('navy blue', basicColors.Navy)
+
+function photoSwatch(piece: Piece) {
+  const shade = photoShade(piece)
+  return shade && 'rgb(' + shade.join(',') + ')'
 }
+
+function Swatch({ color, active }: { color: string; active?: boolean }) {
+  return (
+    <View
+      style={{
+        width: 14,
+        height: 14,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: active ? '#ffffff70' : '#281f312b',
+        backgroundColor: color,
+      }}
+    />
+  )
+}
+
 function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }) {
   const [color, backgroundColor] = badges[verdict]
   return (
@@ -90,7 +103,7 @@ function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }
 }
 function Headline({ value, size }: { value: string; size: number }) {
   const [main, last] = value.split(
-    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|very close visual match\.|buttons up, too\.|would be new\.)$/,
+    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|(?:very )?close visual match\.|buttons up, too\.|would be new\.)$/,
   )
   return (
     <Text
@@ -113,13 +126,30 @@ type CardProps = {
   label: string
   items: Piece[]
   title: string
-  kind: 'store' | 'own' | 'look' | 'sample'
+  shade?: string
+  kind: 'store' | 'own' | 'look' | 'sample' | 'pair' | 'partial' | 'example'
   on: () => void
 }
-function Card({ label, items, title, kind, on }: CardProps) {
+function landscapePhone(width: number, height: number) {
+  return width >= 620 && height < 520
+}
+
+function Card({ label, items, title, kind, on, shade }: CardProps) {
   const { width: w, height: h } = useWindowDimensions()
-  const small = w < 640
-  const Icon = kind === 'store' ? Camera : kind === 'own' || kind === 'sample' ? Check : Shirt
+  const landscape = landscapePhone(w, h)
+  const small = w < 640 || landscape
+  const labels = {
+    store: [Camera, 'In store'],
+    sample: [Check, 'Sample closet'],
+    pair: [Shirt, 'Pairs with'],
+    partial: [Shirt, 'Pairing'],
+    example: [Shirt, 'Sample outfit'],
+    look: [Shirt, 'Outfit idea'],
+    own: items[0].laundry
+      ? ([WashingMachine, 'In laundry'] as const)
+      : ([Check, items[0].template ? 'Your basic' : 'In your closet'] as const),
+  } as const
+  const [Icon, status] = labels[kind]
   const fill = kind === 'store' ? '#f0ebfb' : '#f7f0e9'
   const inset = small ? 10 : w < 940 ? 14 : 19
   return (
@@ -152,7 +182,6 @@ function Card({ label, items, title, kind, on }: CardProps) {
           style={{
             flexShrink: 1,
             textAlign: small ? 'center' : 'left',
-            minHeight: w < 370 ? 34 : undefined,
           }}
           lines={2}
         >
@@ -170,17 +199,13 @@ function Card({ label, items, title, kind, on }: CardProps) {
             },
           ]}
         >
-          <Icon size={small ? 14 : 16} color={accent} strokeWidth={2} />
+          {shade ? (
+            <Swatch color={shade} />
+          ) : (
+            <Icon size={small ? 14 : 16} color={accent} strokeWidth={2} />
+          )}
           <T size={small ? 11.5 : 13} f="m">
-            {kind === 'store'
-              ? 'In store'
-              : kind === 'sample'
-                ? 'Sample closet'
-                : kind === 'own'
-                  ? items[0].template
-                    ? 'Your basic'
-                    : 'In your closet'
-                  : 'Outfit idea'}
+            {status}
           </T>
         </View>
       </View>
@@ -188,10 +213,13 @@ function Card({ label, items, title, kind, on }: CardProps) {
         style={[
           center,
           {
-            height: small
-              ? Math.min(265, (w - 42) * 0.495)
-              : Math.min(348, w * 0.29, Math.max(260, h * 0.365)),
-            marginTop: small ? 1 : 4,
+            height: landscape
+              ? Math.max(98, Math.min(185, h - 281))
+              : small
+                ? Math.min(265, (w - 42) * 0.495, Math.max(116, h * 0.5 - 238))
+                : Math.min(348, w * 0.29, Math.max(260, h * 0.365)),
+            marginTop: 'auto',
+            paddingTop: small ? 1 : 4,
           },
         ]}
       >
@@ -240,33 +268,56 @@ export function Comparison({
   sample,
   source,
   inspectSimilar,
+  pair,
+  inspectPair,
+  complete,
   show,
   inspect,
   add,
   basics,
+  pick,
   empty,
   similar,
   breakdown,
 }: ComparisonProps) {
-  const { width: w } = useWindowDimensions()
-  const small = w < 640
-  const look = ideas[page]
+  const { width: w, height: h } = useWindowDimensions()
+  const landscape = landscapePhone(w, h)
+  const small = w < 640 || landscape
+  const paired = pair && !alternative && !similar && !complete && ideas.length <= 1 ? pair : undefined
+  const look = paired || similar ? undefined : ideas[page]
+  const preview = complete ? ideas[page] : undefined
   const showChoices = !!decision.options.length && !!decision.alternative && !!look
-  const swatch = swatches[candidate.color.toLowerCase()]
   const nav = (delta: number) => setPage((page + delta + ideas.length) % ideas.length)
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) =>
-      ideas.length > 1 && Math.abs(g.dx) > 25 && Math.abs(g.dy) < 20,
+      !!look && ideas.length > 1 && Math.abs(g.dx) > 25 && Math.abs(g.dy) < 20,
     onPanResponderRelease: (_, g) => {
       if (Math.abs(g.dx) > 35) nav(g.dx < 0 ? 1 : -1)
     },
   })
-  const headSize = small ? (w < 365 ? 25 : 30) : w < 940 ? 34 : 42
+  const headSize = landscape
+    ? w < 780
+      ? 22
+      : 25
+    : small
+      ? w < 365
+        ? 23
+        : w < 420
+          ? 27
+          : 30
+      : w < 940
+        ? 34
+        : 42
   const noWardrobe = empty && !sample
   const title = noWardrobe ? 'What would you wear with this?' : decision.headline
   const alt = look && alternative
-  return (
-    <View>
+  // Show photo tones in pairs, never a measured color against a generic tag.
+  const compared = alt ?? similar
+  const storeShade = photoSwatch(candidate)
+  const closetShade = storeShade && compared ? photoSwatch(compared) : undefined
+  const swatch = storeShade ?? swatches.get(candidate.color.trim().toLowerCase())
+  const question = (
+    <View style={landscape && { width: Math.min(358, Math.max(263, w * 0.4)) }}>
       <View
         style={[
           row,
@@ -278,7 +329,24 @@ export function Comparison({
         ]}
       >
         <Headline size={headSize} value={title} />
-        {!noWardrobe && <Badge verdict={decision.verdict} on={breakdown} />}
+        {!noWardrobe && !sample && decision.verdict !== 'Need more information' && (
+          <Badge verdict={decision.verdict} on={breakdown} />
+        )}
+        {!noWardrobe && (sample || decision.verdict === 'Need more information') && (
+          <Tap
+            label="Explain verdict"
+            on={breakdown}
+            style={[
+              row,
+              { gap: 3, minHeight: 34, paddingHorizontal: 12, borderRadius: 20, backgroundColor: lilac },
+            ]}
+          >
+            <T size={13} f="s" color={accent}>
+              {sample ? 'Why?' : 'How it compares'}
+            </T>
+            <ChevronRight size={14} color={accent} />
+          </Tap>
+        )}
       </View>
       {(source || showChoices) && (
         <View style={[spread, { marginBottom: small ? 14 : 18, gap: 12, flexWrap: 'wrap' }]}>
@@ -316,7 +384,7 @@ export function Comparison({
                         row,
                         {
                           gap: 6,
-                          paddingHorizontal: small ? (w < 370 ? 7 : 12) : 17,
+                          paddingHorizontal: small ? (w < 370 || landscape ? 7 : 12) : 17,
                           maxWidth: '100%',
                           flexGrow: small ? 1 : 0,
                           justifyContent: 'center',
@@ -328,21 +396,10 @@ export function Comparison({
                         },
                       ]}
                     >
-                      {id === 'color' && swatch && (
-                        <View
-                          style={{
-                            width: 14,
-                            height: 14,
-                            borderRadius: 8,
-                            borderWidth: 1,
-                            borderColor: active ? '#ffffff70' : '#281f3120',
-                            backgroundColor: swatch,
-                          }}
-                        />
-                      )}
+                      {id === 'color' && swatch && <Swatch color={swatch} active={active} />}
                       {id === 'feature' && <CircleDot size={15} strokeWidth={1.7} color={color} />}
                       <T
-                        size={small ? (w < 370 ? 12.5 : 13.5) : 14}
+                        size={small ? (w < 370 || landscape ? 12.5 : 13.5) : 14}
                         color={color}
                         f="s"
                         lines={2}
@@ -367,96 +424,147 @@ export function Comparison({
           {source}
         </View>
       )}
-      <View style={[row, { gap: small ? 8 : 18, alignItems: 'stretch' }]} {...swipe.panHandlers}>
+    </View>
+  )
+  const outfits = (
+    <View
+      style={[row, { flex: landscape ? 1 : undefined, gap: small ? 8 : 18, alignItems: 'stretch' }]}
+      {...swipe.panHandlers}
+    >
+      <Card
+        kind="store"
+        shade={closetShade && storeShade}
+        title={candidate.name}
+        items={alt ? look.items : [candidate]}
+        on={() => (alt ? show(look, alt) : inspect())}
+        label={alt ? 'See ' + look.occasion + ' outfit' : 'View store item'}
+      />
+      {alt ? (
         <Card
-          kind="store"
-          title={candidate.name}
-          items={alt ? look.items : [candidate]}
-          on={() => (alt ? show(look, alt) : inspect())}
-          label={alt ? 'See ' + look.occasion + ' outfit' : 'View store item'}
+          kind={sample ? 'sample' : 'own'}
+          shade={closetShade}
+          title={alt.name}
+          items={[alt, ...look.items.slice(1)]}
+          label={(sample ? 'See sample ' : 'See owned ') + look.occasion + ' outfit'}
+          on={() => show(look, alt, true)}
         />
-        {alt ? (
-          <Card
-            kind={sample ? 'sample' : 'own'}
-            title={alt.name}
-            items={[alt, ...look.items.slice(1)]}
-            label={'See owned ' + look.occasion + ' outfit'}
-            on={() => show(look, alt, true)}
-          />
-        ) : look ? (
-          <Card
-            kind="look"
-            title={look.occasion}
-            items={look.items}
-            on={() => show(look)}
-            label={'See ' + look.occasion + ' outfit'}
-          />
-        ) : similar ? (
-          <Card
-            kind={sample ? 'sample' : 'own'}
-            title={similar.name}
-            items={[similar]}
-            label="View similar item"
-            on={inspectSimilar}
-          />
-        ) : (
+      ) : paired ? (
+        <Card
+          kind={sample ? 'sample' : 'pair'}
+          title={paired.name}
+          items={[paired]}
+          on={() => inspectPair(paired)}
+          label={'See pairing with ' + paired.name}
+        />
+      ) : look ? (
+        <Card
+          kind={sample ? 'example' : complete ? 'look' : 'partial'}
+          title={look.occasion}
+          items={look.items}
+          on={() => show(look)}
+          label={'See ' + look.occasion + ' outfit'}
+        />
+      ) : similar ? (
+        <Card
+          kind={sample ? 'sample' : 'own'}
+          shade={closetShade}
+          title={similar.name}
+          items={[similar]}
+          label={'View similar item, ' + similar.name + (similar.laundry ? ', in laundry' : '')}
+          on={() => inspectSimilar(similar)}
+        />
+      ) : (
+        <Tap
+          on={empty ? basics : (pick?.on ?? add)}
+          label={empty ? 'Pick basics' : (pick?.label ?? 'Add clothes to compare')}
+          style={[
+            center,
+            {
+              flex: 1,
+              gap: w < 365 ? 8 : 12,
+              padding: small ? 12 : 25,
+              borderWidth: 1,
+              borderStyle: 'dashed',
+              borderColor: '#d6c6ec',
+              borderRadius: small ? 16 : 22,
+              backgroundColor: '#fbf9ff',
+            },
+          ]}
+        >
+          {empty ? (
+            <View style={[row, center, { maxWidth: '100%', gap: 4 }]}>
+              {suggestedBasics([], candidate)
+                .slice(0, 3)
+                .map((b, i) => (
+                  <View
+                    key={b.template}
+                    style={{
+                      flexShrink: 1,
+                      width: small ? 43 : 70,
+                      height: small ? (w < 365 ? 40 : 56) : 91,
+                      transform: [{ rotate: (i - 1) * 8 + 'deg' }],
+                    }}
+                  >
+                    <Photo item={basicPiece(b.template, b.color, 'suggest-' + b.template)} shadow />
+                  </View>
+                ))}
+            </View>
+          ) : (
+            <View style={[center, { backgroundColor: lilac, width: 44, height: 44, borderRadius: 24 }]}>
+              <Shirt size={22} color={accent} />
+            </View>
+          )}
+          <T f="h" size={small ? 19 : 26} style={{ textAlign: 'center' }}>
+            {empty ? 'Start with one piece' : pick ? 'Check your closet' : 'Build an outfit'}
+          </T>
+          <T color={muted} size={small ? 13 : 15} style={{ textAlign: 'center', maxWidth: 280 }}>
+            {empty || pick
+              ? 'Tap what you own. No photos needed.'
+              : 'Add something you’d wear with this piece.'}
+          </T>
+          <T color={accent} size={small ? 13 : 15} f="s" style={{ textAlign: 'center' }}>
+            {empty ? 'Pick basics' : (pick?.label ?? 'Add clothes')} →
+          </T>
+        </Tap>
+      )}
+    </View>
+  )
+  return (
+    <View>
+      <View style={landscape && { flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
+        {question}
+        {outfits}
+      </View>
+      {!!similar && (
+        <View style={[row, center, { marginTop: 8, flexWrap: 'wrap' }]}>
           <Tap
-            on={empty ? basics : add}
-            label={empty ? 'Pick basics' : 'Add clothes to compare'}
-            style={[
-              center,
-              {
-                flex: 1,
-                gap: w < 365 ? 8 : 12,
-                padding: small ? 12 : 25,
-                borderWidth: 1,
-                borderStyle: 'dashed',
-                borderColor: '#d6c6ec',
-                borderRadius: small ? 16 : 22,
-                backgroundColor: '#fbf9ff',
-              },
-            ]}
+            label="Compare details"
+            on={() => inspectSimilar(similar)}
+            style={[row, center, { gap: 6, minHeight: 44, paddingHorizontal: 10 }]}
           >
-            {empty ? (
-              <View style={[row, center, { maxWidth: '100%', gap: 4 }]}>
-                {suggestedBasics([], candidate)
-                  .slice(0, 3)
-                  .map((b, i) => (
-                    <View
-                      key={b.template}
-                      style={{
-                        flexShrink: 1,
-                        width: small ? 43 : 70,
-                        height: small ? (w < 365 ? 40 : 56) : 91,
-                        transform: [{ rotate: (i - 1) * 8 + 'deg' }],
-                      }}
-                    >
-                      <Photo item={basicPiece(b.template, b.color, 'suggest-' + b.template)} shadow />
-                    </View>
-                  ))}
-              </View>
-            ) : (
-              <View
-                style={[center, { backgroundColor: lilac, width: 44, height: 44, borderRadius: 24 }]}
-              >
-                <Shirt size={22} color={accent} />
-              </View>
-            )}
-            <T f="h" size={small ? 19 : 26} style={{ textAlign: 'center' }}>
-              {empty ? 'Start with one piece' : 'Build an outfit'}
-            </T>
-            <T color={muted} size={small ? 13 : 15} style={{ textAlign: 'center', maxWidth: 280 }}>
-              {empty
-                ? 'Tap what you own. No photos needed.'
-                : 'Add something you’d wear with this piece.'}
-            </T>
-            <T color={accent} size={small ? 13 : 15} f="s">
-              {empty ? 'Pick basics →' : 'Add clothes →'}
+            <Columns2 size={16} color={accent} />
+            <T color={accent} f="s" size={small ? 14 : 15}>
+              Compare details
             </T>
           </Tap>
-        )}
-      </View>
-      {!!look && (
+          {(preview || pair) && (
+            <>
+              <View style={{ backgroundColor: line, width: 1, height: 19 }} />
+              <Tap
+                label={preview ? 'See outfit' : 'See pairing'}
+                on={() => (preview ? show(preview) : pair && inspectPair(pair))}
+                style={[row, center, { gap: 5, minHeight: 44, paddingHorizontal: 10 }]}
+              >
+                <T color={accent} f="s" size={small ? 14 : 15}>
+                  {preview ? 'See outfit' : 'See pairing'}
+                </T>
+                <ChevronRight size={16} color={accent} />
+              </Tap>
+            </>
+          )}
+        </View>
+      )}
+      {!!look && ideas.length > 1 && (
         <View
           style={[
             row,

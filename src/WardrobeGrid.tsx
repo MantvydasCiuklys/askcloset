@@ -1,0 +1,461 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { Platform, TextInput, View, useWindowDimensions } from 'react-native'
+import { Box, Check, ChevronDown, Plus, Search, WashingMachine, X } from 'lucide-react-native'
+import type { Piece } from './stylist'
+import { searchWardrobe } from './wardrobeFilters'
+import {
+  Action,
+  Photo,
+  Round,
+  Sheet,
+  SheetFooter,
+  T,
+  Tap,
+  accent,
+  center,
+  font,
+  ink,
+  lilac,
+  muted,
+  row,
+  spread,
+  tile,
+} from './ui'
+
+export function WardrobeSearch({
+  query,
+  change,
+  label = 'Search wardrobe',
+}: {
+  query: string
+  change: (value: string) => void
+  label?: string
+}) {
+  const [focus, setFocus] = useState(false)
+  return (
+    <View
+      style={[
+        row,
+        {
+          height: 44,
+          paddingLeft: 13,
+          paddingRight: 4,
+          gap: 8,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: focus ? accent : tile,
+          backgroundColor: tile,
+          flexGrow: 1,
+          flexBasis: 0,
+        },
+      ]}
+    >
+      <Search color={focus ? accent : muted} size={17} />
+      <TextInput
+        placeholder={label}
+        accessibilityLabel={label}
+        placeholderTextColor={muted}
+        value={query}
+        onChangeText={change}
+        onFocus={() => setFocus(true)}
+        onBlur={() => setFocus(false)}
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+        style={{
+          color: ink,
+          fontFamily: font.r,
+          minWidth: 0,
+          flex: 1,
+          fontSize: 16,
+          height: 40,
+          ...(Platform.OS === 'web' && { outlineWidth: 0 }),
+        }}
+      />
+      {!!query && (
+        <Round
+          icon={X}
+          size={34}
+          glyph={15}
+          on={() => change('')}
+          label="Clear search"
+          plain
+          style={{ backgroundColor: tile }}
+        />
+      )}
+    </View>
+  )
+}
+
+type GridProps = {
+  items: Piece[]
+  onItem: (p: Piece) => void
+  columns: number
+  preview?: boolean
+  selection?: Set<string>
+  onAdd?: () => void
+  pageKey?: string
+}
+
+export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd, pageKey }: GridProps) {
+  const { width } = useWindowDimensions()
+  const small = width < 600
+  const compact = !!selection || (small && columns >= 3)
+  const gap = compact ? 10 : small ? 13 : 18
+  // The parent already scrolls. Mount a bounded number of photos here rather
+  // than requesting the entire closet each time the user opens a tab.
+  const [pages, setPages] = useState(1)
+  useEffect(() => setPages(1), [pageKey])
+  const pageSize = Math.ceil(24 / columns) * columns
+  const shown = items.slice(0, pageSize * pages)
+  const more = items.length - shown.length
+  return (
+    <View style={{ gap: gap + 5 }}>
+      {Array.from({ length: Math.ceil(shown.length / columns) }, (_, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap }}>
+          {Array.from({ length: columns }, (_, j) => {
+            const index = i * columns + j
+            const item = shown[index]
+            if (onAdd && index === items.length)
+              return (
+                <Tap key="add" label="Add another piece" on={onAdd} style={{ flex: 1 }}>
+                  <View
+                    style={[
+                      center,
+                      {
+                        width: '100%',
+                        aspectRatio: compact ? 1 : 0.96,
+                        gap: 8,
+                        borderRadius: small ? 14 : 18,
+                        borderColor: '#c9badf',
+                        borderWidth: 1.5,
+                        borderStyle: 'dashed',
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        center,
+                        { borderRadius: 22, height: 39, width: 39, backgroundColor: lilac },
+                      ]}
+                    >
+                      <Plus size={19} color={accent} />
+                    </View>
+                    <T size={14} f="m" color={accent}>
+                      Add more
+                    </T>
+                  </View>
+                </Tap>
+              )
+            if (!item) return <View key={'gap' + j} style={{ flex: 1 }} />
+            const active = selection?.has(item.id)
+            return (
+              <Tap
+                key={item.id}
+                on={() => onItem(item)}
+                label={selection ? (active ? 'Deselect ' : 'Select ') + item.name : item.name}
+                selected={active}
+                style={{ flex: 1, gap: 7 }}
+                hover={{ transform: [{ translateY: -3 }] }}
+              >
+                <View
+                  style={[
+                    center,
+                    {
+                      backgroundColor: active ? lilac : tile,
+                      borderColor: active ? accent : 'transparent',
+                      borderWidth: 1.5,
+                      aspectRatio: preview || compact ? 1 : 0.96,
+                      width: '100%',
+                      borderRadius: small || selection ? 14 : 18,
+                      padding: selection ? '14%' : '11%',
+                    },
+                  ]}
+                >
+                  <Photo item={item} shadow={!preview} />
+                  {!selection && !!item.modelId && Platform.OS === 'web' && (
+                    <View
+                      style={[
+                        row,
+                        {
+                          position: 'absolute',
+                          left: 5,
+                          top: 6,
+                          gap: 3,
+                          borderRadius: 15,
+                          paddingHorizontal: 7,
+                          paddingVertical: 5,
+                          backgroundColor: 'white',
+                        },
+                      ]}
+                    >
+                      <Box size={14} color={accent} />
+                      {!compact && (
+                        <T f="s" size={12} color={accent}>
+                          3D
+                        </T>
+                      )}
+                    </View>
+                  )}
+                  {!!selection && (
+                    <View
+                      style={[
+                        center,
+                        {
+                          position: 'absolute',
+                          top: 6,
+                          right: 6,
+                          width: 23,
+                          height: 23,
+                          borderRadius: 14,
+                          backgroundColor: active ? accent : 'white',
+                          borderColor: active ? accent : '#c9c4ce',
+                          borderWidth: 1,
+                        },
+                      ]}
+                    >
+                      {active && <Check size={15} strokeWidth={2.5} color="white" />}
+                    </View>
+                  )}
+                  {!selection && item.laundry && (
+                    <View
+                      style={[
+                        center,
+                        {
+                          position: 'absolute',
+                          top: 7,
+                          right: 7,
+                          borderRadius: 20,
+                          width: compact ? 26 : 31,
+                          height: compact ? 26 : 31,
+                          backgroundColor: 'white',
+                        },
+                      ]}
+                    >
+                      <WashingMachine size={compact ? 14 : 17} color={accent} />
+                    </View>
+                  )}
+                </View>
+                {!preview && (
+                  <View style={{ gap: 2, paddingHorizontal: 2 }}>
+                    <T
+                      lines={compact ? 2 : 1}
+                      size={compact ? 13 : 15}
+                      f="m"
+                      color={active ? accent : ink}
+                    >
+                      {item.name}
+                    </T>
+                    {!compact && (
+                      <T size={13} color={item.laundry ? accent : muted}>
+                        {item.laundry
+                          ? 'In laundry'
+                          : item.template
+                            ? 'Basic · ' + item.category
+                            : item.category}
+                      </T>
+                    )}
+                  </View>
+                )}
+              </Tap>
+            )
+          })}
+        </View>
+      ))}
+      {more > 0 && (
+        <View style={[center, { gap: 6 }]}>
+          <T color={muted} size={13}>
+            {shown.length} of {items.length} items
+          </T>
+          <Action
+            label={'Show ' + Math.min(more, pageSize) + ' more'}
+            on={() => setPages(pages + 1)}
+            secondary
+            icon={ChevronDown}
+            style={{ height: 43 }}
+          />
+        </View>
+      )}
+    </View>
+  )
+}
+
+type LaundryProps = {
+  items: Piece[]
+  filtered: Piece[]
+  restore: boolean
+  onApply: (ids: string[], laundry: boolean) => void
+  close: () => void
+}
+
+export function LaundrySheet({ items, filtered, restore, onApply, close }: LaundryProps) {
+  const { width } = useWindowDimensions()
+  const [all, setAll] = useState(false)
+  const scope = all ? items : filtered
+  const [cleaning, setCleaning] = useState(() => restore || scope.every((p) => p.laundry))
+  const [query, setQuery] = useState('')
+  const [selection, setSelection] = useState(() => new Set<string>())
+  const pool = useMemo(() => scope.filter((p) => !!p.laundry === cleaning), [scope, cleaning])
+  const { visible, closeMatches } = useMemo(() => searchWardrobe(pool, 'All', query, {}), [pool, query])
+  const dirtyCount = cleaning ? pool.length : scope.length - pool.length
+  const selected = pool.filter((p) => selection.has(p.id))
+  const count = selected.length
+  const matched = visible.filter((p) => selection.has(p.id)).length
+  const selectedAll = matched === visible.length
+  function select(items: Piece[], include: boolean) {
+    const next = new Set(selection)
+    for (const p of items) {
+      if (include) next.add(p.id)
+      else next.delete(p.id)
+    }
+    setSelection(next)
+  }
+  return (
+    <Sheet title="Laundry" close={close} width={565}>
+      <View style={{ gap: 12 }}>
+        <View style={[row, { backgroundColor: tile, borderRadius: 25, padding: 4 }]}>
+          {[false, true].map((dirty) => {
+            const active = dirty === cleaning
+            const label = dirty ? 'In laundry' : 'Ready to wear'
+            return (
+              <Tap
+                key={label}
+                label={label}
+                on={() => {
+                  if (!active) {
+                    setCleaning(dirty)
+                    setQuery('')
+                    setSelection(new Set())
+                  }
+                }}
+                selected={active}
+                style={[
+                  center,
+                  { flex: 1, minHeight: 40, borderRadius: 22, backgroundColor: active ? ink : tile },
+                ]}
+              >
+                <T f="s" size={width < 380 ? 13 : 14} color={active ? 'white' : muted}>
+                  {label} · {dirty ? dirtyCount : scope.length - dirtyCount}
+                </T>
+              </Tap>
+            )
+          })}
+        </View>
+        {!all && filtered.length !== items.length && (
+          <View style={[spread, { gap: 8 }]}>
+            <T size={14} color={muted} style={{ flexShrink: 1 }}>
+              Using wardrobe filters
+            </T>
+            <Tap label="Show all clothes" on={() => setAll(true)} style={[center, { minHeight: 36 }]}>
+              <T f="s" size={14} color={accent}>
+                Show all clothes
+              </T>
+            </Tap>
+          </View>
+        )}
+        {pool.length > 0 && (
+          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+            {cleaning
+              ? 'Select clean pieces to use in outfits again.'
+              : 'Select pieces to leave out of outfits until you mark them clean.'}
+          </T>
+        )}
+        {pool.length > 9 && (
+          <View style={row}>
+            <WardrobeSearch label="Find a piece" query={query} change={setQuery} />
+          </View>
+        )}
+      </View>
+      {visible.length ? (
+        <View style={{ gap: 8 }}>
+          <View style={[spread, { gap: 8, flexWrap: 'wrap' }]}>
+            <T size={14} color={muted}>
+              {closeMatches ? 'Close matches' : count + ' selected'}
+            </T>
+            <Tap
+              label={selectedAll ? 'Deselect all matching items' : 'Select all matching items'}
+              on={() => select(visible, !selectedAll)}
+              style={[center, { minHeight: 38 }]}
+            >
+              <T f="s" color={accent} size={14}>
+                {selectedAll ? 'Deselect' : 'Select'}
+                {visible.length === 1 ? ' item' : ' all ' + visible.length}
+              </T>
+            </Tap>
+          </View>
+          <WardrobeGrid
+            items={visible}
+            pageKey={query + cleaning}
+            columns={width < 370 ? 2 : width < 530 ? 3 : 4}
+            selection={selection}
+            onItem={(p) => select([p], !selection.has(p.id))}
+          />
+        </View>
+      ) : (
+        <View style={[center, { gap: 12, paddingVertical: 22 }]}>
+          <WashingMachine size={28} color={accent} />
+          <T f="s" style={{ textAlign: 'center' }}>
+            {query ? 'No matches' : cleaning ? 'Nothing in the laundry' : 'Everything is in the laundry'}
+          </T>
+          {!query && (
+            <T size={14} color={muted} style={{ textAlign: 'center' }}>
+              {cleaning
+                ? 'Choose Ready to wear to add clothes.'
+                : 'Choose In laundry to mark pieces clean.'}
+            </T>
+          )}
+        </View>
+      )}
+      {!!pool.length && (
+        <SheetFooter>
+          <View style={{ gap: 8 }}>
+            {count > matched && (
+              <Tap
+                label="Clear search and keep selected items"
+                on={() => setQuery('')}
+                style={[center, { minHeight: 34 }]}
+              >
+                <T size={14} color={accent} f="m">
+                  {count - matched} outside search · Clear search
+                </T>
+              </Tap>
+            )}
+            <View style={[row, { gap: 12 }]}>
+              {count > 0 && (
+                <Tap
+                  label="Clear selection"
+                  on={() => setSelection(new Set())}
+                  style={[center, { minHeight: 44, paddingHorizontal: 5 }]}
+                >
+                  <T color={accent} f="s">
+                    Clear
+                  </T>
+                </Tap>
+              )}
+              <Action
+                label={
+                  cleaning
+                    ? count
+                      ? 'Mark ' + count + ' clean'
+                      : 'Mark clean'
+                    : count
+                      ? 'Send ' + count + ' to laundry'
+                      : 'Send to laundry'
+                }
+                disabled={!count}
+                on={() =>
+                  onApply(
+                    selected.map((p) => p.id),
+                    !cleaning,
+                  )
+                }
+                icon={cleaning ? Check : WashingMachine}
+                style={{ flex: 1, paddingHorizontal: 8 }}
+              />
+            </View>
+          </View>
+        </SheetFooter>
+      )}
+    </Sheet>
+  )
+}

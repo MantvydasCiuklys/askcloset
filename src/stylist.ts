@@ -25,16 +25,21 @@ export type Occasion = (typeof occasions)[number]
 export type Style = (typeof styles)[number]
 export interface Piece {
   visual?: number[]
+  appearance?: string
+  // Non-image matching descriptors. Their lifetime follows the saved model.
+  scanAppearance?: { front: string; back?: string }
   id: string
   name: string
   category: Category
   color: string
   material: string
+  materialEstimated?: boolean
   style: Style
   buttonFront?: boolean
   tagSuggestion?: { name: string; category: Category }
   laundry?: boolean
   photo?: string
+  modelId?: string
   // An owner-selected illustration. The piece's own id remains stable if a photo replaces it.
   template?: string
 }
@@ -61,7 +66,16 @@ export type Weather = {
   updated?: number
 }
 export type Look = { ids: string[]; title: string; story: string; occasion: Occasion }
+export type Wear = Pick<Look, 'ids' | 'occasion'> & { date: string }
 export type Data = {
+  worn?: Wear[]
+  packing?: {
+    start: string
+    count: number
+    sample: boolean
+    days: Record<string, string[]>
+    checked: string[]
+  }[]
   shopping?: import('./journal').ShoppingEntry[]
   items: Piece[]
   saved: Look[]
@@ -211,7 +225,13 @@ export function stylingItems(items: Piece[], pin?: string) {
   return items.filter((p) => isPersonal(p) === personal)
 }
 
-export function wardrobeHint(wardrobe: Piece[], requiredIds: readonly string[] = []) {
+type WardrobeGap = { hint: string; action?: string; category?: Category; laundry?: boolean }
+
+// Only send someone straight to one category when it is the last missing piece.
+export function wardrobeGap(
+  wardrobe: Piece[],
+  requiredIds: readonly string[] = [],
+): WardrobeGap | undefined {
   // A dress can complete the wardrobe, but it cannot finish a look that
   // has a locked shirt or pair of trousers.
   const separates = wardrobe.some(
@@ -224,19 +244,32 @@ export function wardrobeHint(wardrobe: Piece[], requiredIds: readonly string[] =
   const fullLook = (pool: Piece[]) =>
     has('Shoes', pool) && (has('Dresses', pool) || (has('Tops', pool) && has('Bottoms', pool)))
   if (fullLook(clean)) return
-  if (fullLook(items)) return 'You have a complete look once your laundry is clean.'
+  if (fullLook(items))
+    return { hint: 'You have a complete look once your laundry is clean.', laundry: true }
   if (!has('Dresses') && !has('Tops') && !has('Bottoms')) {
-    return has('Shoes')
-      ? 'Add a dress or a top and bottoms to complete a look.'
-      : 'Try adding a dress and shoes, or a top, jeans and shoes.'
+    return {
+      hint: has('Shoes')
+        ? 'Add a dress or a top and bottoms to complete a look.'
+        : 'Try adding a dress and shoes, or a top, jeans and shoes.',
+    }
   }
-  const missing: string[] = []
+  const missing: Category[] = []
   if (!has('Dresses')) {
-    if (!has('Tops')) missing.push('a top')
-    if (!has('Bottoms')) missing.push('bottoms')
+    if (!has('Tops')) missing.push('Tops')
+    if (!has('Bottoms')) missing.push('Bottoms')
   }
-  if (!has('Shoes')) missing.push('shoes')
-  return 'Add ' + missing.join(' and ') + ' to complete a look.'
+  if (!has('Shoes')) missing.push('Shoes')
+  const names = missing.map((category) => (category === 'Tops' ? 'a top' : category.toLowerCase()))
+  const action = 'Add ' + names.join(' and ')
+  return {
+    action,
+    hint: action + ' to complete a look.',
+    category: missing.length === 1 ? missing[0] : undefined,
+  }
+}
+
+export function wardrobeHint(wardrobe: Piece[], requiredIds: readonly string[] = []) {
+  return wardrobeGap(wardrobe, requiredIds)?.hint
 }
 
 function sampleLooks(data: Data, items: Piece[], style: Style, fixed: boolean, day: string): Preset[] {
@@ -302,6 +335,10 @@ export function removePieces(data: Data, ids: string[]): Data {
     ...data,
     items: data.items.filter((p) => !ids.includes(p.id)),
     saved: data.saved.filter(keep),
+    // Keep wear counts for the remaining items, without retaining deleted IDs.
+    worn: data.worn
+      ?.map((row) => ({ ...row, ids: row.ids.filter((id) => !ids.includes(id)) }))
+      .filter((row) => row.ids.length),
     ratings: Object.fromEntries(
       Object.entries(data.ratings).filter(([k]) => keep({ ids: k.split('|') } as Look)),
     ),

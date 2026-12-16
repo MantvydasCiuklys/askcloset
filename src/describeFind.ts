@@ -1,0 +1,88 @@
+import { basicCatalog, basicName, basicPiece, type Basic } from './basics.ts'
+import { basicColors } from './basicColors.ts'
+import type { Category, Piece } from './stylist.ts'
+
+// Match whole words, resolving compound names before individual words.
+// The third column lists looser shape references that need confirmation.
+const names: [string, RegExp, RegExp?][] = [
+  [
+    'dress',
+    /\b(dresses|dress|sundresses|sundress|gowns?)\b(?! (shirts?|shoes?|pants|trousers?))/,
+    /\b(jumpsuits?|rompers?)\b/,
+  ],
+  ['bomber', /\bbombers?\b/],
+  ['blazer', /\b(blazers?|suit jackets?|sport coats?)\b/],
+  ['trench', /\btrench(?:coats?)?\b/, /\b(coats?|overcoats?|raincoats?|peacoats?)\b/],
+  ['utility', /\bjackets?\b/, /\b(parkas?|puffers?|anoraks?|windbreakers?)\b/],
+  ['tote', /\b(totes?|shoppers?)\b/],
+  ['redbag', /\b(shoulder bags?|cross ?body)\b/, /\bclutch(?:es)?\b/],
+  ['blackbag', /\b(hand ?bags?|purses?|bags?)\b/, /\b(backpacks?|rucksacks?)\b/],
+  ['satin', /\bskirts?\b/, /\bminiskirts?\b/],
+  ['jeans', /\bjeans?\b/, /\bdungarees\b/],
+  ['pants', /\b(trousers?|pants|chinos|slacks)\b/, /\b(shorts|joggers|sweatpants|leggings)\b/],
+  ['boots', /\b(boots?|booties)\b/],
+  ['heels', /\b(heels?|slingbacks?|pumps?|stilettos?)\b/, /\bsandals?\b/],
+  ['loafers', /\bloafers?\b/, /\b(flats?|brogues?|oxford shoes?|dress shoes?)\b/],
+  ['sneakers', /\b(sneakers?|trainers?|running shoes?)\b/, /\bshoes?\b/],
+  ['cherry', /\b(cardigans?|cardis?)\b/],
+  ['knit', /\b(sweaters?|jumpers?|pullovers?)\b/, /\b(hoodies?|sweatshirts?)\b/],
+  ['tee', /\b(t ?shirts?|tees?)\b/, /\b(tanks?|camisoles?|camis?|polo|tops?)\b/],
+  ['shirt', /\b(shirts?|button (downs?|ups?)|oxford)\b/, /\bblouses?\b/],
+  ['glasses', /\b(sunglasses|shades)\b/, /\b(eyeglasses|glasses)\b/],
+  ['hoops', /\bhoops?\b/, /\bearrings?\b/],
+  ['knit', /\b(knitwear|knits?)\b/],
+]
+
+const aliases: Record<string, string> = {
+  grey: 'Gray',
+  'navy blue': 'Navy',
+  'dark blue': 'Navy',
+  'sky blue': 'Light blue',
+  'baby blue': 'Light blue',
+  'off white': 'Cream',
+  'olive green': 'Olive',
+}
+const colors = new Map(Object.keys(basicColors).map((color) => [color.toLowerCase(), color]))
+const shades = new RegExp(
+  '\\b(' + [...Object.keys(aliases), ...colors.keys()].join('|').replace(/ /g, '[-‐‑–—\\s]+') + ')\\b',
+  'i',
+)
+
+// Preserve extra details and unconfirmed shapes when changing a swatch.
+export function setFindColor(text: string, color: string) {
+  return shades.test(text) ? text.replace(shades, color) : [color, text.trim()].filter(Boolean).join(' ')
+}
+const fabrics =
+  /\b((?:merino wool|faux leather|cotton|wool|linen|leather|silk|denim|cashmere|suede|polyester|nylon|satin|fleece|corduroy|velvet|canvas|viscose|rayon|acrylic|tweed)(?: blend)?)\b/
+
+export function describeFind(text: string, category?: Category) {
+  const words = text.toLowerCase().replace(/[-‐‑–—\s]+/g, ' ')
+  let basic: Basic | undefined
+  let approximate = false
+  for (const [template, exact, similar] of names) {
+    const matched = exact.test(words)
+    if (!matched && !similar?.test(words)) continue
+    const item = basicCatalog.find((b) => b.template === template)
+    if (!item || (category && item.category !== category)) continue
+    basic = item
+    approximate = !matched
+    break
+  }
+  const shade = words.match(shades)?.[0]
+  const color = shade ? (aliases[shade] ?? colors.get(shade)) : undefined
+  const fabric = words.match(fabrics)?.[0]
+  const material = fabric && fabric[0].toUpperCase() + fabric.slice(1)
+  return { basic, approximate, color, material }
+}
+
+// A text description can specify more colors than the starter palette.
+// Keep the template’s shape and default style, never its image features.
+export function describedPiece(basic: Basic, color: string, id: string, material?: string): Piece {
+  const reference = basicPiece(basic.template, basic.color, id)
+  return {
+    ...reference,
+    color,
+    name: basicName(basic, color),
+    material: material ?? reference.material,
+  }
+}

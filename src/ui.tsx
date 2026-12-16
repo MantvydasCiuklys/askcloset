@@ -10,6 +10,7 @@ import React, {
 } from 'react'
 import {
   ActivityIndicator,
+  AppState,
   Modal,
   Platform,
   Pressable,
@@ -39,7 +40,8 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { Piece, Weather } from './stylist'
-import { lookup, photoUrl } from './service'
+import { discardInvalidPhoto, lookup, requestPhoto } from './service'
+import { usePhotoVisibility } from './photoVisibility'
 
 export const ink = '#281F31',
   muted = '#6C6770',
@@ -102,6 +104,7 @@ export function Tap({ on, label, children, style, disabled, hover, selected }: C
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, selected }}
+      aria-pressed={Platform.OS === 'web' ? selected : undefined}
       disabled={disabled}
       onHoverIn={() => set(true)}
       onHoverOut={() => set(false)}
@@ -366,6 +369,34 @@ export function Choice({
     </View>
   )
 }
+const SheetScroll = createContext<{
+  ref: React.RefObject<ScrollView | null>
+  y: number
+} | null>(null)
+
+// A multi-step sheet shares one scroll view. Start a new step at its heading,
+// then restore the list position when returning from a detail editor.
+export function useSheetPage(page: string, restore = false) {
+  const scroll = useContext(SheetScroll)
+  const positions = React.useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    if (!scroll) return
+    const y = restore ? (positions.current.get(page) ?? 0) : 0
+    const position = () => {
+      scroll.ref.current?.scrollTo({ y, animated: false })
+      scroll.y = y
+    }
+    position()
+    // SheetFooter moves into its own slot after layout. The shorter detail
+    // footer can otherwise clamp a return to the last row of a long batch.
+    const frame = y > 0 ? requestAnimationFrame(position) : undefined
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      if (restore) positions.current.set(page, scroll.y)
+    }
+  }, [page, restore, scroll])
+}
+
 const FooterSlot = createContext<((node: ReactNode) => void) | undefined>(undefined)
 // Let a review step own the action while keeping it reachable below a long grid.
 export function SheetFooter({ children }: { children: ReactNode }) {
@@ -390,6 +421,7 @@ export function Sheet({
 }) {
   const { width: w, height: h } = useWindowDimensions()
   const [footer, setFooter] = useState<ReactNode>(null)
+  const [scroll] = useState(() => ({ ref: React.createRef<ScrollView>(), y: 0 }))
   const safe = useSafeAreaInsets()
   const mobile = w < 600
   return (
@@ -424,6 +456,11 @@ export function Sheet({
             <Round icon={X} size={34} on={close} label="Close" plain style={{ backgroundColor: tile }} />
           </View>
           <ScrollView
+            ref={scroll.ref}
+            scrollEventThrottle={32}
+            onScroll={(event) => {
+              scroll.y = Math.max(0, event.nativeEvent.contentOffset.y)
+            }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
               paddingHorizontal: 24,
@@ -432,7 +469,9 @@ export function Sheet({
               gap: 18,
             }}
           >
-            <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>
+            <SheetScroll.Provider value={scroll}>
+              <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>
+            </SheetScroll.Provider>
           </ScrollView>
           {!!footer && (
             <View
@@ -527,34 +566,83 @@ const assets: Record<string, number> = {
   trench: require('../assets/items/trench.webp'),
   utility: require('../assets/items/utility.webp'),
 }
+function StoredImage({ id, name }: { id: string; name: string }) {
+  const [uri, setUri] = useState<string | null | undefined>(() => lookup(id))
+  useEffect(() => {
+    if (uri === null) {
+      const retry = () => setUri(undefined)
+      if (Platform.OS === 'web') {
+        window.addEventListener('online', retry)
+        return () => window.removeEventListener('online', retry)
+      }
+      const listener = AppState.addEventListener('change', (state) => {
+        if (state === 'active') retry()
+      })
+      return () => listener.remove()
+    }
+    if (uri) return
+    let mounted = true
+    const request = requestPhoto(id)
+    request.promise.then(
+      (src) => {
+        if (mounted) setUri(src)
+      },
+      () => {
+        if (mounted) setUri(null)
+      },
+    )
+    return () => {
+      mounted = false
+      request.release()
+    }
+  }, [id, uri])
+  if (uri === null)
+    return (
+      <View accessible accessibilityRole="image" accessibilityLabel={name + ' photo unavailable'}>
+        <ImageOff size={20} color={muted} />
+      </View>
+    )
+  if (!uri) return <ActivityIndicator color={accent} />
+  const invalid = () => {
+    discardInvalidPhoto(id, uri)
+    setUri(null)
+  }
+  // RN Web duplicates a data URL into an image loader, a CSS background
+  // and a hidden image. Let the browser render a single decoded image.
+  if (Platform.OS === 'web')
+    return (
+      <img
+        src={uri}
+        alt={name}
+        decoding="async"
+        draggable={false}
+        onError={invalid}
+        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+      />
+    )
+  return (
+    <Image
+      source={{ uri }}
+      accessibilityLabel={name}
+      resizeMode="contain"
+      onError={invalid}
+      style={{ width: '100%', height: '100%' }}
+    />
+  )
+}
+
+function StoredPhoto({ id, name, frame }: { id: string; name: string; frame: StyleProp<ViewStyle> }) {
+  const { ref, visible } = usePhotoVisibility()
+  return (
+    <View ref={ref} style={[frame, center]}>
+      {visible && <StoredImage key={id} id={id} name={name} />}
+    </View>
+  )
+}
+
 export function Photo({ item, style, shadow = false }: { item: Piece; style?: any; shadow?: boolean }) {
   const filterId = 'cloth' + useId().replace(/[^a-z0-9]/gi, '')
   const id = item.photo
-  const [pic, setPic] = useState(id ? lookup(id) : undefined)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!id) return
-    let mounted = true
-    const uri = lookup(id)
-    setPic(uri)
-    if (!uri)
-      photoUrl(id)
-        .then((img) => {
-          if (mounted) setPic(img)
-        })
-        .catch(() => {
-          if (mounted) setFailed(true)
-        })
-    return () => {
-      mounted = false
-    }
-  }, [id])
-  if (id && !pic)
-    return (
-      <View style={center}>
-        {failed ? <ImageOff size={20} color={muted} /> : <ActivityIndicator color={accent} />}
-      </View>
-    )
   const source = assets[item.template ?? item.id]
   const tint = !id && item.template && tintFor(item.template, item.color)
   const frame = [
@@ -564,6 +652,7 @@ export function Photo({ item, style, shadow = false }: { item: Piece; style?: an
       : null,
     style,
   ]
+  if (id && !id.startsWith('data:')) return <StoredPhoto id={id} name={item.name} frame={frame} />
   if (tint && source)
     return (
       <View style={frame} accessible accessibilityRole="image" accessibilityLabel={item.name}>
@@ -588,7 +677,7 @@ export function Photo({ item, style, shadow = false }: { item: Piece; style?: an
     )
   return (
     <Image
-      source={id ? { uri: pic } : source}
+      source={id ? { uri: id } : source}
       accessibilityLabel={item.name}
       resizeMode="contain"
       style={frame}

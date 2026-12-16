@@ -1,12 +1,10 @@
 """Separate visible garments on a person. Face, hair and body labels are excluded."""
-from functools import lru_cache
-
 import numpy as np
-import onnxruntime as rt
 from PIL import Image, ImageFilter
 
 from scan import components, scan_pieces
-from predict import ROOT, analyze, describe, encode_cutout, has_cutout, pixels, read_photo, session
+from predict import (ROOT, analyze, cutout, describe, encode_cutout, has_cutout,
+                     kind, pixels, read_photo, session, visual_features, vocabulary)
 
 # SegFormer ATR classes. Treat shoes as one wardrobe item. Do not extract
 # sunglasses or hats near a face. Each visible garment type gives one mask.
@@ -22,14 +20,8 @@ GROUPS = (
 BODY = (2, 11, 12, 13, 14, 15)
 
 
-@lru_cache(maxsize=1)
 def garment_model():
-    # Keep weights across requests but release the large attention buffers.
-    options = rt.SessionOptions()
-    options.intra_op_num_threads = 2
-    options.enable_cpu_mem_arena = False
-    return rt.InferenceSession(str(ROOT / 'garment.onnx'), options,
-                               providers=['CPUExecutionProvider'])
+    return session('garment.onnx')
 
 
 def parse(image):
@@ -40,17 +32,68 @@ def parse(image):
     return garment_model().run(None, {'pixel_values': tensor})[0][0]
 
 
-def is_worn(labels):
-    # Product cutouts and flat lays also elicit clothing labels. Require
-    # positive evidence that someone is wearing the clothes.
-    return (np.isin(labels, BODY).mean() >= .008 and
-            ((labels == 11).mean() > .0015 or
-             np.isin(labels, (12, 13, 14, 15)).mean() > .018))
+def _certain(logits):
+    top = np.partition(logits, -2, axis=0)
+    return top[-1] - top[-2] > 2
+
+
+def is_worn(labels, logits=None):
+    # Even a side view or a photo from behind can include a person without
+    # much visible skin. Check small but confident groups of body pixels.
+    body = np.isin(labels, BODY)
+    if body.mean() >= .008 and ((labels == 11).mean() > .0015 or
+                               np.isin(labels, (12, 13, 14, 15)).mean() > .018):
+        return True
+    if logits is None or body.mean() < .002:
+        return False
+    certain = body & _certain(logits)
+    return certain.mean() >= .008 or (certain & (labels == 11)).mean() >= .002
+
+
+def _scene(image):
+    terms = vocabulary(ROOT/'labels.npz')
+    if 'context' not in terms:
+        return None
+    features = visual_features(image, session('vision.onnx'))
+    context = terms['context'] @ features
+    return terms['kind'] @ features, context[:6].max(), context[6:].max()
+
+
+def _possible_person(image, labels):
+    # Distant people and rear views can have only a few visible body pixels.
+    # Check the surrounding scene before treating them as an isolated product.
+    if np.isin(labels, BODY).mean() < .001:
+        return False
+    cues = _scene(image)
+    if cues is None:
+        return False
+    scores, person, product = cues
+    return product < person + .012 and (scores.max() < .28 or scores.max() < person + .005)
+
+
+def _isolated_accessory(image, labels, logits):
+    # Occasional false positives on isolated glasses and footwear. Only
+    # override a weak body mask with independent evidence from the *whole*
+    # scene. A visible person or an ambiguous photo stays on the outfit path.
+    body = np.isin(labels, BODY)
+    if body.mean() > .08 or (labels == 11).mean() > .01:
+        return False
+    certain = body & _certain(logits)
+    if certain.mean() >= .008 or (certain & (labels == 11)).any():
+        return False
+    cues = _scene(image)
+    if cues is None:
+        return False
+    scores, person, product = cues
+    best = list(kind)[scores.argmax()]
+    if best != 'sunglasses' and kind[best] != 'Shoes':
+        return False
+    return scores.max() >= .29 and min(product, scores.max()) > person + .014
 
 
 def segments(image, logits):
     labels = logits.argmax(axis=0)
-    if not is_worn(labels):
+    if not is_worn(labels, logits):
         return
     body = np.isin(labels, BODY)
     for indices, categories, default in GROUPS:
@@ -61,6 +104,10 @@ def segments(image, logits):
         # the strongest competing class. This avoids jagged low-resolution edges.
         other = [i for i in range(len(logits)) if i not in indices]
         margin = logits[list(indices)].max(axis=0) - logits[other].max(axis=0)
+        # Compare with the strongest other class before suppressing small
+        # islands. The shoe group combines two different labels, so the same
+        # margin threshold doesn't have the same meaning for that pair.
+        confidence = float(margin[binary].mean()) if len(indices) == 1 else None
         if default == 'shoes':
             # Small handheld objects can resemble footwear. Discard positives
             # high above the hem or ankles when lower-body landmarks exist.
@@ -98,35 +145,59 @@ def segments(image, logits):
         crop.thumbnail((560, 560), Image.Resampling.LANCZOS)
         bounds = dict(left=left / image.width, top=top / image.height,
                       right=right / image.width, bottom=bottom / image.height)
-        yield crop, bounds, categories, default
+        yield crop, bounds, categories, default, confidence
 
 
-def extract(image):
-    logits = parse(image)
-    labels = logits.argmax(axis=0)
-    if not is_worn(labels):
-        return None
-
-    # A distant subject may occupy very few columns of the 96x96 mask.
-    # Refine it at the model's native resolution and map back to the photo.
-    frame = image
-    x0 = y0 = 0
+def _subject_box(labels, width, height):
     y, x = np.nonzero(labels)
+    if not len(y):
+        return None
     h, w = labels.shape
     if np.ptp(x) < .4 * w and np.ptp(y) > .3 * h:
         dx = (np.ptp(x) + 1) * .25
         dy = (np.ptp(y) + 1) * .125
-        left = max(0, int((x.min() - dx) * image.width / w))
-        top = max(0, int((y.min() - dy) * image.height / h))
-        right = min(image.width, int((x.max() + 1 + dx) * image.width / w))
-        bottom = min(image.height, int((y.max() + 1 + dy) * image.height / h))
-        zoom = image.crop((left, top, right, bottom))
+        return (max(0, int((x.min() - dx) * width / w)),
+                max(0, int((y.min() - dy) * height / h)),
+                min(width, int((x.max() + 1 + dx) * width / w)),
+                min(height, int((y.max() + 1 + dy) * height / h)))
+
+    # Wide photos and off-centre subjects also benefit from a second pass
+    # when the crop would free up at least a fifth of the model's pixels.
+    x0, x1 = x.min() * width / w, (x.max() + 1) * width / w
+    y0, y1 = y.min() * height / h, (y.max() + 1) * height / h
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    crop_w = min(max(width, height), max((x1 - x0) * 1.13, (y1 - y0) * 1.12 * .68))
+    crop_h = max((y1 - y0) * 1.12, min(height, crop_w))
+    left, right = max(0, int(cx - crop_w / 2)), min(width, int(cx + crop_w / 2 + .5))
+    top, bottom = max(0, int(cy - crop_h / 2)), min(height, int(cy + crop_h / 2 + .5))
+    if (right - left) * (bottom - top) < width * height * .78:
+        return left, top, right, bottom
+    return None
+
+
+def extract(image, automatic=False):
+    logits = parse(image)
+    labels = logits.argmax(axis=0)
+    confident = is_worn(labels, logits)
+    if confident:
+        if automatic and _isolated_accessory(image, labels, logits):
+            return None
+    elif not _possible_person(image, labels):
+        return None
+
+    # Keep any uncertain person photo on this path. If parsing fails, an
+    # empty set prompts a manual crop instead of saving the whole photo.
+    frame = image
+    x0 = y0 = 0
+    box = _subject_box(labels, *image.size)
+    if box and min(box[2] - box[0], box[3] - box[1]) >= 24:
+        zoom = image.crop(box)
         refined = parse(zoom)
-        if is_worn(refined.argmax(axis=0)):
-            logits, frame, x0, y0 = refined, zoom, left, top
+        if is_worn(refined.argmax(axis=0), refined):
+            logits, frame, x0, y0 = refined, zoom, box[0], box[1]
 
     pieces = []
-    for crop, bounds, categories, default in segments(frame, logits):
+    for crop, bounds, categories, default, confidence in segments(frame, logits):
         if frame is not image:
             for k in ('left', 'right'):
                 bounds[k] = (x0 + bounds[k] * frame.width) / image.width
@@ -138,12 +209,21 @@ def extract(image):
             continue
         # CLIP sees only a partial silhouette. Use the supported body region
         # if a cropped shoe, for example, was mistaken for a small bag.
-        if piece['category'] not in categories:
+        agrees = piece['category'] in categories
+        if not agrees:
             piece.update(name=piece['color'] + ' ' + default, category=categories[0], material='')
             piece.pop('buttonFront', None)
+            piece.pop('suggestions', None)
+            piece.pop('materialEstimated', None)
         piece.pop('tagSuggestion', None)
+        piece.pop('upright', None)
         piece['photo'] = encode_cutout(crop)
-        pieces.append(dict(bounds=bounds, piece=piece))
+        region = dict(bounds=bounds, piece=piece)
+        # An ambiguous, partial layer can still be a real garment. Keep it
+        # available to the user, but don't preselect it for bulk import.
+        if confidence is not None and confidence < (.7 if agrees else .9):
+            region['reviewCrop'] = True
+        pieces.append(region)
         if len(pieces) == 6:
             break
     return pieces
@@ -160,14 +240,18 @@ def auto_detect(file):
     image = read_photo(file, 1200)
     if image is None:
         raise ValueError('No subject')
-    # Transparent product images normally have their background removed already.
+    # A transparent background is not evidence that a person is absent.
+    pieces = extract(image, automatic=True)
+    if pieces is not None:
+        return dict(outfit=pieces)
+    clean = image
     if not has_cutout(image):
-        pieces = extract(image)
-        if pieces is not None:
-            return dict(outfit=pieces)
-        # Handle a group photo without asking users to choose a scan mode.
-        laid_out = scan_pieces(image, auto=True)
+        # Share the decoded frame and one full-image foreground prediction
+        # between the group check and the common single-product path.
+        clean = cutout(image.copy())
+        laid_out = scan_pieces(image, auto=True, saliency=clean.getchannel('A'))
         if len(laid_out) >= 2:
             return dict(outfit=laid_out)
-    file.seek(0)
-    return analyze(file)
+        if laid_out:  # A single storefront product isolated from page controls.
+            return laid_out[0]['piece']
+    return analyze(image, prepared=clean)

@@ -91,11 +91,17 @@ static class WardrobeApi
             await q.ExecuteNonQueryAsync();
             return Results.NoContent();
         });
-        app.MapPost("/api/photos",async (HttpContext ctx,Photo body)=>{
-            var id=Guid.NewGuid();
+        async Task<IResult> SaveMedia(HttpContext ctx, string encoded, bool model)
+        {
+            if (string.IsNullOrEmpty(encoded)) return Results.BadRequest();
+            var id = Guid.NewGuid();
             byte[] bytes;
-            try{bytes=Convert.FromBase64String(body.Image);}catch(FormatException){return Results.BadRequest();}
-            if(!(bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})||bytes.AsSpan().StartsWith(new byte[]{255,216,255})))
+            try { bytes = Convert.FromBase64String(encoded); }
+            catch (FormatException) { return Results.BadRequest(); }
+            if (model) {
+                if (!GarmentModel.Valid(bytes)) return Results.BadRequest();
+            } else if (!(bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}) ||
+                         bytes.AsSpan().StartsWith(new byte[]{255,216,255})))
                 return Results.BadRequest();
             if(container!=null) await container.GetBlobClient(id.ToString()).UploadAsync(new BinaryData(bytes));
             await using var q = db.CreateCommand("insert into photos (id,owner,content) values ($1,$2,$3)");
@@ -104,8 +110,12 @@ static class WardrobeApi
             q.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Bytea, container==null?bytes:DBNull.Value);
             await q.ExecuteNonQueryAsync();
             return Results.Ok(new {id});
-        });
-        app.MapGet("/api/photos/{id:guid}",async (HttpContext ctx,Guid id)=>{
+        }
+        app.MapPost("/api/photos", (HttpContext ctx, Photo body) => SaveMedia(ctx, body.Image, false));
+        app.MapPost("/api/models", (HttpContext ctx, GarmentUpload body) => SaveMedia(ctx, body.Model, true));
+
+        async Task<IResult> ReadMedia(HttpContext ctx, Guid id, bool model)
+        {
             await using var q = db.CreateCommand("select content from photos where id=$1 and owner=$2");
             q.Parameters.AddWithValue(id);
             q.Parameters.AddWithValue(Owner(ctx));
@@ -115,9 +125,15 @@ static class WardrobeApi
             if(value is byte[] data) bytes=data;
             else if(container!=null) bytes=(await container.GetBlobClient(id.ToString()).DownloadContentAsync()).Value.Content.ToArray();
             else return Results.NotFound();
+            if (bytes.AsSpan().StartsWith("glTF"u8) != model) return Results.NotFound();
+            if (model) return Results.Bytes(bytes, "model/gltf-binary");
             var mime=bytes[0]==137?"image/png":"image/jpeg";
             return Results.Text("data:"+mime+";base64,"+Convert.ToBase64String(bytes));
-        });
+        }
+        app.MapGet("/api/photos/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, false));
+        app.MapGet("/api/models/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, true));
+
+        // Both types are private wardrobe media, scoped and removed by the same key.
         app.MapDelete("/api/photos/{id:guid}",async (HttpContext ctx,Guid id)=>{
             await using var q=db.CreateCommand("delete from photos where id=$1 and owner=$2");
             q.Parameters.AddWithValue(id);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { View, Linking, TextInput, useWindowDimensions } from 'react-native'
 import {
   Bookmark,
@@ -34,10 +34,18 @@ import {
   tile,
 } from './ui'
 import { Empty } from './Collection'
-import type { Data, Piece } from './stylist'
-import { euro, euroCents, productLink, savings, upsertEntry, type ShoppingEntry } from './journal'
+import { isPersonal, type Data, type Piece } from './stylist'
+import {
+  euro,
+  euroCents,
+  productLink,
+  reviewWish,
+  savings,
+  upsertEntry,
+  type ShoppingEntry,
+} from './journal'
 import { WishlistComparison } from './WishlistComparison'
-import { upload } from './service'
+import { saveScan } from './scanService'
 
 type Outcome = 'wish' | 'skipped'
 
@@ -65,6 +73,7 @@ function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
 
 export function RecordSheet({
   piece,
+  pendingModel,
   status,
   verdict,
   focus,
@@ -76,17 +85,18 @@ export function RecordSheet({
   save,
 }: {
   piece: Piece
+  pendingModel?: string
   status: Outcome
   verdict?: string
   focus?: ShoppingEntry['focus']
   outfit?: string
   initialUrl?: string
-  initialPrice?: number
+  initialPrice?: number | null
   existing?: ShoppingEntry
   close: () => void
   save: (entry: ShoppingEntry) => void
 }) {
-  const amount = existing ? existing.priceCents : initialPrice
+  const amount = initialPrice === null ? undefined : (initialPrice ?? existing?.priceCents)
   const [price, setPrice] = useState(amount === undefined ? '' : (amount / 100).toFixed(2))
   const [link, setLink] = useState(initialUrl ?? existing?.url ?? '')
   const [busy, working] = useState(false)
@@ -103,9 +113,9 @@ export function RecordSheet({
     working(true)
     warn('')
     try {
-      const photo = piece.photo?.startsWith('data:') ? await upload(piece.photo) : piece.photo
+      const saved = await saveScan(piece, pendingModel)
       save({
-        piece: { ...piece, photo },
+        piece: saved,
         status,
         priceCents,
         url,
@@ -116,7 +126,7 @@ export function RecordSheet({
         date: editing ? existing.date : Date.now(),
       })
     } catch {
-      warn('Couldn’t save your photo. Check the connection and try again.')
+      warn('Couldn’t save this item. Check the connection and try again.')
       working(false)
     }
   }
@@ -127,15 +137,16 @@ export function RecordSheet({
         if (!busy) close()
       }}
     >
-      <Preview piece={piece} caption={verdict} />
+      <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
         {outfit
           ? 'Save this find and its ' +
             outfit +
             ' outfit to your wishlist. Price and store link are optional.'
           : wish
-            ? 'Save this item and photo for later. You can add a price and store link if you like.'
-            : 'Save this item and photo to your history. Add a price to count it toward your savings. Both fields are optional.'}
+            ? 'Save the find for later. Add a price or a link if you like.'
+            : 'Save this find to your history. Add a price to include it in the skipped total.'}
+        {!!pendingModel && ' This saves the front photo and 3D model.'}
       </T>
       <View>
         <Field label="Price (€)" value={price} numeric on={setPrice} text="79.00" />
@@ -191,6 +202,7 @@ type JournalProps = {
 function caption(entry: ShoppingEntry) {
   const { status, priceCents, date } = entry
   return [
+    !isPersonal(entry.piece) && 'Example',
     status === 'wish' ? '' : status === 'skipped' ? 'Skipped' : 'Bought',
     priceCents === undefined ? '' : euro(priceCents),
     new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
@@ -212,6 +224,11 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
   const shown = entries.filter((e) => (e.status === 'wish') === wish)
   const total = savings(entries)
   const entry = entries.find((e) => e.piece.id === id)
+  const review = useMemo(
+    () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
+    [entry, data],
+  )
+  const changed = review && entry?.verdict && review.verdict !== entry.verdict
   const url = entry?.url && productLink(entry.url)
   const close = () => select(undefined)
 
@@ -250,10 +267,10 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             ]}
           >
             <T f="s" color={accent}>
-              {euro(total.cents)} saved
+              {euro(total.cents)}
             </T>
             <T size={13} color={muted}>
-              from {total.count} skipped {total.count === 1 ? 'item' : 'items'}
+              in {total.count} skipped {total.count === 1 ? 'item' : 'items'}
             </T>
           </View>
         )}
@@ -316,7 +333,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
           piece={entry.piece}
           existing={entry}
           status={mode}
-          verdict={entry.verdict}
+          verdict={mode === 'skipped' && review ? review.verdict : entry.verdict}
           close={close}
           save={update}
         />
@@ -328,7 +345,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             {entry.status === 'bought'
               ? 'Your wardrobe will stay unchanged.'
               : entry.status === 'skipped'
-                ? 'This entry will no longer count toward your savings.'
+                ? 'The price will leave your skipped total.'
                 : 'This item will leave your wishlist.'}
           </T>
           <Action
@@ -345,33 +362,45 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
       {entry && mode === 'view' && (
         <Sheet title={wish ? 'Wishlist item' : 'Shopping history'} close={close}>
           <Preview piece={entry.piece} caption={caption(entry)} />
-          {!!entry.verdict && (
+          {(review || entry.verdict) && (
             <View style={{ backgroundColor: lilac, padding: 14, borderRadius: 16, gap: 6 }}>
               <T f="s" color={accent}>
-                {entry.verdict}
+                {review ? (review.verdict ?? 'Add your clothes first') : entry.verdict}
               </T>
-              <View style={[spread, { gap: 8 }]}>
-                <T style={{ flex: 1 }} size={14}>
-                  Was this advice helpful?
+              {review && (
+                <T size={14} style={{ lineHeight: 20 }}>
+                  {review.reason}
                 </T>
-                {([true, false] as const).map((value) => (
-                  <Round
-                    key={String(value)}
-                    icon={value ? ThumbsUp : ThumbsDown}
-                    label={value ? 'Helpful advice' : 'Unhelpful advice'}
-                    active={entry.helpful === value}
-                    fill
-                    on={() =>
-                      onChange(
-                        upsertEntry(entries, {
-                          ...entry,
-                          helpful: entry.helpful === value ? undefined : value,
-                        }),
-                      )
-                    }
-                  />
-                ))}
-              </View>
+              )}
+              {!!entry.verdict && (
+                <View style={[spread, { gap: 8 }]}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    {changed && (
+                      <T color={muted} size={13}>
+                        When saved · {entry.verdict}
+                      </T>
+                    )}
+                    <T size={14}>{changed ? 'Was that helpful?' : 'Was this advice helpful?'}</T>
+                  </View>
+                  {([true, false] as const).map((value) => (
+                    <Round
+                      key={String(value)}
+                      icon={value ? ThumbsUp : ThumbsDown}
+                      label={value ? 'Helpful advice' : 'Unhelpful advice'}
+                      active={entry.helpful === value}
+                      fill
+                      on={() =>
+                        onChange(
+                          upsertEntry(entries, {
+                            ...entry,
+                            helpful: entry.helpful === value ? undefined : value,
+                          }),
+                        )
+                      }
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           )}
           {entry.status !== 'bought' && (

@@ -1,3 +1,4 @@
+import { knownFabric } from './fabric.ts'
 import type { Category, Occasion, Piece, Weather } from './stylist.ts'
 
 // Use the garment terms we recognize. Free-form names can include notes,
@@ -26,7 +27,7 @@ function describe(p: Piece) {
     label: shade ? shade + ' ' + noun : noun,
     buttons: p.buttonFront,
     cropped: /\bcrop(ped)?\b/i.test(p.name),
-    suede: /^suede$/i.test(p.material.trim()),
+    suede: /^suede$/i.test(knownFabric(p).trim()),
   }
 }
 

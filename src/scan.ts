@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import * as ImagePicker from 'expo-image-picker'
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
-import { api, requirePhotoAccount } from './service'
+import { api, requirePhotoAccount, type Recognition, recognizedPhoto } from './service'
 import type { BatchPhoto } from './capture'
 import type { Bounds, Size } from './cropGeometry'
 import type { Piece } from './stylist'
@@ -10,7 +10,9 @@ import type { Piece } from './stylist'
 export type Region = {
   bounds: Bounds
   image?: string
-  piece: (Omit<Piece, 'id'> & { photo: string }) | null
+  reviewCrop?: boolean
+  isolation?: Bounds
+  piece: Recognition | null
 }
 
 async function prepare(asset: ImagePicker.ImagePickerAsset, outfit: boolean) {
@@ -33,7 +35,6 @@ async function prepare(asset: ImagePicker.ImagePickerAsset, outfit: boolean) {
   return {
     original: 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + image.base64,
     size: { width: image.width, height: image.height },
-    base64: image.base64,
   }
 }
 
@@ -42,6 +43,7 @@ export async function scanWardrobe(
   start: () => void,
   mode: 'flat' | 'outfit' = 'flat',
   preview?: (uri: string, size: Size) => void,
+  active?: () => boolean,
 ): Promise<BatchPhoto[] | undefined> {
   if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
@@ -55,22 +57,23 @@ export async function scanWardrobe(
   const asset = result.assets[0]
   try {
     start()
-    const { original, size, base64 } = await prepare(asset, mode === 'outfit').catch(() => {
+    const { original, size } = await prepare(asset, mode === 'outfit').catch(() => {
       throw new Error('Couldn’t open this photo. Try a JPEG or PNG.')
     })
+    if (active && !active()) return
     preview?.(original, size)
-    let regions: Region[]
-    try {
-      regions = await (await api('/scan', 'POST', { image: base64, mode })).json()
-    } catch {
-      throw new Error('Couldn’t scan this photo. Try again or add individual photos.')
-    }
-    // The full frame stays in review for recropping. Only the chosen piece
-    // image goes through the normal batch save and upload.
-    return regionCaptures(regions, original, size, mode === 'outfit')
+    return await scanPhoto(original, size, mode)
   } finally {
     if (Platform.OS === 'web' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
   }
+}
+export async function scanPhoto(original: string, size: Size, mode: 'flat' | 'outfit') {
+  const regions: Region[] = await (
+    await api('/scan', 'POST', { image: original.split(',')[1], mode })
+  ).json()
+  // The full frame stays in review for recropping. Only the chosen piece
+  // image goes through the normal batch save and upload.
+  return regionCaptures(regions, original, size, mode === 'outfit')
 }
 
 export function regionCaptures(
@@ -79,20 +82,37 @@ export function regionCaptures(
   size: Size,
   cutoutOnly: boolean,
 ): BatchPhoto[] {
-  return regions.flatMap(({ bounds, image, piece: detected }): BatchPhoto[] => {
-    const id = Crypto.randomUUID()
-    const cutout = detected?.photo ? 'data:image/png;base64,' + detected.photo : undefined
+  return regions.flatMap(({ bounds, image, isolation, reviewCrop, piece: detected }): BatchPhoto[] => {
+    const result = detected?.photo ? recognizedPhoto(detected) : undefined
+    const cutout = result?.cutout
     // A worn garment has only the extracted pixels. Never use a rectangular
     // region of the person's original photo for the saved wardrobe image.
     const crop = cutoutOnly ? cutout : image
     if (!crop) return []
-    const piece: Piece = detected
-      ? { ...detected, id, photo: cutout }
-      : { id, photo: crop, name: '', color: '', material: '', style: 'Casual', category: 'Tops' }
+    const piece: Piece = result?.piece ?? {
+      id: Crypto.randomUUID(),
+      photo: crop,
+      name: '',
+      color: '',
+      material: '',
+      style: 'Casual',
+      category: 'Tops',
+    }
     return [
       {
-        included: !!detected,
-        capture: { original, size, crop: { bounds, image: crop }, piece, cutout, cutoutOnly },
+        included: !!detected && !reviewCrop,
+        capture: {
+          original,
+          size,
+          crop: { bounds, image: crop },
+          piece,
+          cutout,
+          cutoutOnly,
+          reviewCrop,
+          suggestions: result?.suggestions,
+          upright: result?.upright,
+          isolation: cutoutOnly ? undefined : isolation,
+        },
       },
     ]
   })

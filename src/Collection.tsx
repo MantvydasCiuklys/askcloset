@@ -1,22 +1,19 @@
-import React, { useRef, useState } from 'react'
-import { View, TextInput, ScrollView, Platform, type ViewStyle, useWindowDimensions } from 'react-native'
+import React, { useMemo, useRef, useState } from 'react'
+import { View, ScrollView, Platform, type ViewStyle, useWindowDimensions } from 'react-native'
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Search,
+  Sparkles,
   SlidersHorizontal,
   Heart,
   WashingMachine,
-  CalendarPlus,
-  CalendarMinus,
   X,
   Shirt,
   type LucideIcon,
 } from 'lucide-react-native'
 import {
   Action,
-  Photo,
   T,
   Tap,
   Round,
@@ -31,11 +28,11 @@ import {
   center,
   row,
   spread,
-  font,
   lilac,
 } from './ui'
 import { basicColors } from './basicColors'
-import { browseWardrobe, wardrobeColors, type WardrobeFilters } from './wardrobeFilters'
+import { browseWardrobe, searchWardrobe, wardrobeColors, type WardrobeFilters } from './wardrobeFilters'
+import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import {
   Data,
   Piece,
@@ -83,12 +80,18 @@ function CategoryStrip({
   strip,
   category,
   select,
+  names,
+  dirtyCount,
+  canManage,
   laundry,
   toggleLaundry,
 }: {
   strip: React.RefObject<ScrollView | null>
   category: CategoryName
   select: (next: CategoryName) => void
+  names: Category[]
+  dirtyCount: number
+  canManage: boolean
   laundry: boolean
   toggleLaundry: () => void
 }) {
@@ -96,19 +99,40 @@ function CategoryStrip({
   const [width, setWidth] = useState(0)
   const [length, setLength] = useState(0)
   const overflow = width > 0 && length > width + 1
-  const viewport = width - (overflow ? 80 : 0)
+  const viewport = width - (overflow ? 38 : 0) - (offset >= 1 ? 38 : 0)
   const atStart = offset < 1
   const atEnd = offset + viewport >= length - 1
   const step = Math.max(130, viewport - 64)
   const move = (delta: number) =>
     strip.current?.scrollTo({ x: Math.max(0, offset + delta), animated: true })
+  const laundryButton = (
+    <Tap
+      label="Laundry"
+      on={toggleLaundry}
+      selected={laundry}
+      style={[
+        row,
+        {
+          gap: 6,
+          height: 38,
+          paddingHorizontal: 13,
+          borderRadius: 22,
+          backgroundColor: laundry ? ink : dirtyCount ? lilac : tile,
+        },
+      ]}
+    >
+      <WashingMachine size={16} color={laundry ? 'white' : dirtyCount ? accent : ink} />
+      <T f="m" size={14} color={laundry ? 'white' : dirtyCount ? accent : ink}>
+        {dirtyCount ? 'In laundry · ' + dirtyCount : 'Laundry'}
+      </T>
+    </Tap>
+  )
   return (
-    <View style={[row, { gap: 4 }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-      {overflow && (
+    <View style={[row, { gap: 2 }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      {overflow && !atStart && (
         <Tap
           label="Previous categories"
           on={() => move(-step)}
-          disabled={atStart}
           style={[center, { width: 36, height: 38 }]}
         >
           <ChevronLeft size={18} color={ink} />
@@ -131,30 +155,24 @@ function CategoryStrip({
         scrollEventThrottle={32}
         contentContainerStyle={[row, { gap: 7, paddingVertical: 2 }]}
       >
-        {(['All', ...categories] as const).map((name) => (
-          <FilterPill key={name} name={name} selected={category === name} on={() => select(name)} />
+        <FilterPill
+          name="All"
+          selected={category === 'All' && !laundry}
+          on={() => {
+            select('All')
+            if (laundry) toggleLaundry()
+          }}
+        />
+        {dirtyCount > 0 && laundryButton}
+        {names.map((name) => (
+          <FilterPill
+            key={name}
+            name={name}
+            selected={category === name}
+            on={() => select(category === name ? 'All' : name)}
+          />
         ))}
-        <View style={{ height: 20, width: 1, backgroundColor: line, marginHorizontal: 4 }} />
-        <Tap
-          label="Laundry"
-          on={toggleLaundry}
-          selected={laundry}
-          style={[
-            row,
-            {
-              gap: 6,
-              height: 38,
-              paddingHorizontal: 13,
-              borderRadius: 22,
-              backgroundColor: laundry ? lilac : tile,
-            },
-          ]}
-        >
-          <WashingMachine size={16} color={laundry ? accent : ink} />
-          <T f="m" size={14} color={laundry ? accent : ink}>
-            Laundry
-          </T>
-        </Tap>
+        {!dirtyCount && !canManage && laundryButton}
       </ScrollView>
       {overflow && (
         <Tap
@@ -220,15 +238,7 @@ function FilterPill({
   )
 }
 
-const swatches: Record<string, string> = {
-  ...basicColors,
-  Gold: '#c89336',
-  Charcoal: '#494549',
-  Tan: '#ad7443',
-  Orange: '#de662b',
-  Mint: '#a2ccbe',
-  Lavender: '#bba1dd',
-}
+const swatches = new Map(Object.entries(basicColors).map(([name, value]) => [name.toLowerCase(), value]))
 
 function WardrobeOptions({
   items,
@@ -268,11 +278,7 @@ function WardrobeOptions({
                 key={name}
                 name={name}
                 selected={draft.color === name}
-                color={
-                  swatches[
-                    Object.keys(swatches).find((c) => c.toLowerCase() === name.toLowerCase()) ?? ''
-                  ]
-                }
+                color={swatches.get(name.toLowerCase())}
                 on={() => setDraft({ ...draft, color: draft.color === name ? undefined : name })}
               />
             ))}
@@ -330,12 +336,16 @@ export function Clothes({
   onItem,
   onAll,
   onAdd,
+  onLaundry,
+  onOutfits,
   sample = false,
 }: {
   items: Piece[]
   onItem: (p: Piece) => void
   onAll?: () => void
   onAdd: () => void
+  onLaundry?: (ids: string[], laundry: boolean) => void
+  onOutfits?: () => void
   sample?: boolean
 }) {
   const strip = useRef<ScrollView>(null)
@@ -343,91 +353,129 @@ export function Clothes({
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<WardrobeFilters>({})
   const [editing, edit] = useState(false)
+  const [managing, manage] = useState<'select' | 'restore'>()
   const { width: w } = useWindowDimensions()
   const small = w < 600
-  const cols = w >= 1020 ? 6 : w >= 800 ? 5 : w >= 600 ? 4 : onAll ? 3 : 2
-  const gap = small ? 12 : 18
-  const visible = onAll ? items.slice(0, cols) : browseWardrobe(items, category, query, filters)
+  const cols =
+    w >= 1020 ? 6 : w >= 800 ? 5 : w >= 560 ? 4 : onAll || (w >= 360 && items.length >= 5) ? 3 : 2
+  const { visible, closeMatches } = useMemo(
+    () =>
+      onAll
+        ? { visible: items.slice(0, cols), closeMatches: false }
+        : searchWardrobe(items, category, query, filters),
+    [onAll, items, cols, category, query, filters],
+  )
   const active = Object.entries(filters).filter(([, label]) => !!label)
   const filtered = !!(query.trim() || category !== 'All' || active.length)
-  const hint =
-    !sample &&
-    !onAll &&
-    !filtered &&
-    items.length < 5 &&
-    !items.some((p) => p.laundry) &&
-    wardrobeHint(items)
+  const dirtyCount = items.filter((p) => p.laundry).length
+  const inLaundry = filters.availability === 'In laundry'
+  const personal = !sample && !onAll
+  const stacked = personal && (w < 380 || (w < 414 && items.length >= 1000))
+  const tiny = personal && items.length <= 5 && !filtered
+  // Don't ask for another photo of a garment that's just in the wash.
+  const hint = tiny ? wardrobeHint(items.map((item) => ({ ...item, laundry: false }))) : undefined
+  const needsLaundry =
+    tiny &&
+    !!onLaundry &&
+    dirtyCount > 0 &&
+    (dirtyCount === items.length || (!hint && !!wardrobeHint(items)))
+  const names = categories.filter((name) => category === name || items.some((p) => p.category === name))
+  const chips = active.filter(([key]) => key !== 'availability' || !inLaundry || !dirtyCount)
+  const guide = !tiny
+    ? undefined
+    : needsLaundry
+      ? {
+          label: 'Review laundry',
+          icon: WashingMachine,
+          text: 'Mark pieces clean to use them in outfits again.',
+          on: () => manage('restore'),
+        }
+      : hint
+        ? { label: 'Complete an outfit', icon: Shirt, text: hint, on: onAdd }
+        : onOutfits && {
+            label: 'See outfit ideas',
+            icon: Sparkles,
+            text: 'See outfit ideas with these pieces.',
+            on: onOutfits,
+          }
+  // The tabs manage availability. Preserve the rest of the user's filters.
+  const laundryScope = useMemo(
+    () =>
+      managing && filters.availability && !closeMatches
+        ? browseWardrobe(items, category, query, { ...filters, availability: undefined })
+        : visible,
+    [managing, items, category, query, filters, visible, closeMatches],
+  )
+  const count =
+    visible.length !== items.length
+      ? visible.length + ' of ' + items.length
+      : items.length + (items.length === 1 ? ' item' : ' items')
   function reset() {
     strip.current?.scrollTo({ x: 0, animated: false })
     select('All')
     setQuery('')
     setFilters({})
   }
+  function toggleLaundry() {
+    setFilters({ ...filters, availability: inLaundry ? undefined : 'In laundry' })
+  }
+  const laundryControl = personal && onLaundry && (
+    <Tap
+      on={() => manage('select')}
+      label="Manage laundry"
+      disabled={!visible.length}
+      style={[
+        row,
+        center,
+        {
+          paddingHorizontal: small ? 6 : 13,
+          gap: 6,
+          minHeight: 44,
+          borderRadius: 15,
+          backgroundColor: small ? undefined : tile,
+        },
+      ]}
+    >
+      <WashingMachine size={17} color={accent} />
+      <T f="s" size={14} color={accent}>
+        Laundry
+      </T>
+    </Tap>
+  )
   return (
     <View style={{ marginTop: onAll ? (small ? 28 : 30) : 0, gap: small ? (onAll ? 16 : 12) : 17 }}>
       <View style={[spread, { flexWrap: 'wrap', gap: 12 }]}>
-        <View style={[row, onAll ? { gap: 14 } : { gap: 12, maxWidth: '100%' }]}>
-          <T
-            size={onAll ? (small ? 23 : 28) : small ? (w < 360 ? 27 : 31) : 43}
-            f="h"
-            style={onAll ? undefined : { flexShrink: 1 }}
-          >
-            {sample ? 'Sample wardrobe' : onAll ? 'Recently added' : 'My wardrobe'}
-          </T>
-          {!onAll && (
-            <T color={muted} size={14}>
-              {visible.length !== items.length
-                ? visible.length + ' of ' + items.length
-                : items.length + (items.length === 1 ? ' item' : ' items')}
-            </T>
-          )}
-        </View>
-        {onAll ? (
-          <Tap label="View wardrobe" on={onAll} style={[row, { gap: 8, paddingVertical: 6 }]}>
-            <T f="m" size={small ? 13 : 15}>
-              {small ? 'View all' : 'View wardrobe'}
-            </T>
-            <ArrowRight size={17} color={ink} strokeWidth={1.7} />
-          </Tap>
-        ) : (
-          <View style={[row, { gap: 8, width: w < 920 ? '100%' : 390 }]}>
-            <View
-              style={[
-                row,
-                {
-                  height: 44,
-                  paddingLeft: 14,
-                  paddingRight: 8,
-                  gap: 8,
-                  borderRadius: 14,
-                  backgroundColor: tile,
-                  flex: 1,
-                },
-              ]}
+        <View
+          style={[spread, { gap: 9, maxWidth: '100%', width: w < 920 || onAll ? '100%' : undefined }]}
+        >
+          <View style={[{ flexShrink: 1 }, !stacked && row, { gap: stacked ? 0 : small ? 8 : 13 }]}>
+            <T
+              size={onAll ? (small ? 23 : 28) : small ? (w < 365 ? 24 : 30) : 41}
+              f="h"
+              style={{ flexShrink: 1 }}
             >
-              <Search color={muted} size={17} />
-              <TextInput
-                placeholder="Search wardrobe"
-                accessibilityLabel="Search wardrobe"
-                placeholderTextColor={muted}
-                value={query}
-                onChangeText={setQuery}
-                returnKeyType="search"
-                autoCorrect={false}
-                style={{ color: ink, fontFamily: font.r, minWidth: 0, flex: 1, fontSize: 16 }}
-              />
-              {!!query && (
-                <Round
-                  icon={X}
-                  size={28}
-                  glyph={15}
-                  on={() => setQuery('')}
-                  label="Clear search"
-                  plain
-                  style={{ backgroundColor: tile }}
-                />
-              )}
-            </View>
+              {sample ? 'Sample wardrobe' : onAll ? 'Recently added' : 'My wardrobe'}
+            </T>
+            {!onAll && (
+              <T color={muted} size={small ? 13 : 14}>
+                {count}
+              </T>
+            )}
+          </View>
+          {onAll ? (
+            <Tap label="View wardrobe" on={onAll} style={[row, { gap: 8, minHeight: 40 }]}>
+              <T f="m" size={small ? 13 : 15}>
+                {small ? 'View all' : 'View wardrobe'}
+              </T>
+              <ArrowRight size={17} color={ink} strokeWidth={1.7} />
+            </Tap>
+          ) : w < 920 ? (
+            laundryControl
+          ) : null}
+        </View>
+        {!onAll && (
+          <View style={[row, { gap: 8, width: w < 920 ? '100%' : 455 }]}>
+            <WardrobeSearch query={query} change={setQuery} />
             <Tap
               label="Filter and sort wardrobe"
               on={() => edit(true)}
@@ -452,26 +500,25 @@ export function Clothes({
                 </T>
               )}
             </Tap>
+            {w >= 920 && laundryControl}
           </View>
         )}
       </View>
-      {!onAll && (
+      {!onAll && (items.length > 3 || (!!dirtyCount && !needsLaundry) || category !== 'All') && (
         <CategoryStrip
           strip={strip}
           category={category}
           select={select}
-          laundry={filters.availability === 'In laundry'}
-          toggleLaundry={() =>
-            setFilters({
-              ...filters,
-              availability: filters.availability === 'In laundry' ? undefined : 'In laundry',
-            })
-          }
+          names={names}
+          dirtyCount={dirtyCount}
+          canManage={!!onLaundry && !!personal}
+          laundry={inLaundry}
+          toggleLaundry={toggleLaundry}
         />
       )}
-      {!!active.length && (
+      {!!chips.length && (
         <View style={[row, { gap: 7, flexWrap: 'wrap' }]}>
-          {active.map(([key, label]) => (
+          {chips.map(([key, label]) => (
             <Tap
               key={key}
               label={'Remove ' + label + ' filter'}
@@ -494,7 +541,7 @@ export function Clothes({
               <X size={14} color={accent} />
             </Tap>
           ))}
-          {active.length > 1 && (
+          {(active.length > 1 || !!query || category !== 'All') && (
             <Tap
               label="Reset wardrobe"
               on={reset}
@@ -506,6 +553,24 @@ export function Clothes({
             </Tap>
           )}
         </View>
+      )}
+      {closeMatches && (
+        <T color={muted} size={14}>
+          Showing close matches for your search.
+        </T>
+      )}
+      {guide && (
+        <Tap
+          label={guide.label}
+          on={guide.on}
+          style={[row, { gap: 12, padding: 14, borderRadius: 15, backgroundColor: lilac }]}
+        >
+          <guide.icon size={19} color={accent} />
+          <T size={14} style={{ flex: 1, lineHeight: 20 }} f="m">
+            {guide.text}
+          </T>
+          <ArrowRight size={18} color={accent} />
+        </Tap>
       )}
       {editing && (
         <WardrobeOptions
@@ -520,93 +585,38 @@ export function Clothes({
           close={() => edit(false)}
         />
       )}
-      <View style={{ gap: gap + 7 }}>
-        {Array.from({ length: Math.ceil(visible.length / cols) }, (_, i) => (
-          <View key={i} style={{ flexDirection: 'row', gap }}>
-            {Array.from({ length: cols }, (_, j) => {
-              const item = visible[i * cols + j]
-              return item ? (
-                <Tap
-                  key={item.id}
-                  on={() => onItem(item)}
-                  label={item.name}
-                  style={{ flex: 1, gap: 8 }}
-                  hover={{ transform: [{ translateY: -4 }] }}
-                >
-                  <View
-                    style={[
-                      center,
-                      {
-                        backgroundColor: tile,
-                        aspectRatio: onAll ? 1 : 0.94,
-                        width: '100%',
-                        borderRadius: small ? 14 : 18,
-                        padding: '11%',
-                      },
-                    ]}
-                  >
-                    <Photo item={item} />
-                    {item.laundry && (
-                      <View
-                        style={[
-                          center,
-                          {
-                            position: 'absolute',
-                            top: 10,
-                            right: 10,
-                            borderRadius: 30,
-                            width: 32,
-                            height: 32,
-                            backgroundColor: 'white',
-                          },
-                        ]}
-                      >
-                        <WashingMachine size={17} color={muted} />
-                      </View>
-                    )}
-                  </View>
-                  {!onAll && (
-                    <View style={{ gap: 2, paddingHorizontal: 2 }}>
-                      <T lines={1} size={15} f="m">
-                        {item.name}
-                      </T>
-                      <T size={13} color={muted}>
-                        {item.laundry
-                          ? 'In laundry'
-                          : item.template
-                            ? 'Basic · ' + item.category
-                            : item.category}
-                      </T>
-                    </View>
-                  )}
-                </Tap>
-              ) : (
-                <View key={j} style={{ flex: 1 }} />
-              )
-            })}
-          </View>
-        ))}
-      </View>
-      {!!hint && (
-        <Tap
-          label="Complete an outfit"
-          on={onAdd}
-          style={[row, { gap: 12, padding: 15, borderRadius: 15, backgroundColor: lilac }]}
-        >
-          <Shirt size={19} color={accent} />
-          <T size={14} style={{ flex: 1, lineHeight: 20 }} f="m">
-            {hint}
-          </T>
-          <ArrowRight size={18} color={accent} />
-        </Tap>
+      {managing && onLaundry && (
+        <LaundrySheet
+          items={items}
+          filtered={laundryScope}
+          restore={managing === 'restore' || inLaundry}
+          close={() => manage(undefined)}
+          onApply={(ids, laundry) => {
+            manage(undefined)
+            const moved = new Set(ids)
+            if (filters.availability && visible.every((p) => moved.has(p.id))) {
+              setFilters({ ...filters, availability: undefined })
+            }
+            onLaundry(ids, laundry)
+          }}
+        />
       )}
-      {!visible.length && (
+      {visible.length ? (
+        <WardrobeGrid
+          items={visible}
+          onItem={onItem}
+          columns={cols}
+          preview={!!onAll}
+          onAdd={tiny ? onAdd : undefined}
+          pageKey={JSON.stringify([query, category, filters])}
+        />
+      ) : (
         <View style={[center, { paddingVertical: small ? 6 : 32, gap: 8 }]}>
           <T f="h" size={26}>
             No matches
           </T>
           <T size={14} color={muted} style={{ textAlign: 'center' }}>
-            {filters.availability === 'In laundry' && !items.some((p) => p.laundry)
+            {inLaundry && !dirtyCount
               ? 'All your clothes are clean.'
               : query.trim()
                 ? 'Try a color, fabric or item name.'
@@ -697,18 +707,30 @@ export function Calendar({
   data,
   selected,
   on,
+  maxHeight,
+  duration = 1,
 }: {
   data: Data
   selected: string
   on: (s: string) => void
+  maxHeight?: number
+  duration?: number
 }) {
   const [month, change] = useState(() => new Date(selected + 'T12:00:00'))
   const year = month.getFullYear(),
     m = month.getMonth()
   const offset = (new Date(year, m, 1).getDay() + 6) % 7
   const length = new Date(year, m + 1, 0).getDate()
+  const rows = Math.ceil((length + offset) / 7)
+  const dense = maxHeight !== undefined && maxHeight < rows * 44 + 76
+  const dayHeight = dense ? Math.max(32, Math.min(44, Math.floor((maxHeight - 64) / rows))) : 44
+  const diameter = Math.min(dayHeight - 2, 38)
+  const last = new Date(selected + 'T12:00:00')
+  last.setDate(last.getDate() + duration - 1)
+  const end = localDate(last)
+  const today = localDate()
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: dense ? 8 : 14 }}>
       <View style={spread}>
         <Round
           icon={ChevronLeft}
@@ -732,7 +754,7 @@ export function Calendar({
             key={s}
             size={13}
             color={muted}
-            style={{ width: '14.28%', textAlign: 'center', marginBottom: 10 }}
+            style={{ width: '14.28%', textAlign: 'center', marginBottom: dense ? 5 : 10 }}
           >
             {s}
           </T>
@@ -740,6 +762,8 @@ export function Calendar({
         {Array.from({ length: length + offset }, (_, i) => {
           const d = i + 1 - offset,
             date = localDate(new Date(year, m, d))
+          const active = date === selected
+          const highlight = duration > 1 ? date > selected && date <= end : date === today
           return d < 1 ? (
             <View key={date} style={{ width: '14.28%' }} />
           ) : (
@@ -747,29 +771,30 @@ export function Calendar({
               key={date}
               on={() => on(date)}
               label={date}
-              style={[center, { width: '14.28%', height: 44 }]}
+              selected={active}
+              style={[center, { width: '14.28%', height: dayHeight }]}
             >
               <View
                 style={[
                   center,
                   {
                     borderRadius: 40,
-                    height: 38,
-                    width: 38,
-                    backgroundColor: date === selected ? ink : date === localDate() ? lilac : 'white',
+                    height: diameter,
+                    width: diameter,
+                    backgroundColor: active ? ink : highlight ? lilac : 'white',
                   },
                 ]}
               >
-                <T size={15} f="m" color={date === selected ? 'white' : ink}>
+                <T size={dense ? 14 : 15} f="m" color={active ? 'white' : ink}>
                   {d}
                 </T>
                 {data.plan[date] && (
                   <View
                     style={{
                       position: 'absolute',
-                      bottom: 3,
-                      height: 5,
-                      width: 5,
+                      bottom: dense ? 2 : 3,
+                      height: dense ? 4 : 5,
+                      width: dense ? 4 : 5,
                       borderRadius: 6,
                       backgroundColor: '#ae8af1',
                     }}
@@ -779,84 +804,6 @@ export function Calendar({
             </Tap>
           )
         })}
-      </View>
-    </View>
-  )
-}
-
-export function Planner({
-  data,
-  open,
-  remove,
-  generate,
-}: {
-  data: Data
-  open: (l: Look) => void
-  remove: (d: string) => void
-  generate: (d: string) => void
-}) {
-  const [day, setDay] = useState(localDate())
-  const look = data.plan[day]
-  const { width: w } = useWindowDimensions()
-  return (
-    <View style={{ gap: 24 }}>
-      <T size={w < 600 ? 31 : 43} f="h">
-        Outfit planner
-      </T>
-      <View
-        style={{
-          flexDirection: w < 880 ? 'column' : 'row',
-          alignItems: w < 880 ? 'stretch' : 'flex-start',
-          gap: w < 600 ? 20 : 42,
-        }}
-      >
-        <View
-          style={{
-            borderRadius: 24,
-            borderColor: line,
-            borderWidth: 1,
-            padding: w < 600 ? 16 : 24,
-            width: w < 880 ? '100%' : '43%',
-          }}
-        >
-          <Calendar data={data} selected={day} on={setDay} />
-        </View>
-        <View style={{ flexGrow: 1, flexBasis: w < 880 ? 'auto' : 0, gap: 16 }}>
-          <T size={25} f="h">
-            {new Date(day + 'T12:00:00').toLocaleDateString('en-US', {
-              weekday: 'long',
-              month: 'long',
-              day: 'numeric',
-            })}
-          </T>
-          {look ? (
-            <>
-              <Tap on={() => open(look)} label={look.title}>
-                <Collage
-                  items={partOf(data.items, look)}
-                  style={{ width: '100%', aspectRatio: 1.65, borderRadius: 20 }}
-                />
-              </Tap>
-              <View style={spread}>
-                <T f="h" size={22}>
-                  {look.title}
-                </T>
-                <Round icon={CalendarMinus} on={() => remove(day)} label="Remove from planner" />
-              </View>
-              {partOf(data.items, look).some((p) => p.laundry) && (
-                <T color={accent}>One or more pieces are in the laundry.</T>
-              )}
-            </>
-          ) : (
-            <Empty
-              icon={CalendarPlus}
-              title="No outfit planned"
-              body="Choose an outfit for this day and add it with the calendar button."
-              label="Pick an outfit"
-              on={() => generate(day)}
-            />
-          )}
-        </View>
       </View>
     </View>
   )

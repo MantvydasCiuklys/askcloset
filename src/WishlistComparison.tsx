@@ -128,7 +128,7 @@ export function WishlistComparison({
     return (
       <Sheet
         title={
-          onPrice ? 'Choose a recent photo' : current ? 'Choose a wishlist item' : 'Choose two finds'
+          current ? (onPrice ? 'Choose a recent find' : 'Choose a wishlist item') : 'Choose two finds'
         }
         close={close}
       >
@@ -234,7 +234,9 @@ export function WishlistComparison({
               </T>
               {outfits.length > 1 && <Round label="Next look" icon={ChevronRight} on={() => move(1)} />}
             </View>
-            <T style={{ lineHeight: 22 }}>{example.idea.tip}</T>
+            <T style={{ lineHeight: 22 }}>
+              {demo ? example.idea.tip.replace(/\byour /gi, 'the sample ') : example.idea.tip}
+            </T>
             <T color={muted} style={{ lineHeight: 21 }}>
               {example.alternatives.length
                 ? 'A similar piece that works here is the ' +
@@ -272,31 +274,28 @@ export function WishlistComparison({
         </View>
         <View style={{ gap: 5 }}>
           <T f="h" size={small ? 22 : 27}>
-            {title}
+            {demo ? 'Example comparison' : title}
           </T>
           <T color={muted} size={14} style={{ lineHeight: 20 }}>
-            {reason}
+            {demo
+              ? 'These outfits use sample clothes. Add your own pieces for a personal recommendation.'
+              : reason}
           </T>
         </View>
         <View style={[row, { gap, alignItems: 'flex-start' }]}>
           {finds.map(({ entry, decision }, i) => (
             <View key={entry.piece.id} style={{ flex: 1, gap: 6 }}>
-              <View
-                style={[
-                  center,
-                  {
-                    height: compact ? 116 : 157,
-                    padding: small ? 10 : 13,
-                    borderRadius: 17,
-                    backgroundColor: i ? '#f7f0e9' : lilac,
-                  },
-                ]}
-              >
-                <Photo item={entry.piece} shadow />
-              </View>
-              <T f="s" size={small ? 14 : 16} lines={2}>
-                {entry.piece.name}
-              </T>
+              {onCheck ? (
+                <Tap
+                  label={'Check again with ' + entry.piece.name}
+                  on={() => onCheck(entry)}
+                  style={{ gap: 6 }}
+                >
+                  <CompareItem piece={entry.piece} compact={compact} small={small} index={i} openable />
+                </Tap>
+              ) : (
+                <CompareItem piece={entry.piece} compact={compact} small={small} index={i} />
+              )}
               {onPrice && !entry.date ? (
                 <Price entry={entry} position={i + 1} update={onPrice} />
               ) : (
@@ -304,15 +303,17 @@ export function WishlistComparison({
                   {entry.priceCents === undefined ? 'Price not set' : euro(entry.priceCents)}
                 </T>
               )}
-              <T f="m" size={small ? 13 : 14} color={accent}>
-                {decision.verdict}
-              </T>
+              {!!count && !demo && (
+                <T f="m" size={small ? 13 : 14} color={accent}>
+                  {decision.verdict}
+                </T>
+              )}
             </View>
           ))}
         </View>
         {onPrice && (
           <T size={13} color={muted} style={{ lineHeight: 18 }}>
-            Recent photos and prices are temporary. Save a find to your wishlist to keep it.
+            Recent checks and prices are temporary. Save a find to your wishlist to keep it.
           </T>
         )}
         {count > 0 && (
@@ -413,29 +414,7 @@ export function WishlistComparison({
         {basics && !demo && finds.some((f) => !f.hasCategory || f.coverage.complete < 2) && (
           <Action label="Pick basics to compare" on={basics} />
         )}
-        {current ? (
-          <Action label="Back to my check" on={close} secondary />
-        ) : (
-          <View style={[row, { gap }]}>
-            {finds.map(({ entry }) => (
-              <Tap
-                key={entry.piece.id}
-                label={'Check again with ' + entry.piece.name}
-                on={() => onCheck(entry)}
-                style={[
-                  center,
-                  row,
-                  { flex: 1, height: 43, borderRadius: 13, gap: 6, backgroundColor: ink },
-                ]}
-              >
-                {!small && <Sparkles color="white" size={17} />}
-                <T f="s" size={14} color="white">
-                  Check again
-                </T>
-              </Tap>
-            ))}
-          </View>
-        )}
+        {current && <Action label="Back to my check" on={close} secondary />}
         {!!count && (
           <T color={muted} size={13} style={{ lineHeight: 18 }}>
             “No substitute” counts looks with shoes where no similar, available piece could replace the
@@ -444,5 +423,59 @@ export function WishlistComparison({
         )}
       </View>
     </Sheet>
+  )
+}
+
+function CompareItem({
+  piece,
+  compact,
+  small,
+  index: i,
+  openable,
+}: {
+  piece: ShoppingEntry['piece']
+  compact: boolean
+  small: boolean
+  index: number
+  openable?: boolean
+}) {
+  return (
+    <>
+      {' '}
+      <View
+        style={[
+          center,
+          {
+            height: compact ? 116 : 157,
+            padding: small ? 10 : 13,
+            borderRadius: 17,
+            backgroundColor: i ? '#f7f0e9' : lilac,
+          },
+        ]}
+      >
+        <Photo item={piece} shadow />
+        {openable && (
+          <View
+            style={[
+              center,
+              {
+                position: 'absolute',
+                right: 7,
+                top: 7,
+                width: 25,
+                height: 25,
+                backgroundColor: 'white',
+                borderRadius: 13,
+              },
+            ]}
+          >
+            <ArrowUpRight size={15} color={ink} />
+          </View>
+        )}
+      </View>
+      <T f="s" size={small ? 14 : 16} lines={2}>
+        {piece.name}
+      </T>
+    </>
   )
 }

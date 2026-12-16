@@ -10,10 +10,12 @@ export type Check = {
   url?: string
   page?: number
   samples?: boolean
-  priceCents?: number
+  // Undefined inherits the saved price. Null deliberately clears it on a pending edit.
+  priceCents?: number | null
 }
 export type Session = Partial<Check> & {
   index: number
+  example?: boolean
   shared?: string
   others?: Check[]
   position?: number
@@ -32,6 +34,10 @@ function show(index: number, rows: Check[], id?: string): Session {
   const position = rows.findIndex((entry) => checkId(entry) === id)
   if (position < 0) return { index, others: rows }
   return { index, position, ...rows[position], others: rows.filter((_, i) => i !== position) }
+}
+// Visiting the start screen never discards an unfinished in-store check.
+export function shoppingHome(session: Session): Session {
+  return { index: session.index, others: orderedChecks(session) }
 }
 export function switchCheck(session: Session, id: string): Session {
   const rows = orderedChecks(session)
@@ -58,9 +64,10 @@ export function forgetChecks(session: Session, ids: string[]): Session {
 }
 export function resumeSaved(session: Session, entry: ShoppingEntry, exampleIndex: number) {
   const { focus, url, piece } = entry
-  if (exampleIndex >= 0) return { index: exampleIndex, focus, url, others: orderedChecks(session) }
-  if (!piece.photo) return session
-  return openCheck(session, { focus, url, check: { piece, original: piece.photo } })
+  if (exampleIndex >= 0)
+    return { index: exampleIndex, example: true, focus, url, others: orderedChecks(session) }
+  if (!piece.photo && !piece.template) return session
+  return openCheck(session, { focus, url, check: { piece, original: piece.photo ?? '' } })
 }
 
 export function personalChecks(session: Session): Session {
@@ -71,7 +78,11 @@ export function personalChecks(session: Session): Session {
     others: session.others?.map((o) => ({ ...o, samples: false, page: 0 })),
   }
 }
-export function changePrice(session: Session, id: string, priceCents?: number): Session {
+export function checkPrice(row: Partial<Check>, original?: ShoppingEntry) {
+  return row.priceCents === null ? undefined : (row.priceCents ?? original?.priceCents)
+}
+export function changePrice(session: Session, id: string, amount?: number): Session {
+  const priceCents = amount ?? null
   if (session.check?.piece.id === id) return { ...session, priceCents }
   return {
     ...session,
@@ -83,9 +94,9 @@ export function asEntry(row: Check, saved: ShoppingEntry[]): ShoppingEntry {
   return {
     status: 'wish',
     date: 0,
-    priceCents: row.priceCents,
-    url: row.url,
     ...original,
+    priceCents: checkPrice(row, original),
+    url: original ? original.url : row.url,
     piece: row.check.piece,
     focus: row.focus,
   }

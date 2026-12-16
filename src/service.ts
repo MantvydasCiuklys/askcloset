@@ -4,6 +4,10 @@ import { Alert, Platform } from 'react-native'
 import { Data, Piece, Weather, Style, Look, partOf } from './stylist'
 import { initializeAccount, type Account } from './account'
 import { createWardrobeSync, SaveError } from './wardrobeSync'
+import { createPhotoCache } from './photoCache'
+import { decodeGuestCatalog } from './guestChoices'
+import { restoreGuestState } from './guestState'
+import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
 
 const root = process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web' ? '' : 'http://localhost:3000')
@@ -11,13 +15,30 @@ let access: Account | undefined
 let starting: Promise<Account> | undefined
 let wardrobe: ReturnType<typeof createWardrobeSync>
 
+// A guest with in-progress checks may want to continue them after sign-in.
+// Share one prompt for the camera, library, profile and drag-and-drop flows.
+let reviewChecks: ((proceed: () => void) => void) | undefined
+export function beforeGuestSignIn(show: NonNullable<typeof reviewChecks>) {
+  reviewChecks = show
+  return () => {
+    if (reviewChecks === show) reviewChecks = undefined
+  }
+}
+
 export function prepareAccount() {
   const nativeNotice =
     Platform.OS === 'web'
       ? undefined
       : () => Alert.alert('Web sign-in only', 'Open AskCloset in a browser to sign in and use photos.')
   return (starting ??= initializeAccount(root, nativeNotice)
-    .then(async (account) => {
+    .then(async (initial) => {
+      const account =
+        Platform.OS === 'web' && initial.kind === 'demo'
+          ? {
+              ...initial,
+              signIn: () => (reviewChecks ? reviewChecks(initial.signIn) : initial.signIn()),
+            }
+          : initial
       access = account
       const prefix =
         account.kind === 'member' ? account.scope + ':' : account.kind === 'demo' ? 'demo:' : ''
@@ -30,6 +51,8 @@ export function prepareAccount() {
         {
           getItem: async (key) => {
             const saved = await AsyncStorage.getItem(prefix + key)
+            if (account.kind === 'demo' && key === 'forma-state' && saved !== null)
+              return restoreGuestState(saved)
             if (key !== 'forma-state' || !pendingEdit || saved === null) return saved
             const edit = JSON.parse(saved)
             revision = edit.revision
@@ -126,21 +149,43 @@ export async function reloadCloud() {
 }
 
 export const previousDevice = () => AsyncStorage.getItem('forma-device')
-const photoCache = new Map<string, string>()
-const pending = new Map<string, Promise<string>>()
+export const guestStateKey = 'demo:forma-state'
+
+// Only the signed-in web profile can offer references to the public catalog.
+// Neither the guest snapshot nor any browser identifier leaves this function.
+export async function readGuestCatalog() {
+  const member = access
+  if (Platform.OS !== 'web' || member?.kind !== 'member') return
+  try {
+    const snapshot = await AsyncStorage.getItem(guestStateKey)
+    if (member === access) return decodeGuestCatalog(snapshot)
+  } catch {
+    // Guest storage is optional and must never block the account profile.
+  }
+}
+
 export async function api(
   url: string,
   method = 'GET',
   body?: unknown,
   condition: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<Response> {
   if (!access || access.kind === 'demo') throw new Error('Sign in to use online features.')
   const headers = access.kind === 'member' ? await access.headers() : { 'X-Wardrobe': wardrobe.device() }
   const controller = new AbortController()
-  const timer = setTimeout(
-    () => controller.abort(),
-    url === '/scan' ? 50000 : url === '/analyze' ? 40000 : 14000,
-  )
+  const abort = () => controller.abort()
+  if (signal?.aborted) abort()
+  else signal?.addEventListener('abort', abort)
+  const timeout =
+    url === '/reconstruct'
+      ? 110000
+      : url === '/scan'
+        ? 50000
+        : url === '/analyze' || url.startsWith('/models')
+          ? 40000
+          : 14000
+  const timer = setTimeout(abort, timeout)
   try {
     const r = await fetch(root + '/api' + url, {
       method,
@@ -155,6 +200,7 @@ export async function api(
       throw new Error('Request failed (' + r.status + ')')
     return r
   } finally {
+    signal?.removeEventListener('abort', abort)
     clearTimeout(timer)
   }
 }
@@ -162,35 +208,58 @@ export async function weatherAt(city: string): Promise<Weather> {
   const result = await (await api('/weather?city=' + encodeURIComponent(city))).json()
   return { ...result, updated: Date.now() }
 }
-export function lookup(id: string) {
-  return id.startsWith('data:') ? id : photoCache.get(id)
+export async function forecastAt(city: string): Promise<Record<string, Weather>> {
+  return (await api('/forecast?city=' + encodeURIComponent(city.trim()))).json()
+}
+const photos = createPhotoCache(async (id) => {
+  // Keep the account headers and redirect policy on the API request. Only
+  // image data, never a URL to be fetched by the renderer, can come back.
+  const src = await (await api('/photos/' + encodeURIComponent(id))).text()
+  if (!/^data:image\/(?:png|jpeg);base64,./.test(src)) throw new Error('Invalid photo response.')
+  return src
+})
+export const lookup = photos.lookup
+export const requestPhoto = photos.request
+export function discardInvalidPhoto(id: string, src: string) {
+  if (photos.lookup(id) === src) photos.evict(id)
 }
 export function photoUrl(id: string) {
-  if (!pending.has(id))
-    pending.set(
-      id,
-      api('/photos/' + id)
-        .then((r) => r.text())
-        .then((src) => {
-          photoCache.set(id, src)
-          return src
-        })
-        .finally(() => pending.delete(id)),
-    )
-  return pending.get(id)!
+  return photos.request(id).promise
 }
 export async function upload(image: string): Promise<string> {
   const { id } = await (await api('/photos', 'POST', { image: image.split(',')[1] })).json()
-  photoCache.set(id, image)
+  photos.put(id, image)
   return id
 }
 export async function deletePhoto(id: string) {
-  photoCache.delete(id)
+  photos.forget(id)
   await api('/photos/' + id, 'DELETE')
 }
-export async function analyze(image: string): Promise<Piece> {
-  const tags = await (await api('/analyze', 'POST', { image: image.split(',')[1] })).json()
-  return { ...tags, id: Crypto.randomUUID(), photo: 'data:image/png;base64,' + tags.photo }
+export type Recognition = Omit<Piece, 'id'> & {
+  isolation?: Bounds
+  suggestions?: string[]
+  upright?: 1 | 2 | 3
+  photo: string
+}
+
+export function recognizedPhoto(tags: Recognition) {
+  // Placement and suggested edits are local to review, never saved on a garment.
+  const { isolation, suggestions, upright, ...details } = tags
+  const cutout = 'data:image/png;base64,' + tags.photo
+  return {
+    piece: { ...details, id: Crypto.randomUUID(), photo: cutout },
+    isolation,
+    suggestions,
+    upright: upright === 1 || upright === 2 || upright === 3 ? upright : undefined,
+    cutout,
+  }
+}
+export async function analyzePhoto(image: string, signal?: AbortSignal) {
+  const response = await api('/analyze', 'POST', { image: image.split(',')[1] }, {}, signal)
+  return recognizedPhoto(await response.json())
+}
+export async function analyze(image: string, signal?: AbortSignal): Promise<Piece> {
+  return (await analyzePhoto(image, signal)).piece
 }
 
 export async function refine(data: Data, style: Style, options: Look[]) {
@@ -200,11 +269,11 @@ export async function refine(data: Data, style: Style, options: Look[]) {
     temperature: Math.round(data.weather.temp),
     condition: data.weather.condition,
     outfits: options.map((look) =>
-      partOf(data.items, look).map(({ category, color, style, material }) => ({
+      partOf(data.items, look).map(({ category, color, style, material, materialEstimated }) => ({
         category,
         color,
         style,
-        material,
+        material: materialEstimated ? '' : material,
       })),
     ),
   }

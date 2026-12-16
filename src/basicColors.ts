@@ -16,6 +16,20 @@ export const basicColors: Record<string, string> = {
   Beige: '#c9ae8b',
   Purple: '#7d5899',
   Burgundy: '#6f243b',
+  Gold: '#cc9f48',
+  Silver: '#bdc1c6',
+  Charcoal: '#494549',
+  Tan: '#ad7443',
+  Orange: '#de662b',
+  Mint: '#a2ccbe',
+  Lavender: '#bba1dd',
+  Teal: '#197573',
+  Ivory: '#f5eddc',
+  Khaki: '#a2966e',
+  Maroon: '#642036',
+  Camel: '#b78354',
+  Coral: '#e7776b',
+  Lilac: '#b499d8',
 }
 
 // Original shade, midtone and contrast calibrated on the bundled cutouts.
@@ -36,6 +50,13 @@ const tones: Record<string, [string, number, number]> = {
   bomber: ['Brown', 45, 1.15],
   blackbag: ['Black', 37, 1.26],
   tote: ['Brown', 40, 1.34],
+  sneakers: ['White', 199, 0.96],
+  boots: ['Black', 43, 1.12],
+  loafers: ['Brown', 52, 1.02],
+  heels: ['Beige', 160, 0.92],
+  redbag: ['Burgundy', 34, 1.2],
+  glasses: ['Black', 33, 1.38],
+  hoops: ['Gold', 156, 1.04],
 }
 export function tintFor(template: string, color: string) {
   const tone = tones[template]

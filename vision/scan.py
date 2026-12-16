@@ -1,4 +1,4 @@
-"""Find separated garments on a plain surface. Keep all photos in memory for review."""
+"""Find separated garments on a plain surface or product page. Keep all photos in memory."""
 import base64
 import io
 import json
@@ -8,13 +8,13 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from predict import cutout, describe, encode_cutout, has_cutout, read_photo, session, unit
+from predict import cutout, describe, encode_cutout, has_cutout, placement, read_photo, session, surface_light, unit
 
 MAX_ITEMS = 6
 MAX_SIDE = 560
 
 
-def foreground(image, segmenter):
+def foreground(image, segmenter, saliency=None):
     """Combine saliency with contrast to recover pieces missed by a single-subject model."""
     alpha = np.asarray(image.getchannel('A'))
     if has_cutout(image):
@@ -42,9 +42,10 @@ def foreground(image, segmenter):
 
     # This first pass only proposes crops. Retain faint responses from light
     # clothes on textured surfaces for the per-item pass to refine.
-    proposal = cutout(image.copy(), segmenter)
-    if has_cutout(proposal):
-        mask |= np.asarray(proposal.getchannel('A')) > 48
+    if saliency is None:
+        saliency = cutout(image.copy(), segmenter).getchannel('A')
+    if has_cutout(saliency):
+        mask |= np.asarray(saliency.resize(image.size)) > 48
     return mask
 
 
@@ -79,19 +80,91 @@ def components(mask, labels=None, smooth=True, *, min_area=.005, min_side=10):
             yield len(group), (x0, y0, x1, y1)
 
 
-def _regions(image, segmenter):
+def product_panels(preview):
+    """Propose subjects on a shop page with flat panels and visible dividers."""
+    if min(preview.size) < 64 or has_cutout(preview):
+        return None
+    gray = preview.convert('L')
+    y = np.asarray(gray, dtype='int16')
+    # Look for a rule spanning the page, or a sharp boundary between two
+    # uniform fills. Don't relax the plain-border test for ordinary photos.
+    rule = any((abs(np.diff(values, axis=0)) > 8).mean(axis=1).max() >= .8
+               for values in (y, y.T))
+    change = abs(y[6:] - y[:-6]) > 9
+    if not rule and change.mean(axis=1).max() < .4:
+        return None
+    spread = ImageChops.subtract(gray.filter(ImageFilter.MaxFilter(5)),
+                                 gray.filter(ImageFilter.MinFilter(5)))
+    flat = np.asarray(spread) <= 6
+    if flat.mean() < .35:
+        return None
+    if not rule and (change & flat[6:] & flat[:-6]).mean(axis=1).max() < .4:
+        return None
+
+    # Different cards, bars and footers can have different background
+    # colors. Remove each flat area with a long straight side. This leaves
+    # low-texture fabric inside a silhouette attached to the rest of it.
+    labels = np.zeros(y.shape, dtype='uint8')
+    background = [False]
+    fills = components(flat, labels, False, min_area=.004, min_side=6)
+    for i, (_, (x0, y0, x1, y1)) in enumerate(fills, 1):
+        area = labels[y0:y1, x0:x1] == i
+        edge = max(area[:3].mean(), area[-3:].mean(), area[:, :3].mean(), area[:, -3:].mean())
+        background.append(edge >= .82)
+    if not any(background):
+        return None
+    # Restore the two-pixel margin used by the local range above and
+    # remove hairline borders before finding connected product shapes.
+    fill = Image.fromarray(np.asarray(background)[labels]).convert('L')
+    return np.asarray(fill.filter(ImageFilter.MaxFilter(7))) == 0
+
+
+def product_sized(preview, box):
+    # Ignore tiny badges, text rows, navigation buttons and narrow rails.
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    return (min(w, h) >= max(min(preview.size) * .12, max(w, h) * .16) and
+            (h >= preview.height * .1 or w <= h * 2))
+
+
+def plain_border(image):
+    small = np.asarray(image.convert('RGB').resize((96, 96)))
+    rim = np.concatenate((small[:2].reshape(-1, 3), small[-2:].reshape(-1, 3),
+                          small[:, :2].reshape(-1, 3), small[:, -2:].reshape(-1, 3)))
+    return np.ptp(np.percentile(rim, (5, 95), axis=0), axis=0).max() <= 36
+
+
+def proposals(image, segmenter, saliency=None, *, auto=False):
+    """Return bounded regions and whether they came from a product page."""
     preview = image.copy()
     preview.thumbnail((416, 416))
-    mask = foreground(preview, segmenter)
+    mask = product_panels(preview)
+    page = mask is not None
+    if not page:
+        if auto and not plain_border(image):
+            return [], False
+        mask = foreground(preview, segmenter, saliency)
+    return list(_regions(image, preview, mask, page)), page
+
+
+def _regions(image, preview, mask, page):
     labels = np.zeros(mask.shape, dtype='uint8')
     objects = components(mask, labels, smooth=not has_cutout(preview))
-    boxes = sorted(((area, box, i) for i, (area, box) in enumerate(objects, 1)),
-                   reverse=True)[:MAX_ITEMS]
+    boxes = sorted(((area, box, i) for i, (area, box) in enumerate(objects, 1)
+                    if not page or product_sized(preview, box)), reverse=True)[:MAX_ITEMS]
     # Present in approximate reading order, independent of relative piece size.
-    boxes.sort(key=lambda item: (int(item[1][1] * 5 / preview.height), item[1][0]))
+    def order(item):
+        x0, y0, _, y1 = item[1]
+        # Products of different heights are often centered in the same row.
+        y = (y0 + y1) / 2 if page else y0
+        return int(y * 5 / preview.height), x0
+    boxes.sort(key=order)
     for _, (x0, y0, x1, y1), index in boxes:
         horizontal = max(3, (x1 - x0) * .075)
         vertical = max(3, (y1 - y0) * .075)
+        if page:
+            # Keep nearby captions and page controls out of the model input.
+            horizontal, vertical = min(6, horizontal), min(6, vertical)
         sx = image.width / preview.width
         sy = image.height / preview.height
         x0, x1 = max(0, round(x0 - horizontal)), min(preview.width, round(x1 + horizontal))
@@ -101,7 +174,8 @@ def _regions(image, segmenter):
 
 
 def regions(image, segmenter):
-    for bounds, _, _ in _regions(image, segmenter):
+    objects, _ = proposals(image, segmenter)
+    for bounds, _, _ in objects:
         yield bounds
 
 
@@ -111,7 +185,7 @@ def encode(image, fmt):
     return base64.b64encode(output.getvalue()).decode()
 
 
-def identify(clean, model):
+def identify(clean, model, light=None):
     # A single-color swatch can rank highly as a scarf. Leave featureless
     # shapes unselected so they can be labeled manually or discarded.
     sample = np.asarray(clean.resize((96, 96)))
@@ -119,7 +193,7 @@ def identify(clean, model):
     if len(pixels) < 10 or np.ptp(np.percentile(pixels, [5, 95], axis=0), axis=0).max() < 6:
         return None
     try:
-        return {**describe(clean, model), 'photo': encode_cutout(clean)}
+        return {**describe(clean, model, light), 'photo': encode_cutout(clean)}
     except ValueError:
         # One uncertain item should not cause the other pieces to disappear.
         return None
@@ -180,15 +254,20 @@ def isolate(crop, labels, index, segmenter):
     return clean
 
 
-def tag(clean, model):
+def tag(clean, model, light=None):
     box = clean.getchannel('A').point(lambda p: 255 if p > 60 else 0).getbbox()
-    return identify(clean.crop(box), model) if box and has_cutout(clean) else None
+    return identify(clean.crop(box), model, light) if box and has_cutout(clean) else None
 
 
-def shoe_pair(left, right, model):
-    """Only join nearby, similarly sized shoes with matching type, hue and features."""
+def shoe_pair(left, right, model, light=None):
+    """Only join nearby, similarly sized shoes or earrings with matching visual features."""
     a, b = left.piece, right.piece
-    if not a or not b or a['category'] != 'Shoes' or b['category'] != 'Shoes' or a['name'] != b['name']:
+    if not a or not b or a['category'] != b['category'] or a['name'] != b['name']:
+        return None
+    # A single hoop is often labeled as a necklace. Only keep a jewelry
+    # pair if the combined silhouette is independently identified as earrings.
+    jewelry = a['category'] == 'Accessories' and a['name'].endswith((' earrings', ' necklace'))
+    if a['category'] != 'Shoes' and not jewelry:
         return None
     boxes = np.array([left.bounds, right.bounds])
     sizes = boxes[:, 2:] - boxes[:, :2]
@@ -210,8 +289,9 @@ def shoe_pair(left, right, model):
         size = round((right_edge - x) * scale), round((bottom - y) * scale)
         offset = round((x - x0) * scale), round((y - y0) * scale)
         clean.alpha_composite(item.clean.resize(size, Image.Resampling.LANCZOS), offset)
-    piece = tag(clean, model)
-    if piece and piece['category'] == 'Shoes':
+    piece = tag(clean, model, light)
+    if (piece and piece['category'] == a['category'] and
+            (not jewelry or piece['name'].endswith(' earrings'))):
         return Detection((x0, y0, x1, y1), clean, piece)
     return None
 
@@ -228,7 +308,9 @@ def review(item, image, cutout_only=False):
         raw = 'data:image/png;base64,' + encode(crop, 'PNG')
     else:
         raw = 'data:image/jpeg;base64,' + encode(crop.convert('RGB'), 'JPEG')
-    return dict(piece=item.piece, bounds=bounds, image=raw)
+    box = item.clean.getchannel('A').point(lambda p: 255 if p > 60 else 0).getbbox()
+    return dict(piece=item.piece, bounds=bounds, image=raw,
+                isolation=placement(box, item.clean) if box and item.piece else None)
 
 
 def scan(file):
@@ -251,38 +333,70 @@ def separated(objects):
     return True
 
 
-def scan_pieces(image, auto=False):
-    if auto:
-        # A plain border is evidence for a flat lay. Don't split a rack,
-        # room or busy screenshot into unrelated background objects.
-        small = np.asarray(image.convert('RGB').resize((96, 96)))
-        rim = np.concatenate((small[:2].reshape(-1, 3), small[-2:].reshape(-1, 3),
-                              small[:, :2].reshape(-1, 3), small[:, -2:].reshape(-1, 3)))
-        if np.ptp(np.percentile(rim, (5, 95), axis=0), axis=0).max() > 36:
-            return []
+def supported_regions(objects, saliency):
+    """Avoid splitting off a price badge or logo in automatic shopping mode."""
+    largest = max(np.count_nonzero(labels == index) for _, labels, index in objects)
+    for bounds, labels, index in objects:
+        region = labels == index
+        # A low-contrast garment may be missing from the first model pass.
+        # Ask for supporting evidence only for small satellite regions.
+        if region.sum() < largest * .15:
+            mask = saliency.crop(bounds).resize((labels.shape[1], labels.shape[0]))
+            if (np.asarray(mask)[region] > 80).mean() < .15:
+                continue
+        yield bounds, labels, index
+
+
+def includes_page_controls(bounds, saliency):
+    """Reframe only when the main subject agrees, but the mask also covers UI."""
+    if saliency is None or not has_cutout(saliency):
+        return False
+    x0, y0, x1, y1 = bounds
+    # Match the crop threshold in predict.analyze. Even a small icon can
+    # double the final canvas height. Allow for a soft edge near the item.
+    margin = round(min(saliency.size) * .03)
+    subject = np.asarray(saliency) > 60
+    total = subject.sum()
+    near = subject[max(0, y0-margin):y1+margin, max(0, x0-margin):x1+margin]
+    return .5 * total < near.sum() < total
+
+
+def scan_pieces(image, auto=False, saliency=None):
     segmenter = session('u2netp.onnx')
-    objects = list(_regions(image, segmenter))
-    if not objects or (auto and (len(objects) == 1 or not separated(objects))):
+    objects, page = proposals(image, segmenter, saliency, auto=auto)
+    if not objects:
+        return []
+    # One clear product plus a separate action bar can confuse both CLIP
+    # and the color estimate. Use the tighter crop only on a verified page.
+    reframe = auto and page and len(objects) == 1 and includes_page_controls(objects[0][0], saliency)
+    if auto and len(objects) > 1 and saliency is not None and has_cutout(saliency):
+        objects = list(supported_regions(objects, saliency))
+    if auto and not reframe and (len(objects) < 2 or not separated(objects)):
         return []
     model = session('vision.onnx')
+    light = surface_light(image)
     items = []
     for bounds, labels, index in objects:
         crop = image.crop(bounds)
         crop.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
         clean = isolate(crop, labels, index, segmenter)
-        items.append(Detection(bounds, clean, tag(clean, model)))
+        items.append(Detection(bounds, clean, tag(clean, model, light)))
 
     results = []
     while items:
         item = items.pop(0)
         for i, other in enumerate(items):
-            pair = shoe_pair(item, other, model)
+            pair = shoe_pair(item, other, model, light)
             if pair:
                 item = pair
                 items.pop(i)
                 break
         if not auto or item.piece:
             results.append(review(item, image, cutout_only=auto))
+    # A pair of shoes or a single confident tag in a group should still
+    # use the usual whole-photo analysis in automatic mode.
+    if auto and len(results) == 1 and not reframe:
+        return []
     return results
 
 

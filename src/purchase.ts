@@ -1,8 +1,9 @@
-import { references } from './references.ts'
+import { knownFabric } from './fabric.ts'
+import { wearStats } from './wear.ts'
+import { features, visualMatch } from './appearance.ts'
 import {
   freshData,
   hasButtons,
-  isPersonal,
   occasions,
   wardrobeHint,
   type Data,
@@ -62,6 +63,8 @@ export type Decision = {
   headline: string
   explanation: string
   alternative?: Piece
+  // A functional swap that misses a detail the shopper selected.
+  fallbackSwap?: boolean
   covered: number
   options: { id: Focus; label: string }[]
 }
@@ -72,7 +75,7 @@ const shade = (color: string) =>
     .trim()
     .replace(/\bgrey\b/g, 'gray')
     .replace(/^navy blue$/, 'navy')
-const sameColor = (a: Piece, b: Piece) => !!a.color.trim() && shade(a.color) === shade(b.color)
+export const sameColor = (a: Piece, b: Piece) => !!a.color.trim() && shade(a.color) === shade(b.color)
 
 // Match within the confirmed category. “Bootcut jeans”, “shirt dress” and
 // “Oxford shoes” each contain a word that can point to another garment.
@@ -144,27 +147,6 @@ export function sameTypeAndColor(a: Piece, b: Piece) {
   return sameColor(a, b) && sameType(a, b)
 }
 const illustrated = (p: Piece) => !!p.template && !p.photo
-function features(p: Piece) {
-  // Illustrations show a general type, never what the owner’s garment looks like.
-  if (illustrated(p)) return
-  const vector = p.visual ?? (isPersonal(p) ? undefined : references[p.id])
-  return vector?.some(Boolean) && vector.every(Number.isFinite) ? vector : undefined
-}
-function similarity(a: Piece, b: Piece) {
-  if (a.photo && a.photo === b.photo) return 1
-  const x = features(a),
-    y = features(b)
-  if (!x || !y || x.length !== y.length) return 0
-  let xy = 0,
-    xx = 0,
-    yy = 0
-  for (let i = 0; i < x.length; i++) {
-    xy += x[i] * y[i]
-    xx += x[i] * x[i]
-    yy += y[i] * y[i]
-  }
-  return xy / Math.sqrt(xx * yy || 1)
-}
 
 export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
   const candidateKind = kind(candidate)
@@ -172,10 +154,10 @@ export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
   const knit = /\b(cardigan|sweater|jumper|pullover)\b/i
   return wardrobe
     .flatMap((piece) => {
-      const sim = similarity(candidate, piece)
-      if (piece.category !== candidate.category && sim < 0.98) return []
+      const { similarity: sim, detailed, back } = visualMatch(candidate, piece)
+      if (piece.category !== candidate.category && sim < (detailed ? 0.91 : 0.98)) return []
       const color = sameColor(candidate, piece),
-        material = equal(candidate.material, piece.material)
+        material = equal(knownFabric(candidate), knownFabric(piece))
       const typed = candidateKind >= 0 && kind(piece) >= 0
       const type = typed && piece.category === candidate.category && candidateKind === kind(piece)
       const sameName = equal(candidate.name, piece.name)
@@ -197,13 +179,14 @@ export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
       let reason = 'Same name'
       if (sim >= 0.98) reason = 'Very close visual match'
       else if (differentRole) reason = 'Similar appearance, different type'
+      else if (back && sim >= 0.92) reason = 'Similar back view'
       else if (type && color) reason = 'Same type and color'
       else if (type) reason = candidate.color && piece.color ? 'Same type, different color' : 'Same type'
       else if (sameKnitColor && sim < 0.85) reason = 'Knitwear in the same color'
       else if (color && material) reason = 'Same color and fabric'
       else if (color) reason = sim >= 0.85 ? 'Similar color and cut' : 'Same color'
       else if (sim >= 0.88) reason = material ? 'Similar shape and fabric' : 'Similar shape'
-      const compared = featureCount && featureCount === features(piece)?.length
+      const compared = detailed || (featureCount && featureCount === features(piece)?.length)
       const corroborated = compared
         ? sim >= 0.8
         : color ||
@@ -224,13 +207,19 @@ export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
       // Actual near-duplicates and verified equivalents take precedence over
       // a visually similar piece with a different function.
       const priority = sim >= 0.98 ? 3 : type && color && corroborated ? 2 : comparable ? 1 : 0
+      // Fine-grained comparisons should still find a back view when a label
+      // is slightly wrong. The swap decision below requires a compatible role.
       const score =
-        priority +
-        sim +
-        (type ? 0.075 : 0) +
-        (color ? 0.085 : 0) +
-        (material ? 0.02 : 0) +
-        (sameName ? 0.03 : 0)
+        candidate.photo && candidate.photo === piece.photo
+          ? 6
+          : detailed && sim >= 0.85
+            ? (sim >= 0.98 ? 4 : 3) + sim + (type ? 0.004 : 0) + (color ? 0.004 : 0)
+            : priority +
+              sim +
+              (type ? 0.075 : 0) +
+              (color ? 0.085 : 0) +
+              (material ? 0.02 : 0) +
+              (sameName ? 0.03 : 0)
       return [{ piece, score, reason, visual: sim, comparable }]
     })
     .sort((a, b) => b.score - a.score)
@@ -238,10 +227,10 @@ export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
 
 const quiet =
   /^(black|charcoal|white|ecru|ivory|grey|gray|cream|beige|tan|taupe|camel|brown|navy|gold|silver)$/i
-const easyDenim = (p: Piece) => /denim/i.test(p.material) && /blue/i.test(p.color)
+const easyDenim = (p: Piece) => /denim/i.test(knownFabric(p)) && /blue/i.test(p.color)
 const tone = (p: Piece) => quiet.test(p.color.trim()) || easyDenim(p)
 const formal = (p: Piece) =>
-  p.style === 'Elegant' || /heels|silk|satin|blazer/i.test(p.name + ' ' + p.material)
+  p.style === 'Elegant' || /heels|silk|satin|blazer/i.test(p.name + ' ' + knownFabric(p))
 const athletic = (p: Piece) => /sweatpants|leggings|track pants|gym|running shorts|joggers/i.test(p.name)
 function clash(a: Piece, b: Piece) {
   if ((formal(a) && athletic(b)) || (formal(b) && athletic(a))) return true
@@ -270,6 +259,7 @@ function compatible(a: Piece, b: Piece) {
 }
 function preferences(data: Data) {
   const votes = new Map<string, number>()
+  const wears = wearStats(data.worn)
   for (const [ids, value] of Object.entries(data.ratings)) {
     for (const id of new Set(ids.split('|'))) votes.set(id, (votes.get(id) ?? 0) + value)
   }
@@ -277,7 +267,8 @@ function preferences(data: Data) {
   return (piece: Piece) =>
     (data.preference !== 'Any style' && piece.style === data.preference ? 1.5 : 0) +
     Math.min(2, Math.max(-2, votes.get(piece.id) ?? 0)) +
-    (saved.has(piece.id) ? 0.6 : 0)
+    (saved.has(piece.id) ? 0.6 : 0) +
+    Math.min(0.9, (wears.get(piece.id)?.days ?? 0) * 0.18)
 }
 
 function match(candidate: Piece, piece: Piece, preference: number): Relation[] {
@@ -412,11 +403,11 @@ function samePiece(a: Piece, b: Piece) {
   if (a.id === b.id || (a.photo && a.photo === b.photo)) return true
   const sameLabel = sameTypeAndColor(a, b)
   if (sameLabel && (illustrated(a) || illustrated(b))) return true
-  const visual = similarity(a, b)
+  const { similarity: visual } = visualMatch(a, b)
   if (visual >= 0.995 || (sameColor(a, b) && visual >= 0.98)) return true
   if (!sameLabel) return false
   if (features(a) && features(b)) return visual >= 0.965
-  return equal(a.name, b.name) && equal(a.material, b.material)
+  return equal(a.name, b.name) && equal(knownFabric(a), knownFabric(b))
 }
 
 type Ranked = { piece: Piece; rank: number }
@@ -448,7 +439,7 @@ function ideasFor(
       (byCategory.get(category) ?? [])
         .filter(({ piece }) => !pinned || compatible(pinned, piece))
         .map(({ piece, score }) => {
-          const label = piece.name + ' ' + piece.material
+          const label = piece.name + ' ' + knownFabric(piece)
           const rank =
             score +
             (preferred.includes(piece.style) ? 3 : 0) +
@@ -532,7 +523,7 @@ function ideasFor(
       const choice = ranked(category).find(
         ({ piece }) =>
           !((night || rainy || occasion === 'Work') && /sunglasses/i.test(piece.name)) &&
-          (!rainy || !/suede/i.test(piece.material)) &&
+          (!rainy || !/suede/i.test(knownFabric(piece))) &&
           picked.every((p) => compatible(p, piece)),
       )
       if (choice) picked.push(choice.piece)
@@ -583,7 +574,7 @@ function decide(
   const buttons = hasButtons(candidate)
   const candidateKind = kind(candidate)
   const color = candidate.color.trim().toLowerCase()
-  const material = candidate.material.trim().toLowerCase()
+  const material = knownFabric(candidate).trim().toLowerCase()
   const feature = buttons ? 'buttons' : material || 'style'
   const options: Decision['options'] = color
     ? [
@@ -601,7 +592,7 @@ function decide(
     const detail = buttons
       ? hasButtons(piece)
       : material
-        ? equal(material, piece.material)
+        ? equal(material, knownFabric(piece))
         : piece.style === candidate.style
     const wanted = focus === 'both' ? hue && detail : focus === 'color' ? hue : detail
     const covered = byPiece.get(piece.id) ?? 0
@@ -648,8 +639,10 @@ function decide(
       (!hue && color && piece.color.trim()) ||
       (focus !== 'color' && !detail && (buttons || !!material))
     const name = piece.name.toLowerCase()
+    // A resemblance alone can't establish how useful a replacement would be.
+    const replaces = best?.wanted && best.covered > 0 && best.covered === coverage.complete
     return answer(
-      conflict ? 'Think twice' : 'Probably skip',
+      conflict || !replaces ? 'Think twice' : 'Probably skip',
       'There’s a very close visual match.',
       (conflict
         ? 'The photo looks like your ' +
@@ -827,7 +820,10 @@ function decide(
       : focus === 'feature' || best.hue
         ? 'the ' + feature
         : 'the color'
-  return answer(verdict, headline, reason + 'Compare ' + difference + ' before you decide.')
+  return {
+    ...answer(verdict, headline, reason + 'Compare ' + difference + ' before you decide.'),
+    fallbackSwap: true,
+  }
 }
 
 export function checkPurchase(candidate: Piece, data: Data, wardrobe: Piece[]) {

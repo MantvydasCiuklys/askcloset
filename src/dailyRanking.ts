@@ -1,3 +1,5 @@
+import { knownFabric } from './fabric.ts'
+import { wearStats, rotationBias } from './wear.ts'
 import type { Category, Data, Look, Occasion, Piece, Style, Weather } from './stylist.ts'
 
 const affinity: Record<Occasion, Style[]> = {
@@ -28,7 +30,7 @@ function noise(seed: string) {
 function taste(data: Data, available: Map<string, Piece>) {
   const values = new Map<string, number>()
   const tags = (p: Piece) =>
-    [p.style, p.color.trim().toLowerCase(), p.material.trim().toLowerCase()]
+    [p.style, p.color.trim().toLowerCase(), knownFabric(p).trim().toLowerCase()]
       .map((v, i) => v && [p.category, i, v].join('|'))
       .filter(Boolean)
   const add = (name: string, value: number) => values.set(name, (values.get(name) ?? 0) + value)
@@ -48,24 +50,51 @@ function taste(data: Data, available: Map<string, Piece>) {
   return (p: Piece) => 2 * bias(p.id) + tags(p).reduce((s, key) => s + 0.5 * bias(key), 0)
 }
 
-function unsuitable(p: Piece, { temp, condition }: Weather, occasion: Occasion) {
+const rainLayer = /\b(?:rain ?coats?|rain ?jackets?|trench|shells?|waterproof|water[ -]resistant)\b/i
+const winterLayer = /\b(?:puffers?|parkas?|(?:down|winter|ski) (?:coats?|jackets?))\b/i
+const boots = /\b(?:(?:snow|rain)?boots?|booties)\b/i
+const winterBoots = /\b(?:snow|winter) ?boots?\b/i
+const openShoes = /\b(?:sandals?|slippers?|slides?|flip[ -]?flops?|open[ -]?toed?)\b/i
+const warmCoat = (p: Piece) =>
+  winterLayer.test(p.name) ||
+  (/coat/i.test(p.name) && /wool|cashmere/i.test(p.name + ' ' + knownFabric(p)))
+
+// Only shoes and an outer layer can earn a point. Together they cannot
+// offset an incompatible garment, but a sparse wardrobe still has a fallback.
+export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occasion) {
   const wet = condition === 'Rainy' || condition === 'Snowy'
-  const description = p.name + ' ' + p.material
+  const description = p.name + ' ' + knownFabric(p)
   if (
     /sunglasses/i.test(p.name) &&
     (wet || condition === 'Cloudy' || occasion === 'Evening' || occasion === 'Date night')
   )
-    return true
-  if (wet && /suede|sandals|slippers|open.toe|silk/i.test(description)) return true
-  if (temp < 12 && /shorts|sandals|flip.flops|tank top|crop top/i.test(p.name)) return true
-  if (temp < 7 && /heels|tee\b|t-shirt|satin/i.test(p.name)) return true
-  if (temp < 7 && /silk/i.test(p.material)) return true
+    return -3
+  // When every shoe is a compromise, avoid damaging delicate materials first.
+  if (wet && /suede|silk/i.test(description)) return p.category === 'Shoes' ? -4 : -3
+  if ((wet || temp < 12) && p.category === 'Shoes' && openShoes.test(p.name)) return -3
+  if (temp < 12 && /shorts|tank top|crop top|sundress|sleeveless|mini ?skirt/i.test(p.name)) return -3
+  if (temp < 7 && /heels|tee\b|\bt[ ‐‑-]?shirt|satin|silk|linen|slip dress/i.test(description)) return -3
   if (
-    temp >= 25 &&
-    /puffer|wool|cashmere|winter coat|sweater|cardigan|sweatshirt|hoodie/i.test(description)
+    temp >= 16 &&
+    (warmCoat(p) ||
+      winterBoots.test(p.name) ||
+      /beanie|mittens/i.test(p.name) ||
+      (/wool|cashmere/i.test(description) && /scarf|scarves|gloves/i.test(p.name)))
   )
-    return true
-  return temp > 22 && p.category === 'Outerwear' && !wet
+    return -3
+  if (temp >= 25 && /wool|cashmere|fleece|sweater|jumper|cardigan|sweatshirt|hoodie/i.test(description))
+    return -3
+  if (temp > 22 && p.category === 'Outerwear' && !(wet && rainLayer.test(p.name))) return -3
+  if (
+    p.category === 'Shoes' &&
+    (temp <= 0 || condition === 'Snowy' || (condition === 'Rainy' && temp < 7))
+  )
+    return boots.test(p.name) ? 1 : 0
+  if (p.category === 'Outerwear') {
+    if (condition === 'Snowy' || temp <= 0) return warmCoat(p) ? 1 : 0
+    if (condition === 'Rainy') return rainLayer.test(p.name) ? 1 : 0
+  }
+  return 0
 }
 
 function context(p: Piece, { occasion, weather }: Data, style: Style) {
@@ -81,17 +110,18 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
   if (p.category === 'Outerwear') {
     // Layering is optional, so avoid adding a coat to every mild-weather look.
     points -= weather.temp < 14 || wet ? 0 : weather.temp < 18 ? 1.5 : 2.5
-    if (wet && /raincoat|trench|shell|parka/i.test(p.name)) points += 3
-    if (weather.temp < 7 && /puffer|winter|parka|wool/i.test(p.name + ' ' + p.material)) points += 3
+    if (wet && rainLayer.test(p.name)) points += 3
+    if (weather.temp < 7 && warmCoat(p)) points += 5
   }
   if (weather.temp < 12) {
-    if (/sweater|cardigan|wool|cashmere|fleece|boots|hoodie/i.test(p.material + ' ' + p.name))
+    if (/sweater|cardigan|wool|cashmere|fleece|boots|hoodie/i.test(knownFabric(p) + ' ' + p.name))
       points += 2
     if (/heels|tee\b|t-shirt|satin/i.test(p.name)) points -= 2
   }
-  if (weather.temp >= 23 && /tee\b|t-shirt|linen|shorts|sandals/i.test(p.name + ' ' + p.material))
+  if (weather.temp >= 23 && /tee\b|t-shirt|linen|shorts|sandals/i.test(p.name + ' ' + knownFabric(p)))
     points += 1.5
-  if (wet && /boots/i.test(p.name)) points += 2
+  if (wet && p.category === 'Shoes' && boots.test(p.name)) points += 4
+  if (weather.condition === 'Snowy' && winterBoots.test(p.name)) points += 2
   if (weather.condition === 'Sunny' && /sunglasses/i.test(p.name)) points += 1
   return points
 }
@@ -103,7 +133,7 @@ function traits(p: Piece) {
     accent: /^(red|pink|purple|yellow|orange|green|lavender|mint|fuchsia|coral)$/.test(color),
     earth: /^(tan|beige|cream|brown|camel|olive|gold)$/.test(color),
     blue: /^(navy|blue|light blue|indigo|slate)$/.test(color),
-    formal: /heels|silk|satin|blazer/i.test(p.name + ' ' + p.material) || p.style === 'Elegant',
+    formal: /heels|silk|satin|blazer/i.test(p.name + ' ' + knownFabric(p)) || p.style === 'Elegant',
     athletic: /sweatpants|leggings|track pants|gym|running shorts/i.test(p.name),
     thick: /sweater|cardigan|jumper|hoodie|sweatshirt/i.test(p.name),
     fitted: /blazer|fitted jacket/i.test(p.name),
@@ -120,12 +150,12 @@ function harmony(a: Traits, b: Traits) {
   return 0
 }
 
-type Option = { item: Piece; traits: Traits; value: number; avoid: boolean }
-type Candidate = { parts: Option[]; score: number; preset?: Look; starter?: boolean }
+type Option = { item: Piece; traits: Traits; value: number; weather: number }
+type Candidate = { parts: Option[]; score: number; weather: number; preset?: Look; starter?: boolean }
 export type Preset = { look: Look; bonus: number; starter: boolean }
 const bundled = (p: Piece) => p.id === 'suede' && !p.photo && !p.template
 const accessory = (p: Piece) => p.category === 'Bags' || p.category === 'Accessories'
-const descending = (a: Candidate, b: Candidate) => b.score - a.score
+const descending = (a: Candidate, b: Candidate) => b.weather - a.weather || b.score - a.score
 const windowSize = 5
 const beamWidth = 72
 const roleLimit = 12
@@ -151,18 +181,20 @@ export function dailyPicks(
     fixed.set(p.category, p)
   }
   const prefer = taste(data, byId)
+  const wears = wearStats(data.worn, day)
   const options = new Map<string, Option>()
   for (const p of byId.values()) {
     if (fixed.has(p.category) && fixed.get(p.category) !== p) continue
-    const avoid = unsuitable(p, data.weather, data.occasion)
-    const value = context(p, data, style) + prefer(p) + noise(day + p.id) * 0.75
-    options.set(p.id, { item: p, traits: traits(p), value, avoid })
+    const weather = weatherFit(p, data.weather, data.occasion)
+    const value =
+      context(p, data, style) + prefer(p) + rotationBias(p, wears.get(p.id)) + noise(day + p.id) * 0.75
+    options.set(p.id, { item: p, traits: traits(p), value, weather })
   }
   const pool = (role: Category) => {
     const all = [...options.values()]
       .filter((o) => o.item.category === role && !bundled(o.item))
-      .sort((a, b) => b.value - a.value)
-    const suitable = all.filter((o) => !o.avoid)
+      .sort((a, b) => b.weather - a.weather || b.value - a.value)
+    const suitable = all.filter((o) => o.weather >= 0)
     // Multiple copies of the same photo should never count as different looks.
     // The pinned copy already won when we filtered by role above.
     const distinct: Option[] = []
@@ -191,20 +223,20 @@ export function dailyPicks(
   const needsLayer = data.weather.temp < 14 || ['Rainy', 'Snowy'].includes(data.weather.condition)
   function layerOptions() {
     if (fixed.has('Outerwear')) return outer
-    if (!outer.length || outer[0].avoid) return [undefined]
+    if (!outer.length || outer[0].weather < 0) return [undefined]
     return needsLayer ? outer : [undefined, ...outer]
   }
   function extras(role: Category, list: Option[], bare: boolean) {
-    if (fixed.has(role) || bare) return list
-    return list[0]?.avoid ? [] : [undefined, ...list]
+    if (fixed.has(role) || bare || !list.length) return list
+    return list[0].weather < 0 ? [] : [undefined, ...list]
   }
 
   function extend(prev: Candidate, opt: Option, scale = 1): Candidate {
-    let gain = (opt.value - (opt.avoid ? 5 : 0)) * scale
+    let gain = (opt.value - (opt.weather < 0 ? 5 : 0)) * scale
     for (const prior of prev.parts) gain += harmony(opt.traits, prior.traits)
-    return { parts: [...prev.parts, opt], score: prev.score + gain }
+    return { parts: [...prev.parts, opt], score: prev.score + gain, weather: prev.weather + opt.weather }
   }
-  const empty: Candidate = { parts: [], score: 0 }
+  const empty: Candidate = { parts: [], score: 0, weather: 0 }
   const candidates: Candidate[] = []
   function search(base: Option[][], integrated = false) {
     const slots = [...base, shoes].filter((pool) => pool.length)
@@ -240,7 +272,7 @@ export function dailyPicks(
     bundled(bundle.item) &&
     !fixed.has('Tops') &&
     !fixed.has('Dresses') &&
-    (!bundle.avoid || mustBundle || (!tops.length && !canDress))
+    (bundle.weather >= 0 || mustBundle || (!tops.length && !canDress))
   if (canDress) search([dresses])
   if (
     !fixed.has('Dresses') &&
@@ -254,7 +286,7 @@ export function dailyPicks(
   for (const { look, bonus, starter } of presets) {
     if (!locks.every((id) => look.ids.includes(id))) continue
     const pieces = look.ids.flatMap((id) => options.get(id) ?? [])
-    if (pieces.length !== look.ids.length || pieces.some((o) => o.avoid)) continue
+    if (pieces.length !== look.ids.length || pieces.some((o) => o.weather < 0)) continue
     if (needsLayer && outer.length && !pieces.some((o) => o.item.category === 'Outerwear')) continue
     const count = pieces.filter(
       (o) => !accessory(o.item) && (o.item.category !== 'Outerwear' || bundled(o.item)),
@@ -315,7 +347,11 @@ function selectPage(
   // wardrobes we still show an alternative with the same base if needed.
   const allowed = matches.filter((c) => c.rating > 0 || !disliked.has(c.signature))
   const fresh = allowed.length ? allowed : matches.filter((c) => c.rating >= 0)
-  const shortlist = (fresh.length ? fresh : matches).sort(descending)
+  // Check across silhouettes too. The only dress may be silk in cold rain
+  // while a sweater and trousers are available.
+  const pool = fresh.length ? fresh : matches
+  const bestWeather = pool.reduce((best, c) => Math.max(best, c.weather), -Infinity)
+  const shortlist = pool.filter((c) => c.weather === bestWeather).sort(descending)
   if (!shortlist.length) return []
 
   // Maximum marginal relevance balances a strong match against the pieces

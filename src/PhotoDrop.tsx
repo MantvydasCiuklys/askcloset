@@ -1,10 +1,6 @@
-import type { Capture } from './capture'
-
 export type PhotoDropProps = {
   enabled: boolean
-  onStart: () => void
-  preview: (uri: string) => void
-  onPhoto: (photo: Capture) => void
+  onFile: (file: File) => void
   onError: (message: string) => void
 }
 

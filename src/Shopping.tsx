@@ -1,7 +1,11 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react'
-import { View, Image, Modal, ActivityIndicator, useWindowDimensions, TextInput } from 'react-native'
+import { fabricLabel } from './fabric'
+import React, { useMemo, useState } from 'react'
+import { View, Platform, Modal, ActivityIndicator, useWindowDimensions, TextInput } from 'react-native'
 import {
   ArrowRight,
+  ArrowLeft,
+  CircleHelp,
+  Box,
   Sparkles,
   Camera,
   ChevronLeft,
@@ -19,10 +23,15 @@ import {
   Columns2,
   Trash2,
 } from 'lucide-react-native'
-import { isPersonal, type Piece, type Data, type Look } from './stylist'
+import { isPersonal, type Category, type Piece, type Data, type Look } from './stylist'
 import { checkPurchase, examples, type Idea } from './purchase'
-import { capture, type Capture } from './capture'
-import { upload } from './service'
+import type { Capture } from './capture'
+import { useFindPhoto } from './useFindPhoto'
+import { PhotoProgress } from './PhotoProgress'
+import { requirePhotoAccount } from './service'
+import { saveScan } from './scanService'
+import { GarmentScan } from './GarmentScan'
+import { ModelPreview, ScanPair } from './ModelPreview'
 import { Editor } from './Forms'
 import { ShoppingLook } from './ShoppingLook'
 import { WishlistComparison } from './WishlistComparison'
@@ -52,20 +61,29 @@ import {
 
 import {
   openCheck,
+  shoppingHome,
   orderedChecks,
   switchCheck,
   forgetChecks,
   changePrice,
+  checkPrice,
   asEntry,
   type Session,
 } from './checks'
 import * as Crypto from 'expo-crypto'
 import { ChooseGarment, CheckedPhoto, QuickMatches, PhotoDetail } from './ShopPhoto'
 import { PhotoDrop } from './PhotoDrop'
-import { RecentChecks, CheckPrompt } from './ShoppingHeader'
+import { RecentChecks } from './ShoppingHeader'
+import { ShoppingStart } from './ShoppingStart'
+import { IdentifyFind } from './IdentifyFind'
+import { describeSwap, findAdvice } from './findAdvice'
+import { DescribeFind } from './DescribeFind'
 type Props = {
   data: Data
   session: Session
+  guest: boolean
+  wardrobe: () => void
+  openWish: (entry: ShoppingEntry) => void
   obscured: boolean
   backToTop: () => void
   setSession: React.Dispatch<React.SetStateAction<Session>>
@@ -75,10 +93,13 @@ type Props = {
   planLook: (look: Look) => void
   openJournal: () => void
   add: () => void
-  basics: () => void
+  basics: (category?: Category) => void
 }
 type Panel =
   | 'edit'
+  | 'describe'
+  | 'describeEdit'
+  | 'help'
   | 'crop'
   | 'scope'
   | 'pairs'
@@ -95,6 +116,11 @@ type Panel =
   | 'recentCompare'
   | 'selectGarment'
   | 'clear'
+  | 'scanFind'
+  | 'find3d'
+  | 'direct3d'
+  | 'compare3d'
+  | 'match3d'
 function Counter({ n }: { n: number }) {
   return (
     <View
@@ -121,7 +147,9 @@ function Thumb({ p, size = 68 }: { p: Piece; size?: number }) {
     </View>
   )
 }
-function PhotoPair({ a, b }: { a: Piece; b: Piece }) {
+function PhotoPair({ a, b, sample }: { a: Piece; b: Piece; sample: boolean }) {
+  const source = a.template ? 'Reference image' : 'In store'
+  const owned = sample ? 'Sample wardrobe' : b.template ? 'Your basic' : 'In your wardrobe'
   return (
     <View style={[row, { gap: 12, alignItems: 'flex-start' }]}>
       {[a, b].map((p, i) => (
@@ -142,13 +170,15 @@ function PhotoPair({ a, b }: { a: Piece; b: Piece }) {
             <Photo item={p} shadow />
           </View>
           <T color={muted} f="m" size={13}>
-            {i ? (p.template ? 'Basic · Reference image' : 'In wardrobe') : 'Under consideration'}
+            {i ? owned : source}
           </T>
           <T f="s" size={16}>
             {p.name}
           </T>
           <T color={muted} size={14}>
-            {[p.color, p.material, p.style].filter(Boolean).join(' · ')}
+            {[a.category !== b.category && p.category, p.color, fabricLabel(p), p.style]
+              .filter(Boolean)
+              .join(' · ')}
           </T>
         </View>
       ))}
@@ -159,23 +189,31 @@ function PhotoPair({ a, b }: { a: Piece; b: Piece }) {
 export function Shopping({
   data,
   session,
+  guest,
+  wardrobe: openCloset,
+  openWish,
   obscured,
   backToTop,
   setSession,
   onBuy,
   add,
-  basics,
+  basics: pickBasics,
   record,
   openJournal,
   saveLook,
   planLook,
 }: Props) {
-  const { width: w } = useWindowDimensions()
+  const { width: w, height: h } = useWindowDimensions()
   const small = w < 640,
     stack = w < 920,
     compact = w < 1110
   const { check, index, focus = 'color' } = session
+  const start = !check && !session.example
+  // Once a sample is chosen, keep the outfits in view on short phones.
+  // The wardrobe switch stays next to Back. New checks follow the result.
+  const focusedExample = !check && !start && (small || h < 760)
   const candidate = check?.piece ?? examples[index]
+  const scannedFind = !!(check?.pendingModel || candidate.modelId)
   const recent = orderedChecks(session)
   const otherChecks = session.others ?? []
   const existing = data.shopping?.find((e) => e.piece.id === candidate.id)
@@ -183,15 +221,8 @@ export function Shopping({
     data.shopping?.filter((e) => e.status === 'wish' && e.piece.id !== candidate.id) ?? []
   const [panel, setPanel] = useState<Panel>()
   const [draft, setDraft] = useState<Capture>()
-  const [loading, setLoading] = useState<'photo' | 'buy'>()
-  const [preview, setPreview] = useState<string>()
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const [buying, setBuying] = useState(false)
+  const [bookmarking, setBookmarking] = useState(false)
   const [error, warn] = useState('')
   const [active, select] = useState<Piece>()
   const [idea, view] = useState<Idea>()
@@ -205,13 +236,8 @@ export function Shopping({
   const demo = !!samples.length && (session.samples ?? (!check && !own.length))
   const wardrobe = demo ? samples : own
   const result = useMemo(
-    () =>
-      checkPurchase(
-        candidate,
-        data,
-        data.items.filter((p) => isPersonal(p) !== demo),
-      ),
-    [candidate, data, demo],
+    () => checkPurchase(candidate, data, start ? [] : data.items.filter((p) => isPersonal(p) !== demo)),
+    [candidate, data, demo, start],
   )
   const { similar, pairs, ideas, coverage } = result
   const recordedLook = existing?.look
@@ -220,17 +246,54 @@ export function Shopping({
   // A real purchase may only create a saved outfit with personal clothes.
   const canKeepLook = check ? !demo : demo
   const wishIdea = canKeepLook ? idea : undefined
-  const decision = useMemo(() => result.decision(focus), [result, focus])
-  const preferredPage = savedIdea && ideas.findIndex((i) => i.occasion === savedIdea.occasion)
-  const page = (session.page ?? Math.max(0, preferredPage ?? 0)) % Math.max(1, ideas.length)
+  const visualMatch = similar.find((s) => s.visual >= 0.98)
+  const closeMatch = visualMatch?.piece
+  // Only ask about color or details when it can change the advice or swap.
+  const advice = useMemo(() => {
+    const answer = result.decision(focus)
+    if (!answer.alternative || demo) return answer
+    const varies = answer.options.some(({ id }) => {
+      if (focus === id) return false
+      const next = result.decision(id)
+      return (
+        answer.alternative?.id !== next.alternative?.id ||
+        answer.verdict !== next.verdict ||
+        answer.headline !== next.headline ||
+        answer.explanation !== next.explanation
+      )
+    })
+    return varies ? answer : { ...answer, options: [] }
+  }, [result, focus, demo])
+  const decision = findAdvice(
+    candidate,
+    wardrobe,
+    demo,
+    coverage,
+    advice,
+    focus,
+    pairs[0]?.piece,
+    visualMatch ?? similar[0],
+  )
+  // Keep the photo, the verdict and the outfit tied to one garment. A visual
+  // match can still be useful to compare when it can't replace the new piece.
+  const reference = decision.alternative ?? closeMatch
+  const swaps = coverage.rows.map((row) => row.alternatives.find((p) => p.id === reference?.id))
+  const firstSwap = swaps.findIndex((piece, i) => !!piece && coverage.rows[i].complete)
+  const preferred = savedIdea && ideas.findIndex((i) => i.occasion === savedIdea.occasion)
+  const initial = preferred !== undefined && preferred >= 0 ? preferred : Math.max(0, firstSwap)
+  const page = (session.page ?? initial) % Math.max(1, ideas.length)
   const current = ideas[page]
-  const replacement =
-    current && decision.alternative && result.canSwap(current, decision.alternative)
-      ? decision.alternative
-      : coverage.rows[page]?.alternatives[0]
+  const replacement = swaps[page]
+  const comparePieces = !current
+    ? (reference ?? similar[0]?.piece)
+    : closeMatch && firstSwap < 0
+      ? reference
+      : undefined
   const thumbCount = small ? (w < 370 ? 4 : 5) : compact ? 6 : 7
   const lastThumb = pairs.length > thumbCount ? thumbCount - 1 : thumbCount
   const count = wardrobe.length
+  const comparisonCount = wardrobe.filter((p) => p.category === candidate.category).length
+  const canCompare = !!similar.length || !!comparisonCount
   const scope =
     (demo ? 'Sample wardrobe' : 'My wardrobe') + ' · ' + count + (count === 1 ? ' item' : ' items')
   const single = similar.length === 1
@@ -250,22 +313,35 @@ export function Shopping({
     warn('')
   }
   function example(n: number) {
+    backToTop()
     change({
+      example: true,
       index: (n + examples.length) % examples.length,
       samples: session.samples,
-      others: session.others,
+      others: recent,
     })
   }
-  function startPhoto() {
-    if (!mounted.current) return
+  const {
+    pick,
+    preview,
+    busy: checking,
+    cancel: cancelPhoto,
+  } = useFindPhoto({
+    onStart: () => {
+      close()
+      warn('')
+      backToTop()
+    },
+    onResult: showPhoto,
+    onError: photoError,
+  })
+  const loading = checking || buying || bookmarking
+  function photoError(message: string) {
     close()
-    warn('')
+    warn(message)
     backToTop()
-    setLoading('photo')
   }
   function showPhoto(shot: Capture, url?: string) {
-    setPreview(undefined)
-    setLoading(undefined)
     if (shot.outfit?.length) {
       setDraft(shot)
       setDraftUrl(url)
@@ -280,46 +356,78 @@ export function Shopping({
     change(forgetChecks(session, [candidate.id]))
     backToTop()
   }
-  async function pick(camera: boolean, url?: string) {
-    warn('')
+  const verdict = demo || !count ? undefined : decision.verdict
+  function recorded(entry: ShoppingEntry) {
+    record(entry)
+    change({
+      ...session,
+      check: check ? { piece: entry.piece, original: entry.piece.photo ?? '' } : undefined,
+      url: entry.url,
+      priceCents: undefined,
+    })
+  }
+  async function bookmark() {
+    if (!check || loading) return
+    if (existing) return setPanel('wish')
     try {
-      const shot = await capture(camera, startPhoto, setPreview, true)
-      if (shot && mounted.current) showPhoto(shot, url)
-    } catch (e) {
-      if (!mounted.current) return
-      setLoading(undefined)
-      setPreview(undefined)
-      close()
-      warn(
-        e instanceof Error && e.message.startsWith('Allow camera')
-          ? e.message
-          : 'Couldn’t open that photo. Try a JPEG or PNG.',
-      )
+      setBookmarking(true)
+      const piece = await saveScan(check.piece, check.pendingModel)
+      recorded({
+        piece,
+        priceCents: checkPrice(session),
+        status: 'wish',
+        date: Date.now(),
+        url: session.url,
+        verdict,
+        focus,
+      })
+    } catch {
+      warn('Couldn’t save your find. Your check is still here.')
+      backToTop()
+    } finally {
+      setBookmarking(false)
     }
   }
-  const verdict = demo || !count ? undefined : decision.verdict
+  const savedFind = existing?.status === 'wish'
+  const quickSave = check && (
+    <Tap
+      label={savedFind ? 'Edit wishlist details' : 'Quick save to wishlist'}
+      on={bookmark}
+      style={[row, { gap: 6, minHeight: 38, paddingRight: 6 }]}
+    >
+      <Bookmark size={16} color={accent} fill={savedFind ? accent : 'none'} />
+      <T f="s" color={accent} size={small ? 13 : 15}>
+        {savedFind ? 'Saved · Edit' : existing ? 'Move to wishlist' : 'Save find'}
+      </T>
+    </Tap>
+  )
   async function buy() {
     const photo = check?.piece.photo
-    if (!photo) return
+    if (!check || (!photo && !check.piece.template)) return
     try {
-      setLoading('buy')
-      const piece = { ...check.piece, photo: photo.startsWith('data:') ? await upload(photo) : photo }
+      setBuying(true)
+      const piece = await saveScan(check.piece, check.pendingModel)
+      // Browsing sample looks must never erase the shopper's saved outfit or
+      // turn a sample recommendation into their purchase history.
+      const personal = demo ? checkPurchase(candidate, data, own) : result
+      const purchaseVerdict = own.length ? personal.decision(focus).verdict : undefined
       discard()
       onBuy(piece, {
-        priceCents: existing ? existing.priceCents : session.priceCents,
         ...existing,
+        priceCents: checkPrice(session, existing),
         piece,
         status: 'bought',
         date: Date.now(),
         url: existing ? existing.url : session.url,
-        verdict,
+        verdict: purchaseVerdict,
+        helpful: existing?.verdict === purchaseVerdict ? existing?.helpful : undefined,
         focus,
-        look: savedIdea && !demo ? recordedLook : undefined,
+        look: recordedLook && personal.restore(recordedLook) ? recordedLook : undefined,
       })
     } catch {
       warn('Couldn’t save this item. Your check is still here. Please try again.')
     } finally {
-      setLoading(undefined)
+      setBuying(false)
     }
   }
   function detail(p: Piece, type: 'match' | 'compare') {
@@ -333,21 +441,42 @@ export function Shopping({
     setOwned(!!valid && owned)
     setPanel('idea')
   }
-  const selected = panel === 'match' && active ? result.withMatch(active) : undefined
+  const selected =
+    (panel === 'match' || panel === 'match3d') && active ? result.withMatch(active) : undefined
   const comparison = active && similar.find((s) => s.piece.id === active.id)
   const pairing = active && pairs.find((s) => s.piece.id === active.id)
-  const swappable = active && panel === 'compare' && ideas.find((i) => result.canSwap(i, active))
+  const closest = similar.find(({ piece }) => piece.id === reference?.id) ?? similar[0]
+  const companion = closest?.piece ?? pairs[0]?.piece
+  const compatibleRows =
+    active && (panel === 'compare' || panel === 'compare3d')
+      ? coverage.rows.filter((row) => result.canSwap(row.idea, active))
+      : []
+  const swappable =
+    compatibleRows.find((row) => row.complete && row.idea === current) ??
+    compatibleRows.find((row) => row.complete) ??
+    compatibleRows[0]
   const useMyClothes = () => {
     add()
   }
+  const basics = () => pickBasics()
+  const suggestedPick = decision.pick && {
+    label: decision.pick.label,
+    on: () => {
+      close()
+      pickBasics(decision.pick?.category)
+    },
+  }
   const edit = (startCrop = false) => {
+    if (check?.piece.template) return setPanel('describeEdit')
     setDraft(check)
     setDraftUrl(session.url)
     setPanel(startCrop === true ? 'crop' : 'edit')
   }
   const prompt = !count
     ? check
-      ? 'Your store photo stays here while you add clothes.'
+      ? guest
+        ? 'Pick basics you own to compare without signing in.'
+        : 'Your find stays here while you add clothes.'
       : 'Add your own pieces to try this look.'
     : decision.explanation
   const sharedLink = session.shared ?? link
@@ -364,14 +493,19 @@ export function Shopping({
       shot={check}
       saved={existing?.status === 'wish'}
       inspect={() => setPanel('store')}
+      spin={
+        Platform.OS === 'web' && (check.pendingModel || check.piece.modelId)
+          ? () => setPanel('direct3d')
+          : undefined
+      }
       edit={edit}
       discard={discard}
     />
   ) : (
     <View style={[row, { gap: small ? 4 : 9 }]}>
-      {w >= 375 && (
+      {(w >= 375 || focusedExample) && (
         <T f="m" color={muted} size={small ? 12 : 14} style={{ marginRight: 3 }}>
-          {small ? (w >= 410 ? 'Examples' : 'Try') : 'Try an example'}
+          {small ? (w >= 410 || focusedExample ? 'Examples' : 'Try') : 'Try an example'}
         </T>
       )}
       {!small && (
@@ -393,8 +527,8 @@ export function Shopping({
           style={[
             center,
             {
-              width: small ? (w < 390 ? 29 : 35) : 46,
-              height: small ? (w < 365 ? 33 : 39) : 46,
+              width: small ? (focusedExample ? 42 : w < 390 ? 29 : 35) : 46,
+              height: small ? (focusedExample ? 42 : w < 365 ? 33 : 39) : 46,
               padding: 4,
               borderRadius: small ? 10 : 12,
               backgroundColor: index === i ? lilac : tile,
@@ -487,49 +621,76 @@ export function Shopping({
       />
     </View>
   )
+  const recentChecks = !!otherChecks.length && (
+    <RecentChecks
+      checks={recent}
+      active={candidate.id}
+      select={(id) => change(switchCheck(session, id))}
+      clear={() => setPanel('clear')}
+      compare={() => setPanel('recentCompare')}
+    />
+  )
   return (
     <View>
       <PhotoDrop
         enabled={!obscured && !loading && !panel && session.shared === undefined}
-        onStart={startPhoto}
-        preview={setPreview}
-        onPhoto={showPhoto}
-        onError={(message) => {
-          warn(message)
-          setLoading(undefined)
-          setPreview(undefined)
-          backToTop()
-        }}
+        onFile={pick}
+        onError={photoError}
       />
-      {!loading && (
-        <View style={{ marginBottom: small ? 13 : 19 }}>
-          {!check ? (
-            <CheckPrompt actions={header} />
-          ) : (
-            <View
-              style={[
-                spread,
-                {
-                  flexDirection: stack ? 'column' : 'row',
-                  alignItems: stack ? 'stretch' : 'center',
-                  gap: small ? 13 : 18,
-                },
-              ]}
-            >
-              {!stack && selector}
-              <View style={{ gap: 8 }}>
-                {header}
-                {!otherChecks.length && !!count && (
-                  <View style={[row, { gap: 7, alignSelf: small ? 'center' : 'flex-start' }]}>
-                    <Columns2 size={15} color={accent} />
-                    <T color={muted} size={13}>
-                      Check a second photo to compare.
-                    </T>
-                  </View>
+      {!loading && !start && (
+        <View style={[spread, { marginBottom: focusedExample ? 8 : small ? 13 : 17, gap: 10 }]}>
+          <Tap
+            label="Back to shopping"
+            on={() => {
+              change(shoppingHome(session))
+              backToTop()
+            }}
+            style={[row, { minHeight: 42, gap: 6, paddingRight: 6 }]}
+          >
+            <ArrowLeft size={18} color={ink} />
+            <T size={small ? 14 : 15} f="s">
+              {check ? 'Shopping' : 'Examples'}
+            </T>
+          </Tap>
+          <View style={{ flex: 1, alignItems: 'flex-end' }}>
+            {focusedExample ? (
+              source
+            ) : !small ? (
+              header
+            ) : (
+              <View style={[row, { gap: 6 }]}>
+                <Tap
+                  label="Take a photo"
+                  on={() => pick(true)}
+                  style={[
+                    row,
+                    center,
+                    {
+                      gap: 6,
+                      paddingHorizontal: w < 360 ? 10 : 14,
+                      minHeight: 42,
+                      backgroundColor: ink,
+                      borderRadius: 24,
+                    },
+                  ]}
+                >
+                  <Camera size={17} color="white" />
+                  <T f="s" size={14} color="white">
+                    New photo
+                  </T>
+                </Tap>
+                <Round icon={Upload} size={42} label="Upload photo" on={() => pick(false)} />
+                {w >= 380 && (
+                  <Round
+                    icon={CircleHelp}
+                    size={42}
+                    label="How shopping checks work"
+                    on={() => setPanel('help')}
+                  />
                 )}
               </View>
-            </View>
-          )}
+            )}
+          </View>
         </View>
       )}
       {!!error && (
@@ -537,7 +698,7 @@ export function Shopping({
           {error}
         </T>
       )}
-      {loading === 'buy' ? (
+      {buying || bookmarking ? (
         <Modal transparent onRequestClose={() => {}}>
           <View style={[center, { flex: 1, backgroundColor: 'rgba(30,26,38,.36)' }]}>
             <View
@@ -545,44 +706,56 @@ export function Shopping({
               accessibilityLiveRegion="polite"
             >
               <ActivityIndicator color={accent} />
-              <T f="m">Adding to wardrobe…</T>
+              <T f="m">{bookmarking ? 'Saving to wishlist…' : 'Adding to wardrobe…'}</T>
             </View>
           </View>
         </Modal>
-      ) : loading === 'photo' ? (
-        <View
-          style={[
-            center,
-            { gap: 18, borderRadius: 24, backgroundColor: lilac, height: small ? 340 : 422 },
-          ]}
-          accessibilityLiveRegion="polite"
-        >
-          {preview && (
-            <Image
-              source={{ uri: preview }}
-              resizeMode="contain"
-              style={{ width: '70%', height: small ? 164 : 216, borderRadius: 14 }}
-            />
-          )}
-          <View style={[row, { gap: 11 }]}>
-            <ActivityIndicator color={accent} />
-            <T f="h" size={small ? 21 : 25}>
-              {own.length ? 'Checking your wardrobe…' : 'Identifying this piece…'}
-            </T>
-          </View>
+      ) : checking ? (
+        <View style={{ backgroundColor: lilac, paddingHorizontal: small ? 16 : 32, borderRadius: 24 }}>
+          <PhotoProgress
+            status={own.length ? 'Checking your wardrobe…' : 'Identifying this piece…'}
+            preview={preview}
+            cancel={cancelPhoto}
+          />
         </View>
+      ) : start ? (
+        <ShoppingStart
+          own={own}
+          demo={guest}
+          photo={pick}
+          video={Platform.OS === 'web' ? () => setPanel('scanFind') : undefined}
+          example={example}
+          link={() => {
+            setLink('')
+            setPanel('link')
+          }}
+          describe={() => setPanel('describe')}
+          help={() => setPanel('help')}
+          add={add}
+          basics={basics}
+          wardrobe={openCloset}
+          wishlist={data.shopping?.filter((e) => e.status === 'wish') ?? []}
+          journal={openJournal}
+          openWish={openWish}
+          recent={
+            !!recent.length && (
+              <RecentChecks
+                checks={recent}
+                active=""
+                select={(id) => {
+                  change(switchCheck(session, id))
+                  backToTop()
+                }}
+                compare={() => setPanel('recentCompare')}
+                clear={() => setPanel('clear')}
+              />
+            )
+          }
+        />
       ) : (
         <>
-          {!!otherChecks.length && (
-            <RecentChecks
-              checks={recent}
-              active={candidate.id}
-              select={(id) => change(switchCheck(session, id))}
-              clear={() => setPanel('clear')}
-              compare={() => setPanel('recentCompare')}
-            />
-          )}
-          {(!check || stack) && (
+          {!focusedExample && recentChecks}
+          {!focusedExample && (
             <View
               style={[
                 spread,
@@ -594,382 +767,520 @@ export function Shopping({
               ]}
             >
               {selector}
-              {!check && source}
+              {(!check || !stack) && source}
             </View>
           )}
-          {check &&
-            (!!count ? (
-              <QuickMatches
-                scope={source}
-                choose={otherPieces}
-                hasCategory={wardrobe.some((p) => p.category === candidate.category)}
-                similar={similar.length}
-                pairs={pairs.length}
-                looks={coverage.complete}
-                show={(part) => setPanel(part)}
-              />
-            ) : (
-              <View style={[spread, { marginBottom: 10, gap: 6, flexWrap: 'wrap' }]}>
-                {otherPieces && (
-                  <Tap
-                    label="Pick another piece from this photo"
-                    on={otherPieces}
-                    style={{ paddingVertical: 6 }}
-                  >
-                    <T color={accent} f="s" size={14}>
-                      Other pieces
-                    </T>
-                  </Tap>
-                )}
-                {source}
-              </View>
-            ))}
-          {check && suggested && (
-            <View
-              style={[
-                row,
-                {
-                  gap: 10,
-                  backgroundColor: '#fff5e4',
-                  borderRadius: 14,
-                  padding: 13,
-                  marginBottom: 14,
-                  flexWrap: 'wrap',
-                },
-              ]}
-            >
-              <T f="m" size={14} color="#714712">
-                Which piece did you photograph?
-              </T>
-              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-                {[candidate, suggested].map((tag) => (
-                  <Tap
-                    key={tag.category}
-                    label={'Confirm ' + tag.name}
-                    on={() => {
-                      const piece = {
-                        ...candidate,
-                        name: tag.name,
-                        category: tag.category,
-                        tagSuggestion: undefined,
-                      }
-                      change({ ...session, check: { ...check, piece }, focus: 'color', page: 0 })
-                    }}
-                    style={{
-                      backgroundColor: 'white',
-                      paddingVertical: 8,
-                      paddingHorizontal: 13,
-                      borderRadius: 17,
-                    }}
-                  >
-                    <T f="s" size={14}>
-                      {tag.name}
-                    </T>
-                  </Tap>
-                ))}
-                <Tap label="Correct details" on={edit} style={{ padding: 7 }}>
-                  <T f="m" size={14} color={accent}>
-                    Edit details
-                  </T>
-                </Tap>
-              </View>
-            </View>
-          )}
-          <Comparison
-            breakdown={() => setPanel('breakdown')}
-            candidate={candidate}
-            decision={decision}
-            focus={focus}
-            choose={(value) => {
-              const { alternative } = result.decision(value)
-              const nextPage =
-                alternative && current && !result.canSwap(current, alternative)
-                  ? ideas.findIndex((idea) => result.canSwap(idea, alternative))
-                  : page
-              setSession({ ...session, focus: value, page: Math.max(0, nextPage) })
-            }}
-            ideas={ideas}
-            page={page}
-            setPage={(page) => setSession({ ...session, page })}
-            alternative={replacement}
-            sample={demo}
-            inspectSimilar={() => {
-              if (similar[0]) detail(similar[0].piece, 'compare')
-            }}
-            show={showLook}
-            inspect={() => setPanel('store')}
-            add={useMyClothes}
-            basics={basics}
-            empty={!count}
-            similar={!current ? similar[0]?.piece : undefined}
-          />
-          <View
-            style={{
-              marginTop: small ? 16 : 20,
-              borderTopWidth: 1,
-              borderColor: line,
-              paddingTop: small ? 16 : 19,
-              gap: 16,
-            }}
-          >
-            <View
-              style={[
-                spread,
-                {
-                  gap: small ? 14 : 22,
-                  alignItems: stack ? 'stretch' : 'center',
-                  flexDirection: stack ? 'column' : 'row',
-                },
-              ]}
-            >
-              <View style={[row, { alignItems: 'flex-start', gap: small ? 9 : 12, flexShrink: 1 }]}>
-                <Stars size={small ? 22 : 26} color={accent} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T f="m" size={small ? 15 : 17} style={{ lineHeight: small ? 22 : 25 }}>
-                    {prompt}
-                  </T>
-                  {!!otherWishes.length && (
-                    <Tap
-                      label="Compare with wishlist"
-                      on={() => setPanel('wishlistCompare')}
-                      style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
-                    >
-                      <Columns2 size={16} color={accent} />
-                      <T f="s" size={14} color={accent}>
-                        Compare with wishlist
-                      </T>
-                      <ChevronRight size={14} color={accent} />
-                    </Tap>
-                  )}
-                  {recordedLook &&
-                    canKeepLook &&
-                    (savedIdea ? (
-                      <Tap
-                        label="View saved shopping outfit"
-                        on={() => showLook(savedIdea, decision.alternative)}
-                        style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
-                      >
-                        <Bookmark size={15} color={accent} />
-                        <T color={accent} f="s" size={14}>
-                          View saved {savedIdea.occasion.toLowerCase()} outfit
-                        </T>
-                      </Tap>
-                    ) : (
-                      <T size={14} color={muted} style={{ lineHeight: 20 }}>
-                        Your saved outfit is unavailable. Check the laundry or choose another
-                        combination.
-                      </T>
-                    ))}
-                  {demo && !own.length && stack && (
-                    <Tap
-                      label="Add clothes to compare"
-                      on={useMyClothes}
-                      style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
-                    >
-                      <T color={accent} size={14} f="s">
-                        Try it with your own clothes →
-                      </T>
-                    </Tap>
-                  )}
-                  {!demo && !count && (
-                    <Tap
-                      label="Add clothes to compare"
-                      on={useMyClothes}
-                      style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
-                    >
-                      <T color={accent} size={15} f="s">
-                        Add clothes from photos →
-                      </T>
-                    </Tap>
-                  )}
-                  {!demo && !count && !!samples.length && (
-                    <Tap
-                      label="Try a sample closet"
-                      on={() => change({ ...session, samples: true, page: 0 })}
-                      style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
-                    >
-                      <T color={accent} size={14} f="s">
-                        Try a sample closet →
-                      </T>
-                    </Tap>
-                  )}
-                  {!demo && !!count && decision.verdict === 'Need more information' && (
-                    <Tap
-                      label="Add clothes to compare"
-                      on={useMyClothes}
-                      style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
-                    >
-                      <T color={accent} size={14} f="s">
-                        Add clothes to compare →
-                      </T>
-                    </Tap>
-                  )}
-                </View>
-              </View>
-              <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-                <Action
-                  secondary
-                  icon={Bookmark}
-                  label={existing?.status === 'wish' ? 'Wishlisted' : 'Wishlist'}
-                  on={() => setPanel('wish')}
-                  style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
-                />
-                <Action
-                  secondary
-                  icon={CircleMinus}
-                  label={existing?.status === 'skipped' ? 'Skipped' : 'Skip'}
-                  on={() => setPanel('skipped')}
-                  style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
-                />
-                <Round
-                  icon={History}
-                  label="Shopping history and wishlist"
-                  size={44}
-                  style={{ borderRadius: 14 }}
-                  on={openJournal}
-                />
-                {check && !small && (
-                  <Action
-                    icon={Plus}
-                    label="Add to wardrobe"
-                    on={buy}
-                    style={{ height: 44, paddingHorizontal: 15 }}
-                  />
-                )}
-              </View>
-            </View>
-            {check && small && (
-              <View style={[row, { gap: 10 }]}>
-                {small && (
-                  <Action label="Add to wardrobe" icon={Plus} on={buy} style={{ flex: 1, height: 43 }} />
-                )}
-                <Tap label="Discard" on={discard} style={{ padding: 7 }}>
-                  <T size={14} color={muted}>
-                    Discard
-                  </T>
-                </Tap>
-              </View>
-            )}
-          </View>
-          {!!count && (
-            <View
-              style={{
-                marginTop: small ? 22 : 26,
-                borderTopWidth: 1,
-                borderColor: line,
-                paddingTop: small ? 18 : 22,
-                flexDirection: stack ? 'column' : 'row',
-                gap: stack ? 24 : 48,
+          {check && suggested ? (
+            <IdentifyFind
+              shot={check}
+              edit={edit}
+              choice={suggested}
+              confirm={({ name, category }) => {
+                const piece = { ...candidate, name, category, tagSuggestion: undefined }
+                change({ ...session, check: { ...check, piece }, focus: 'color', page: undefined })
               }}
-            >
-              <View style={{ flex: stack ? undefined : 1, gap: 12 }}>
-                <View style={spread}>
-                  <View style={[row, { gap: 9 }]}>
-                    <T f="s" size={17}>
-                      Similar pieces
-                    </T>
-                    <Counter n={similar.length} />
-                  </View>
-                  {similar.length > 2 && (
-                    <More label="View similar pieces" on={() => setPanel('similar')} />
-                  )}
-                </View>
-                {similar.length ? (
-                  <View style={{ flexDirection: small ? 'column' : 'row', gap: small ? 11 : 16 }}>
-                    {similar.slice(0, 2).map(({ piece: p, reason }) => (
-                      <Tap
-                        key={p.id}
-                        label={'Compare with ' + p.name}
-                        on={() => detail(p, 'compare')}
-                        style={[row, { gap: 12, flex: small ? undefined : 1 }]}
-                      >
-                        <Thumb p={p} size={small ? 50 : 60} />
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <T f="m" size={15} lines={2}>
-                            {p.name}
-                          </T>
-                          <T color={muted} size={13}>
-                            {reason}
-                            {p.laundry ? ' · In laundry' : ''}
-                          </T>
-                        </View>
-                        {(single || small) && <ChevronRight size={17} color={muted} />}
-                      </Tap>
-                    ))}
-                  </View>
+            />
+          ) : (
+            <>
+              {check &&
+                (!!count ? (
+                  <QuickMatches
+                    scope={stack ? source : null}
+                    choose={otherPieces}
+                    save={quickSave}
+                    hasCategory={canCompare}
+                    addCategory={demo || canCompare ? undefined : candidate.category}
+                    similar={similar.length}
+                    pairs={pairs.length}
+                    looks={coverage.complete}
+                    show={(part) => {
+                      if (part === 'compare') pickBasics(candidate.category)
+                      else if (part === 'similar' && single) detail(similar[0].piece, 'compare')
+                      else setPanel(part)
+                    }}
+                  />
                 ) : (
-                  <T color={muted} size={14} style={{ lineHeight: 21 }}>
-                    {wardrobe.some((p) => p.category === candidate.category)
-                      ? 'No close match found in ' + (demo ? 'the sample wardrobe.' : 'your wardrobe.')
-                      : 'Add one of your own pieces in this category to check for duplicates.'}
-                  </T>
-                )}
-              </View>
-              <View style={{ flex: stack ? undefined : 1, gap: 12 }}>
-                <View style={spread}>
-                  <View style={[row, { gap: 9 }]}>
-                    <T f="s" size={17}>
-                      Pairs well with
-                    </T>
-                    <Counter n={pairs.length} />
-                  </View>
-                  {!!pairs.length && <More label="View all pairings" on={() => setPanel('pairs')} />}
-                </View>
-                {pairs.length ? (
-                  <View style={[row, { gap: small ? 8 : 11 }]}>
-                    {pairs.slice(0, lastThumb).map(({ piece: p }) => (
+                  <View style={[spread, { marginBottom: 10, gap: 6, flexWrap: 'wrap' }]}>
+                    {otherPieces && (
                       <Tap
-                        key={p.id}
-                        label={'Pair with ' + p.name}
-                        on={() => detail(p, 'match')}
-                        style={{
-                          flex: 1,
-                          aspectRatio: 1,
-                          borderRadius: 12,
-                          padding: '1.4%',
-                          backgroundColor: tile,
-                          maxWidth: 78,
-                        }}
+                        label="Pick another piece from this photo"
+                        on={otherPieces}
+                        style={{ paddingVertical: 6 }}
                       >
-                        <Photo item={p} />
-                      </Tap>
-                    ))}
-                    {pairs.length > thumbCount && (
-                      <Tap
-                        label="More matching items"
-                        on={() => setPanel('pairs')}
-                        style={[
-                          center,
-                          {
-                            flex: 1,
-                            aspectRatio: 1,
-                            borderRadius: 12,
-                            backgroundColor: tile,
-                            maxWidth: 78,
-                          },
-                        ]}
-                      >
-                        <T f="s" size={15}>
-                          +{pairs.length - lastThumb}
+                        <T color={accent} f="s" size={14}>
+                          Other pieces
                         </T>
                       </Tap>
                     )}
+                    {!otherPieces && quickSave}
+                    {stack && source}
                   </View>
-                ) : (
-                  <T color={muted} size={14} style={{ lineHeight: 21 }}>
-                    No pairings yet. Add a piece you’d wear with this item or check the laundry.
-                  </T>
+                ))}
+              <Comparison
+                breakdown={() => setPanel('breakdown')}
+                candidate={candidate}
+                decision={decision}
+                focus={focus}
+                choose={(value) => {
+                  const { alternative } = result.decision(value)
+                  const nextPage =
+                    alternative && current && !result.canSwap(current, alternative)
+                      ? ideas.findIndex((idea) => result.canSwap(idea, alternative))
+                      : page
+                  setSession({ ...session, focus: value, page: Math.max(0, nextPage) })
+                }}
+                ideas={ideas}
+                page={page}
+                setPage={(page) => setSession({ ...session, page })}
+                alternative={replacement}
+                sample={demo}
+                inspectSimilar={(p) => detail(p, 'compare')}
+                show={showLook}
+                inspect={() => setPanel('store')}
+                add={useMyClothes}
+                basics={basics}
+                pick={suggestedPick}
+                empty={!count}
+                similar={comparePieces}
+                pair={pairs[0]?.piece}
+                inspectPair={(p) => detail(p, 'match')}
+                complete={!!coverage.rows[page]?.complete}
+              />
+              <View
+                style={{
+                  marginTop: small ? 16 : 20,
+                  borderTopWidth: 1,
+                  borderColor: line,
+                  paddingTop: small ? 16 : 19,
+                  gap: 16,
+                }}
+              >
+                <View
+                  style={[
+                    spread,
+                    {
+                      gap: small ? 14 : 22,
+                      alignItems: stack ? 'stretch' : 'center',
+                      flexDirection: stack ? 'column' : 'row',
+                    },
+                  ]}
+                >
+                  <View style={[row, { alignItems: 'flex-start', gap: small ? 9 : 12, flexShrink: 1 }]}>
+                    <Stars size={small ? 22 : 26} color={accent} />
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <T f="m" size={small ? 15 : 17} style={{ lineHeight: small ? 22 : 25 }}>
+                        {prompt}
+                      </T>
+                      {!!closeMatch && !!reference && !comparePieces && (
+                        <Tap
+                          label={'Compare pieces with ' + reference.name}
+                          on={() => detail(reference, 'compare')}
+                          style={[row, { gap: 6, minHeight: 40, alignSelf: 'flex-start' }]}
+                        >
+                          <Columns2 size={16} color={accent} />
+                          <T f="s" size={14} color={accent} lines={1} style={{ flexShrink: 1 }}>
+                            Compare with {reference.name}
+                          </T>
+                          <ChevronRight size={14} color={accent} />
+                        </Tap>
+                      )}
+                      {!!otherWishes.length && (
+                        <Tap
+                          label="Compare with wishlist"
+                          on={() => setPanel('wishlistCompare')}
+                          style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
+                        >
+                          <Columns2 size={16} color={accent} />
+                          <T f="s" size={14} color={accent}>
+                            Compare with wishlist
+                          </T>
+                          <ChevronRight size={14} color={accent} />
+                        </Tap>
+                      )}
+                      {recordedLook &&
+                        canKeepLook &&
+                        (savedIdea ? (
+                          <Tap
+                            label="View saved shopping outfit"
+                            on={() => showLook(savedIdea, decision.alternative)}
+                            style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
+                          >
+                            <Bookmark size={15} color={accent} />
+                            <T color={accent} f="s" size={14}>
+                              View saved {savedIdea.occasion.toLowerCase()} outfit
+                            </T>
+                          </Tap>
+                        ) : (
+                          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+                            Your saved outfit is unavailable. Check the laundry or choose another
+                            combination.
+                          </T>
+                        ))}
+                      {demo && !!own.length && (
+                        <Tap
+                          label="Use my wardrobe"
+                          on={() => change({ ...session, samples: false, page: undefined })}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
+                        >
+                          <T color={accent} size={14} f="s">
+                            Check my wardrobe →
+                          </T>
+                        </Tap>
+                      )}
+                      {demo && !own.length && stack && (
+                        <Tap
+                          label="Add clothes to compare"
+                          on={useMyClothes}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+                        >
+                          <T color={accent} size={14} f="s">
+                            Try it with your own clothes →
+                          </T>
+                        </Tap>
+                      )}
+                      {!demo && !count && (
+                        <Tap
+                          label={guest ? 'Sign in to add photos' : 'Add clothes to compare'}
+                          on={guest ? () => requirePhotoAccount() : useMyClothes}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
+                        >
+                          <T color={accent} size={15} f="s">
+                            {guest ? 'Sign in to add photos →' : 'Add clothes from photos →'}
+                          </T>
+                        </Tap>
+                      )}
+                      {!demo && !count && !!samples.length && (
+                        <Tap
+                          label="Try a sample closet"
+                          on={() => change({ ...session, samples: true, page: undefined })}
+                          style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
+                        >
+                          <T color={accent} size={14} f="s">
+                            Try a sample closet →
+                          </T>
+                        </Tap>
+                      )}
+                      {suggestedPick && (!!current || !!comparePieces || !!pairs.length) && (
+                        <Tap
+                          label={suggestedPick.label}
+                          on={suggestedPick.on}
+                          style={{ alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' }}
+                        >
+                          <T color={accent} size={14} f="s">
+                            {suggestedPick.label} →
+                          </T>
+                        </Tap>
+                      )}
+                    </View>
+                  </View>
+                  <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+                    <Action
+                      secondary
+                      icon={Bookmark}
+                      label={existing?.status === 'wish' ? 'Wishlisted' : 'Wishlist'}
+                      on={() => setPanel('wish')}
+                      style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
+                    />
+                    <Action
+                      secondary
+                      icon={CircleMinus}
+                      label={existing?.status === 'skipped' ? 'Skipped' : 'Skip'}
+                      on={() => setPanel('skipped')}
+                      style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
+                    />
+                    <Round
+                      icon={History}
+                      label="Shopping history and wishlist"
+                      size={44}
+                      style={{ borderRadius: 14 }}
+                      on={openJournal}
+                    />
+                    {check && !small && (
+                      <Action
+                        icon={Plus}
+                        label="Add to wardrobe"
+                        on={buy}
+                        style={{ height: 44, paddingHorizontal: 15 }}
+                      />
+                    )}
+                  </View>
+                </View>
+                {check && small && (
+                  <View style={[row, { gap: 10 }]}>
+                    {small && (
+                      <Action
+                        label="Add to wardrobe"
+                        icon={Plus}
+                        on={buy}
+                        style={{ flex: 1, height: 43 }}
+                      />
+                    )}
+                    <Tap label="Discard" on={discard} style={{ padding: 7 }}>
+                      <T size={14} color={muted}>
+                        Discard
+                      </T>
+                    </Tap>
+                  </View>
                 )}
               </View>
+              {!!count && (
+                <View
+                  style={{
+                    marginTop: small ? 22 : 26,
+                    borderTopWidth: 1,
+                    borderColor: line,
+                    paddingTop: small ? 18 : 22,
+                    flexDirection: stack ? 'column' : 'row',
+                    gap: stack ? 24 : 48,
+                  }}
+                >
+                  <View style={{ flex: stack ? undefined : 1, gap: 12 }}>
+                    <View style={spread}>
+                      <View style={[row, { gap: 9 }]}>
+                        <T f="s" size={17}>
+                          Similar pieces
+                        </T>
+                        {canCompare && <Counter n={similar.length} />}
+                      </View>
+                      {similar.length > 2 && (
+                        <More label="View similar pieces" on={() => setPanel('similar')} />
+                      )}
+                    </View>
+                    {similar.length ? (
+                      <View style={{ flexDirection: small ? 'column' : 'row', gap: small ? 11 : 16 }}>
+                        {similar.slice(0, 2).map(({ piece: p, reason }) => (
+                          <Tap
+                            key={p.id}
+                            label={'Compare with ' + p.name}
+                            on={() => detail(p, 'compare')}
+                            style={[row, { gap: 12, flex: small ? undefined : 1 }]}
+                          >
+                            <Thumb p={p} size={small ? 50 : 60} />
+                            <View style={{ flex: 1, gap: 4 }}>
+                              <T f="m" size={15} lines={2}>
+                                {p.name}
+                              </T>
+                              <T color={muted} size={13}>
+                                {reason}
+                                {p.laundry ? ' · In laundry' : ''}
+                              </T>
+                            </View>
+                            {(single || small) && <ChevronRight size={17} color={muted} />}
+                          </Tap>
+                        ))}
+                      </View>
+                    ) : (
+                      <T color={muted} size={14} style={{ lineHeight: 21 }}>
+                        {canCompare
+                          ? 'No close match found in ' +
+                            (demo ? 'the sample wardrobe.' : 'your wardrobe.')
+                          : 'No ' + candidate.category.toLowerCase() + ' to compare yet.'}
+                      </T>
+                    )}
+                  </View>
+                  <View style={{ flex: stack ? undefined : 1, gap: 12 }}>
+                    <View style={spread}>
+                      <View style={[row, { gap: 9 }]}>
+                        <T f="s" size={17}>
+                          Pairs well with
+                        </T>
+                        <Counter n={pairs.length} />
+                      </View>
+                      {!!pairs.length && <More label="View all pairings" on={() => setPanel('pairs')} />}
+                    </View>
+                    {pairs.length ? (
+                      <View style={[row, { gap: small ? 8 : 11 }]}>
+                        {pairs.slice(0, lastThumb).map(({ piece: p }) => (
+                          <Tap
+                            key={p.id}
+                            label={'Pair with ' + p.name}
+                            on={() => detail(p, 'match')}
+                            style={{
+                              flex: 1,
+                              aspectRatio: 1,
+                              borderRadius: 12,
+                              padding: '1.4%',
+                              backgroundColor: tile,
+                              maxWidth: 78,
+                            }}
+                          >
+                            <Photo item={p} />
+                          </Tap>
+                        ))}
+                        {pairs.length > thumbCount && (
+                          <Tap
+                            label="More matching items"
+                            on={() => setPanel('pairs')}
+                            style={[
+                              center,
+                              {
+                                flex: 1,
+                                aspectRatio: 1,
+                                borderRadius: 12,
+                                backgroundColor: tile,
+                                maxWidth: 78,
+                              },
+                            ]}
+                          >
+                            <T f="s" size={15}>
+                              +{pairs.length - lastThumb}
+                            </T>
+                          </Tap>
+                        )}
+                      </View>
+                    ) : (
+                      <T color={muted} size={14} style={{ lineHeight: 21 }}>
+                        No pairings yet. Add a piece you’d wear with this item or check the laundry.
+                      </T>
+                    )}
+                  </View>
+                </View>
+              )}
+            </>
+          )}
+          {focusedExample && (
+            <View
+              style={{ gap: 16, marginTop: 24, borderTopWidth: 1, borderColor: line, paddingTop: 20 }}
+            >
+              <T f="s" size={17}>
+                Check another item
+              </T>
+              {header}
+              {selector}
+              {recentChecks}
             </View>
           )}
         </>
       )}
+      {panel === 'scanFind' && (
+        <GarmentScan
+          shopping
+          usePhoto={() => pick(false)}
+          owned={own}
+          signIn={guest ? requirePhotoAccount : undefined}
+          close={close}
+          back={close}
+          save={(piece, pendingModel) => {
+            change(openCheck(session, { check: { piece, pendingModel, original: piece.photo ?? '' } }))
+            backToTop()
+          }}
+        />
+      )}
+      {(panel === 'find3d' || panel === 'direct3d') && (
+        <ModelPreview
+          item={candidate}
+          pending={check?.pendingModel}
+          companion={
+            companion && !demo
+              ? {
+                  piece: companion,
+                  label: closest ? 'Compare with yours' : 'View together',
+                  open: () => {
+                    select(companion)
+                    setPanel(closest ? 'compare3d' : 'match3d')
+                  },
+                }
+              : undefined
+          }
+          close={panel === 'direct3d' ? close : () => setPanel('store')}
+        />
+      )}
+      {(panel === 'match3d' || panel === 'compare3d') && active && (
+        <ScanPair
+          find={candidate}
+          pending={check?.pendingModel}
+          owned={active}
+          sample={demo}
+          close={() => setPanel(panel === 'match3d' ? 'match' : 'compare')}
+        >
+          {swappable ? (
+            <Action
+              label={swappable.complete ? 'Compare in an outfit' : 'Compare pairings'}
+              icon={Sparkles}
+              on={() => showLook(swappable.idea, active)}
+            />
+          ) : selected ? (
+            <Action
+              label="See outfit"
+              icon={Sparkles}
+              on={() => showLook(selected, decision.alternative)}
+            />
+          ) : null}
+        </ScanPair>
+      )}
+      {panel === 'help' && (
+        <Sheet title="Check before you buy" close={close}>
+          {[
+            [
+              'Choose a find',
+              'Snap a photo, upload a screenshot or describe the item. If several pieces show up, tap the one you want.',
+            ],
+            [
+              'Compare with your clothes',
+              'Start with a few basics you own. A top, bottoms and shoes are enough for your first look.',
+            ],
+            [
+              'See what it adds',
+              'Check for similar pieces, browse pairings and compare outfits. Save a find to revisit it with your wardrobe.',
+            ],
+          ].map(([title, body], i) => (
+            <View key={title} style={[row, { gap: 14, alignItems: 'flex-start' }]}>
+              <View
+                style={[center, { width: 34, height: 34, borderRadius: 20, backgroundColor: lilac }]}
+              >
+                <T f="s" color={accent}>
+                  {i + 1}
+                </T>
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <T f="s" size={16}>
+                  {title}
+                </T>
+                <T color={muted} style={{ lineHeight: 21 }}>
+                  {body}
+                </T>
+              </View>
+            </View>
+          ))}
+          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+            Photos go to the AskCloset server for analysis. Only save images you want to keep.
+            Descriptions use reference images.
+          </T>
+          {start && <Action label="Try the cardigan" on={() => example(0)} />}
+          <Action
+            secondary
+            label="Pick basics"
+            icon={Shirt}
+            on={() => {
+              close()
+              basics()
+            }}
+          />
+        </Sheet>
+      )}
+      {(panel === 'describe' || panel === 'describeEdit') && (
+        <DescribeFind
+          close={close}
+          initial={panel === 'describeEdit' ? check?.piece : undefined}
+          initialPrice={panel === 'describeEdit' ? checkPrice(session, existing) : undefined}
+          onCheck={(piece, priceCents) => {
+            const same = check?.piece.id === piece.id
+            const draftCheck = {
+              check: { piece, original: '' },
+              priceCents: priceCents ?? (same ? null : undefined),
+              url: same ? session.url : draftUrl,
+              samples: same ? session.samples : undefined,
+            }
+            change(openCheck(session, draftCheck))
+            backToTop()
+          }}
+        />
+      )}
       {(panel === 'link' || session.shared !== undefined) && (
         <Sheet title="Check a product link" close={close}>
           <T color={muted} style={{ lineHeight: 22 }}>
-            Paste the store link and choose a screenshot of the exact item and color. The link stays with
-            the item if you save it.
+            Paste the store link, then choose a screenshot or describe the item. We keep the link if you
+            save the find.
           </T>
           <TextInput
             value={sharedLink}
@@ -1005,13 +1316,25 @@ export function Shopping({
             disabled={!url}
             on={() => pick(false, url)}
           />
+          <Action
+            label="Describe linked item"
+            icon={Pencil}
+            secondary
+            disabled={!url}
+            on={() => {
+              close()
+              setDraftUrl(url)
+              setPanel('describe')
+            }}
+          />
         </Sheet>
       )}
       {(panel === 'wish' || panel === 'skipped') && (
         <RecordSheet
+          pendingModel={check?.pendingModel}
           piece={candidate}
           status={panel}
-          verdict={verdict}
+          verdict={demo && existing?.status === panel ? existing.verdict : verdict}
           focus={focus}
           outfit={panel === 'wish' ? wishIdea?.occasion : undefined}
           existing={existing}
@@ -1019,30 +1342,25 @@ export function Shopping({
           initialPrice={session.priceCents}
           close={close}
           save={(entry) => {
-            record({
+            recorded({
               ...entry,
               look:
                 panel === 'wish' && wishIdea
                   ? { ids: wishIdea.items.map((p) => p.id), occasion: wishIdea.occasion }
                   : existing?.look,
             })
-            change({
-              ...session,
-              check: check ? { piece: entry.piece, original: entry.piece.photo ?? '' } : undefined,
-              url: entry.url,
-              priceCents: undefined,
-            })
           }}
         />
       )}
       {panel === 'clear' && (
-        <Sheet title="Clear recent photos?" close={close}>
+        <Sheet title="Clear recent checks?" close={close}>
           <T color={muted} style={{ lineHeight: 22 }}>
             Unsaved checks and edits will be lost. Your wishlist, history and wardrobe will stay as they
             are.
           </T>
           <Action
             label="Clear photos"
+            caption="Clear checks"
             danger
             icon={Trash2}
             on={() => {
@@ -1092,6 +1410,9 @@ export function Shopping({
       {panel === 'store' && (
         <Sheet title={candidate.name} close={close}>
           <PhotoDetail shot={check} candidate={candidate} />
+          {Platform.OS === 'web' && !!(check?.pendingModel || candidate.modelId) && (
+            <Action icon={Box} label="View in 3D" on={() => setPanel('find3d')} />
+          )}
           {check && <Action label="Edit item details" on={edit} icon={Pencil} secondary />}
         </Sheet>
       )}
@@ -1106,7 +1427,7 @@ export function Shopping({
               label={isSample ? 'Sample wardrobe' : 'My wardrobe'}
               disabled={!!isSample && !n}
               on={() => {
-                setSession({ ...session, samples: !!isSample, page: 0 })
+                setSession({ ...session, samples: !!isSample, page: undefined })
                 close()
               }}
               style={[
@@ -1183,28 +1504,52 @@ export function Shopping({
       )}
       {panel === 'compare' && active && comparison && (
         <Sheet title="Side by side" close={close}>
-          <PhotoPair a={candidate} b={active} />
+          <PhotoPair a={candidate} b={active} sample={demo} />
           <T color={muted} style={{ lineHeight: 22 }}>
-            {comparison.reason}.{' '}
             {active.laundry
-              ? 'Your piece is currently in the laundry.'
+              ? comparison.reason + '. This piece is currently in the laundry.'
               : swappable
-                ? 'See how each looks with the same outfit.'
-                : 'Compare the cut and fabric before deciding.'}
+                ? swappable.complete
+                  ? describeSwap(candidate, active, demo)
+                  : 'Try both with the same pieces. Add shoes to complete the look.'
+                : comparison.reason +
+                  (coverage.complete
+                    ? '. We couldn’t verify a swap in these outfits.'
+                    : '. Compare the cut and fabric before deciding.')}
           </T>
+          {Platform.OS === 'web' && (active.modelId || scannedFind) && (
+            <Action
+              label={
+                scannedFind ? (active.modelId ? 'Compare in 3D' : 'See find in 3D') : 'See yours in 3D'
+              }
+              icon={Box}
+              secondary
+              on={() => setPanel('compare3d')}
+            />
+          )}
           {swappable && (
             <Action
-              label="Compare in an outfit"
+              label={swappable.complete ? 'Compare in an outfit' : 'Compare pairings'}
               icon={Sparkles}
-              on={() => showLook(swappable, active)}
+              on={() => showLook(swappable.idea, active)}
             />
           )}
         </Sheet>
       )}
       {panel === 'match' && active && pairing && (
         <Sheet title="Wear them together" close={close}>
-          <PhotoPair a={candidate} b={active} />
+          <PhotoPair a={candidate} b={active} sample={demo} />
           <T color={muted}>{pairing.reason}</T>
+          {Platform.OS === 'web' && (scannedFind || !!active.modelId) && (
+            <Action
+              label={
+                scannedFind ? (active.modelId ? 'Compare in 3D' : 'See find in 3D') : 'See yours in 3D'
+              }
+              icon={Box}
+              secondary
+              on={() => setPanel('match3d')}
+            />
+          )}
           {selected && (
             <Action
               label="See outfit"
@@ -1214,10 +1559,17 @@ export function Shopping({
           )}
         </Sheet>
       )}
-      {panel === 'recentCompare' && check && !!otherChecks.length && (
+      {panel === 'recentCompare' && recent.length > 1 && (
         <WishlistComparison
           data={data}
-          current={asEntry({ ...session, check }, data.shopping ?? [])}
+          {...(check
+            ? { current: asEntry({ ...session, check }, data.shopping ?? []) }
+            : {
+                onCheck: (entry: ShoppingEntry) => {
+                  change(switchCheck(session, entry.piece.id))
+                  backToTop()
+                },
+              })}
           entries={otherChecks.map((o) => asEntry(o, data.shopping ?? []))}
           hidden={obscured}
           basics={basics}
@@ -1231,8 +1583,8 @@ export function Shopping({
           current={{
             status: 'wish',
             date: 0,
-            priceCents: session.priceCents,
             ...existing,
+            priceCents: checkPrice(session, existing),
             piece: candidate,
             focus,
           }}
@@ -1247,8 +1599,9 @@ export function Shopping({
           coverage={coverage}
           decision={decision}
           demo={demo}
-          comparisonCount={wardrobe.filter((p) => p.category === candidate.category).length}
+          comparisonCount={comparisonCount}
           similarCount={similar.length}
+          pick={suggestedPick}
           show={showLook}
           close={close}
         />
@@ -1263,6 +1616,13 @@ export function Shopping({
           saved={data.saved}
           wishlisted={existing?.status === 'wish'}
           canWish={canKeepLook}
+          onPersonal={() => {
+            if (own.length) change({ ...session, samples: false, page: undefined })
+            else {
+              close()
+              pickBasics()
+            }
+          }}
           onWish={(chosen) => {
             view(chosen)
             setPanel('wish')

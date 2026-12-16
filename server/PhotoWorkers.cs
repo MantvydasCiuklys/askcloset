@@ -2,7 +2,8 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
 
-enum PhotoMode : byte { Single, FlatLay, Outfit, Auto }
+enum PhotoMode : byte { Single, FlatLay, Outfit, Auto, Turntable }
+record VideoViews(string[] Frames, bool Reverse);
 
 // Each worker serves exactly one caller at a time. Reuse the most recently
 // released process first so a sequential import only loads the models once.
@@ -14,18 +15,58 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
     private readonly string python = config["FORMA_PYTHON"] ??
         Path.Combine(Directory.GetCurrentDirectory(), ".venv/bin/python");
 
-    public async Task<IResult> Analyze(string image, PhotoMode mode, CancellationToken aborted)
+    // Keep a slot for ordinary single-photo checks during a reconstruction.
+    private readonly SemaphoreSlim scans = new(1, 1);
+
+    public Task<IResult> Analyze(string image, PhotoMode mode, CancellationToken aborted)
     {
-        if (string.IsNullOrWhiteSpace(image)) return Results.BadRequest();
+        if (string.IsNullOrWhiteSpace(image)) return Task.FromResult<IResult>(Results.BadRequest());
+        return ProcessRequest(() => Convert.FromBase64String(image), mode, aborted);
+    }
+
+    public async Task<IResult> Reconstruct(VideoViews views, CancellationToken aborted)
+    {
+        if (views.Frames is not { Length: 17 } ||
+            views.Frames.Any(f => string.IsNullOrEmpty(f) || f.Length > 699052))
+            return Results.BadRequest();
+        if (!await scans.WaitAsync(0, aborted)) return Results.StatusCode(429);
+        try {
+            return await ProcessRequest(() => Pack(views), PhotoMode.Turntable, aborted);
+        }
+        finally { scans.Release(); }
+    }
+
+    private static byte[] Pack(VideoViews views)
+    {
+        using var stream = new MemoryStream();
+        stream.WriteByte(views.Reverse ? (byte)1 : (byte)0);
+        Span<byte> length = stackalloc byte[4];
+        foreach (var encoded in views.Frames) {
+            var image = Convert.FromBase64String(encoded);
+            if (image.Length is < 128 or > 524288 || image[0] != 255 || image[1] != 216)
+                throw new FormatException("Invalid scan frame");
+            BinaryPrimitives.WriteInt32BigEndian(length, image.Length);
+            stream.Write(length);
+            stream.Write(image);
+        }
+        return stream.ToArray();
+    }
+
+    private async Task<IResult> ProcessRequest(Func<byte[]> read, PhotoMode mode, CancellationToken aborted)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
             aborted, lifetime.ApplicationStopping);
-        timeout.CancelAfter(TimeSpan.FromSeconds(mode is PhotoMode.FlatLay or PhotoMode.Outfit ? 45 : 35));
+        timeout.CancelAfter(TimeSpan.FromSeconds(mode switch {
+            PhotoMode.Turntable => 100,
+            PhotoMode.FlatLay or PhotoMode.Outfit => 45,
+            _ => 35
+        }));
         var stop = timeout.Token;
 
         if (!await capacity.WaitAsync(3000, stop)) return Results.StatusCode(429);
         try
         {
-            var bytes = Convert.FromBase64String(image);
+            var bytes = read();
             for (int attempt = 0; attempt < 2; ++attempt)
             {
                 Process? process = null;
@@ -128,5 +169,6 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
             while (idle.TryPop(out var process)) Close(process);
         }
         capacity.Dispose();
+        scans.Dispose();
     }
 }

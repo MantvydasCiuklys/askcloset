@@ -3,6 +3,7 @@ import { View, useWindowDimensions } from 'react-native'
 import { Bookmark, CalendarPlus, Check, Heart, Repeat2, RotateCcw, Pin } from 'lucide-react-native'
 import { keyFor, makeLook, type Look, type Piece } from './stylist'
 import type { Idea, checkPurchase } from './purchase'
+import { describeSwap } from './findAdvice'
 import { Collage } from './Outfit'
 import {
   T,
@@ -33,6 +34,7 @@ type Props = {
   wishlisted: boolean
   canWish: boolean
   onWish: (chosen: Idea) => void
+  onPersonal?: () => void
   onSave: (look: Look) => void
   onPlan: (look: Look) => void
   close: () => void
@@ -213,6 +215,7 @@ export function ShoppingLook({
   wishlisted,
   canWish,
   onWish,
+  onPersonal,
   onSave,
   onPlan,
   close,
@@ -226,6 +229,9 @@ export function ShoppingLook({
   const alternatives = check.alternativesFor(idea)
   const swap = alternatives.find((p) => p.id === picked) ?? alternatives[0]
   const wearing = owned ? swap : undefined
+  // A real find with sample clothes is a preview, even after swapping
+  // the find for a sample alternative. The example-only flow stays editable.
+  const samplePreview = sample && !canWish
   const slots = useMemo(() => swapSlots(check, idea, wearing), [check, idea, wearing])
   const shown = preview(idea, wearing)
   const look = { ...makeLook(shown, idea.occasion), title: shown[0].name }
@@ -249,7 +255,7 @@ export function ShoppingLook({
     <Sheet title={idea.occasion + ' outfit'} close={close} width={532}>
       {!!alternatives.length && (
         <View style={[row, { backgroundColor: tile, padding: 4, borderRadius: 14 }]}>
-          {['New piece', 'Owned alternative'].map((s, i) => (
+          {['New piece', sample ? 'Sample alternative' : 'Owned alternative'].map((s, i) => (
             <Tap
               key={i}
               label={s}
@@ -307,12 +313,10 @@ export function ShoppingLook({
       )}
       <T color={muted} style={{ lineHeight: 22 }}>
         {wearing
-          ? sample
-            ? 'The ' + wearing.name.toLowerCase() + ' from the sample wardrobe works in this outfit.'
-            : 'You can wear this combination with your ' +
-              wearing.name.toLowerCase() +
-              ' without buying anything.'
-          : idea.tip}
+          ? describeSwap(idea.items[0], wearing, sample)
+          : sample
+            ? idea.tip.replace(/\byour /gi, 'the sample ')
+            : idea.tip}
       </T>
       <View style={{ borderTopWidth: 1, borderColor: line, gap: 10, paddingTop: 12 }}>
         {changed && (
@@ -393,7 +397,13 @@ export function ShoppingLook({
           )
         })}
       </View>
-      {wearing ? (
+      {samplePreview ? (
+        onPersonal && (
+          <SheetFooter>
+            <Action label="Check my wardrobe" on={onPersonal} />
+          </SheetFooter>
+        )
+      ) : wearing ? (
         <SheetFooter>
           <View style={[row, { gap: 10 }]}>
             <Action

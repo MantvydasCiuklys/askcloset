@@ -1,13 +1,14 @@
 import React from 'react'
-import { View, useWindowDimensions } from 'react-native'
-import { ArrowLeft, Camera, ChevronRight, Images, ShieldCheck } from 'lucide-react-native'
+import { Platform, View, useWindowDimensions } from 'react-native'
+import { ArrowLeft, Camera, ChevronRight, Images, LayoutGrid, ShieldCheck } from 'lucide-react-native'
 import { Action, Photo, T, Tap, accent, center, lilac, muted, row, SheetFooter } from './ui'
 import { freshData } from './stylist'
 
 const pieces = freshData().items
-type LayoutName = 'flat' | 'outfit' | 'basics'
+type LayoutName = 'flat' | 'outfit' | 'basics' | 'single'
 type Placement = [string, number, number, number, number, number]
 const placements: Record<LayoutName, Placement[]> = {
+  single: [['shirt', 9, 2, 83, 86, -7]],
   outfit: [
     ['knit', 28, 2, 45, 37, 0],
     ['jeans', 32, 32, 37, 46, 0],
@@ -28,7 +29,8 @@ const placements: Record<LayoutName, Placement[]> = {
 
 function Layout({ name, large = false }: { name: LayoutName; large?: boolean }) {
   const { width, height } = useWindowDimensions()
-  const factor = large ? (height < 710 ? 1.34 : 1.88) : width < 380 ? 0.7 : 0.84
+  const thumbnail = height < 365 ? 0.5 : width < 380 ? 0.7 : 0.84
+  const factor = large ? Math.min(1.88, Math.max(1, (height - 410) / 160)) : thumbnail
   return (
     <View style={{ width: factor * 101, height: factor * 90 }} pointerEvents="none">
       {placements[name].map(([id, x, y, w, h, angle], index) => (
@@ -74,67 +76,85 @@ function Layout({ name, large = false }: { name: LayoutName; large?: boolean }) 
   )
 }
 
-type Props = { basics: () => void; scan: () => void; outfit?: () => void; wide?: boolean }
-export function WardrobeStart({ basics, scan, outfit, wide = false }: Props) {
-  const { width: w } = useWindowDimensions()
-  const side = wide && w >= (outfit ? 1020 : 735)
+type Props = {
+  basics: () => void
+  photo: () => void
+  scan: () => void
+  outfit: () => void
+  wide?: boolean
+}
+export function WardrobeStart({ basics, photo, scan, outfit, wide }: Props) {
+  const { width, height } = useWindowDimensions()
+  const oneRow = wide && (width >= 690 || (width >= 535 && height < 500))
+  const side = oneRow ? width >= 1120 : width >= 530
+  const small = width < 370 || (oneRow && (width < 690 || height < 420))
+  const gap = small ? 8 : 12
   const choices = [
-    {
-      name: 'outfit',
-      title: 'Outfit photo',
-      hint: 'Pick pieces from a photo of you.',
-      on: outfit,
-      bg: lilac,
-    },
-    {
-      name: 'flat',
-      title: 'Scan several pieces',
-      hint: 'Lay out 2–6 items in one photo.',
-      on: scan,
-      bg: '#f6f1e9',
-    },
     {
       name: 'basics',
       title: 'Pick basics',
-      hint: 'Tap what you own. No photos needed.',
+      label: 'Pick basics',
+      hint: 'No photos needed',
       on: basics,
+      bg: lilac,
+    },
+    {
+      name: 'single',
+      title: 'One item',
+      label: 'Add one item from a photo',
+      hint: 'Take or pick a photo',
+      on: photo,
+      bg: '#edf3f8',
+    },
+    {
+      name: 'outfit',
+      title: 'Outfit photo',
+      label: 'Outfit photo',
+      hint: 'What you’re wearing',
+      on: outfit,
       bg: '#eff3f2',
+    },
+    {
+      name: 'flat',
+      title: 'Lay out items',
+      label: 'Scan several pieces',
+      hint: '2–6 in one photo',
+      on: scan,
+      bg: '#f6f1e9',
     },
   ] as const
   return (
-    <View style={{ flexDirection: side ? 'row' : 'column', gap: wide ? 13 : 10 }}>
-      {choices.map(
-        ({ name, title, hint, on, bg }) =>
-          on && (
-            <Tap
-              key={title}
-              label={title}
-              on={on}
-              style={[
-                row,
-                {
-                  backgroundColor: bg,
-                  borderRadius: 18,
-                  paddingVertical: wide ? 10 : 8,
-                  paddingHorizontal: w < 380 ? 10 : 14,
-                  gap: w < 380 ? 9 : 12,
-                },
-                side && { flex: 1 },
-              ]}
-            >
-              <Layout name={name} />
-              <View style={{ flex: 1, gap: 4 }}>
-                <T size={side && w >= 1170 ? 20 : w < 370 ? 15 : 17} f="s">
-                  {title}
-                </T>
-                <T color={muted} size={side ? 15 : 14} style={{ lineHeight: 19 }}>
-                  {hint}
-                </T>
-              </View>
-              <ChevronRight size={18} color={muted} />
-            </Tap>
-          ),
-      )}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -gap / 2, rowGap: gap }}>
+      {choices.map(({ name, title, label, hint, on, bg }) => (
+        <View key={name} style={{ paddingHorizontal: gap / 2, width: oneRow ? '25%' : '50%' }}>
+          <Tap
+            label={label}
+            on={on}
+            style={[
+              side ? row : center,
+              {
+                flexGrow: 1,
+                backgroundColor: bg,
+                borderRadius: 18,
+                paddingVertical: small ? 9 : 12,
+                paddingHorizontal: side ? 12 : 6,
+                gap: side ? 10 : 5,
+              },
+            ]}
+          >
+            <Layout name={name} />
+            <View style={[{ gap: 2 }, side ? { flex: 1 } : center]}>
+              <T size={small ? 15 : 17} f="s">
+                {title}
+              </T>
+              <T color={muted} size={small ? 12 : 14} style={{ textAlign: side ? 'left' : 'center' }}>
+                {hint}
+              </T>
+            </View>
+            {side && <ChevronRight size={17} color={muted} />}
+          </Tap>
+        </View>
+      ))}
     </View>
   )
 }
@@ -143,58 +163,102 @@ export function ScanStart({
   pick,
   back,
   mode,
+  signIn,
+  basics,
 }: {
   pick: (camera: boolean) => void
   back: () => void
   mode: 'outfit' | 'flat'
+  signIn?: () => void
+  basics?: () => void
 }) {
   const outfit = mode === 'outfit'
+  const { height, width } = useWindowDimensions()
+  const compact = height < 730
+  const browserOnly = !!signIn && Platform.OS !== 'web'
+  const button = { flex: 1, paddingHorizontal: 5 }
   return (
-    <>
+    <View style={{ gap: compact ? 10 : 18 }}>
       <Tap label="Back to add item" on={back} style={[row, { gap: 6, minHeight: 32 }]}>
         <ArrowLeft size={16} color={accent} />
         <T f="m" size={14} color={accent}>
           All ways to add
         </T>
       </Tap>
-      <View
-        style={[center, { padding: 11, backgroundColor: outfit ? lilac : '#f6f1e9', borderRadius: 18 }]}
-      >
-        <Layout name={mode} large />
-      </View>
+      {height >= 500 && (
+        <View
+          style={[
+            center,
+            { padding: 11, backgroundColor: outfit ? lilac : '#f6f1e9', borderRadius: 18 },
+          ]}
+        >
+          <Layout name={mode} large />
+        </View>
+      )}
       <View style={{ gap: 7 }}>
-        <T size={20} f="s">
-          {outfit ? 'Scan your outfit' : 'One photo, several pieces'}
-        </T>
+        {height >= 365 && (
+          <T size={20} f="s">
+            {outfit ? 'Scan your outfit' : 'One photo, several pieces'}
+          </T>
+        )}
         <T color={muted} style={{ lineHeight: 21 }}>
           {outfit
-            ? 'Use a well-lit photo of one person. Show each piece clearly, including shoes. Hidden layers may need a separate photo.'
-            : 'Lay 2–6 items on a plain, contrasting surface. Leave a gap between pieces, keep pairs of shoes together and shoot from above.'}
+            ? 'Use a well-lit photo of one person. Show shoes and layers clearly.'
+            : 'Lay 2–6 items apart on a plain surface. Keep pairs together and shoot from above.'}
         </T>
       </View>
       <View style={[row, { gap: 9, alignItems: 'flex-start' }]}>
         <ShieldCheck color={accent} size={19} />
         <T size={14} color={muted} style={{ lineHeight: 20, flex: 1 }}>
-          {outfit
-            ? 'Crop out faces before choosing a photo. The full photo goes to the server for analysis. Review the cutouts and save only what you want.'
-            : 'Review each cutout before saving. Crop any missed pieces from the same photo.'}
+          {browserOnly
+            ? 'Open AskCloset in a browser to sign in and scan photos.'
+            : outfit
+              ? 'Crop out faces first. Our server analyzes the full photo. Save only the cutouts you choose.'
+              : 'Our server analyzes the photo. Choose the cutouts to save.'}
         </T>
       </View>
       <SheetFooter>
-        <View style={{ gap: 10 }}>
-          <Action
-            icon={Camera}
-            label={outfit ? 'Take outfit photo' : 'Take group photo'}
-            on={() => pick(true)}
-          />
-          <Action
-            icon={Images}
-            secondary
-            label={outfit ? 'Choose outfit photo' : 'Choose group photo'}
-            on={() => pick(false)}
-          />
-        </View>
+        {signIn ? (
+          <View style={[row, { gap: 10 }]}>
+            {!browserOnly && (
+              <Action
+                label="Sign in for photos"
+                caption={width < 390 ? 'Sign in to scan' : undefined}
+                icon={width < 390 ? undefined : Camera}
+                style={button}
+                on={signIn}
+              />
+            )}
+            {basics && (
+              <Action
+                label="Pick basics"
+                icon={LayoutGrid}
+                secondary={!browserOnly}
+                style={button}
+                on={() => basics()}
+              />
+            )}
+          </View>
+        ) : (
+          <View style={{ gap: 10, flexDirection: compact ? 'row' : 'column' }}>
+            <Action
+              icon={Camera}
+              label={outfit ? 'Take outfit photo' : 'Take group photo'}
+              caption={compact ? 'Camera' : undefined}
+              style={compact && button}
+              on={() => pick(true)}
+            />
+            <Action
+              icon={Images}
+              secondary
+              label={outfit ? 'Choose outfit photo' : 'Choose group photo'}
+              caption={compact ? 'Library' : undefined}
+              style={compact && button}
+              on={() => pick(false)}
+            />
+          </View>
+        )}
       </SheetFooter>
-    </>
+    </View>
   )
 }

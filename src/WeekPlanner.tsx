@@ -1,0 +1,1355 @@
+import React, { useMemo, useState } from 'react'
+import { View, useWindowDimensions, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  CalendarDays,
+  CalendarMinus,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CloudSun,
+  LockKeyhole,
+  Luggage,
+  RefreshCw,
+  RotateCcw,
+  Shirt,
+  Sparkles,
+  Undo2,
+  WashingMachine,
+} from 'lucide-react-native'
+import { Calendar } from './Collection'
+import { Collage } from './Outfit'
+import {
+  categories,
+  isPersonal,
+  localDate,
+  occasions,
+  stylingItems,
+  wardrobeGap,
+  type Category,
+  type Data,
+  type Look,
+  type Occasion,
+  type Weather,
+} from './stylist'
+import { planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
+import {
+  Action,
+  Choice,
+  Field,
+  Photo,
+  Round,
+  Sheet,
+  SheetFooter,
+  Sky,
+  T,
+  Tap,
+  accent,
+  center,
+  ink,
+  lilac,
+  line,
+  muted,
+  paper,
+  row,
+  spread,
+  tile,
+} from './ui'
+
+type Forecast = Record<string, Weather>
+type Props = {
+  data: Data
+  open: (look: Look, date: string) => void
+  generate: (date: string) => void
+  remove: (date: string) => void
+  save: (additions: Record<string, Look>) => void
+  onPacking: (packing: Data['packing']) => void
+  add?: () => void
+  basics?: (category?: Category) => void
+  wardrobe?: () => void
+  forecast?: (city: string) => Promise<Forecast>
+}
+
+const dateOf = (date: string) => new Date(date + 'T12:00:00')
+const format = (date: string, format: Intl.DateTimeFormatOptions) =>
+  dateOf(date).toLocaleDateString('en-US', format)
+const longDate = (date: string) => format(date, { weekday: 'long', month: 'long', day: 'numeric' })
+const shortDate = (date: string) => format(date, { month: 'short', day: 'numeric' })
+const weekday = (date: string) => format(date, { weekday: 'short' })
+const offset = (date: string, n: number) => {
+  const d = dateOf(date)
+  d.setDate(d.getDate() + n)
+  return localDate(d)
+}
+const daysFrom = (start: string, count: number) =>
+  Array.from({ length: count }, (_, i) => offset(start, i))
+const rangeLabel = (start: string, count: number) => {
+  if (count === 1) return shortDate(start)
+  const end = offset(start, count - 1)
+  return (
+    shortDate(start) +
+    ' – ' +
+    (start.slice(0, 7) === end.slice(0, 7) ? dateOf(end).getDate() : shortDate(end))
+  )
+}
+const defaultOccasion = (date: string): Occasion =>
+  [0, 6].includes(dateOf(date).getDay()) ? 'Weekend' : 'Work'
+const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
+const panel: ViewStyle = { borderRadius: 22, borderWidth: 1, borderColor: line }
+const link: ViewStyle = { ...row, gap: 6, minHeight: 40 }
+const shortPlanner = (width: number, height: number) =>
+  height < (width >= 600 && width < 880 ? 640 : 550)
+
+type Trip = NonNullable<Data['packing']>[number]
+type DateRange = Pick<Trip, 'start' | 'count'>
+const includesDay = ({ start, count }: DateRange, date: string) =>
+  date >= start && date <= offset(start, count - 1)
+const validTrip = (trip: Trip) =>
+  Number.isInteger(trip?.count) &&
+  trip.count >= 1 &&
+  trip.count <= 7 &&
+  typeof trip.start === 'string' &&
+  localDate(dateOf(trip.start)) === trip.start &&
+  Array.isArray(trip.checked) &&
+  trip.days &&
+  Object.values(trip.days).every(Array.isArray)
+
+// A packed piece stays in the suitcase across outfit edits, as long as one
+// available look still uses it. A never-saved day may be part of a preview.
+export function prunePacking(next: Data, previous: Data): Data {
+  if (
+    !Array.isArray(next.packing) ||
+    !next.packing.length ||
+    (next.items === previous.items && next.plan === previous.plan)
+  )
+    return next
+  const items = new Map(next.items.map((p) => [p.id, p]))
+  const packing: Trip[] = []
+  for (const trip of next.packing) {
+    if (!validTrip(trip)) continue
+    const days: Trip['days'] = {}
+    const available = new Set<string>()
+    for (const date of daysFrom(trip.start, trip.count)) {
+      const ids = next.plan[date]?.ids ?? (previous.plan[date] ? undefined : trip.days[date])
+      if (!ids?.length) continue
+      if (
+        !ids.every((id) => {
+          const p = items.get(id)
+          return p && !p.laundry && isPersonal(p) !== trip.sample
+        })
+      )
+        continue
+      days[date] = ids
+      ids.forEach((id) => available.add(id))
+    }
+    const checked = trip.checked.filter((id) => available.has(id))
+    if (checked.length) packing.push({ ...trip, days, checked })
+  }
+  return { ...next, packing: packing.length ? packing : undefined }
+}
+
+function WeekStrip({
+  data,
+  date,
+  select,
+  duration = 1,
+}: {
+  data: Data
+  date: string
+  select: (date: string) => void
+  duration?: number
+}) {
+  const [calendar, showCalendar] = useState(false)
+  const { width, height } = useWindowDimensions()
+  const tight = shortPlanner(width, height) && width >= 460 && width < 560
+  const monday = offset(date, -((dateOf(date).getDay() + 6) % 7))
+  const end = offset(date, duration - 1)
+  const today = localDate()
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={spread}>
+        <Round label="Previous week" icon={ChevronLeft} size={36} on={() => select(offset(date, -7))} />
+        <Tap label="Choose date" on={() => showCalendar(true)} style={link}>
+          <T f="s" size={16}>
+            {format(date, { month: tight ? 'short' : 'long', year: 'numeric' })}
+          </T>
+          <ChevronDown size={16} color={ink} />
+        </Tap>
+        <Round label="Next week" icon={ChevronRight} size={36} on={() => select(offset(date, 7))} />
+      </View>
+      <View style={[row, { gap: 3 }]}>
+        {daysFrom(monday, 7).map((d) => {
+          const active = date === d
+          const highlight = duration > 1 ? d > date && d <= end : d === today
+          return (
+            <Tap
+              key={d}
+              label={d}
+              selected={active}
+              on={() => select(d)}
+              style={[
+                center,
+                {
+                  flex: 1,
+                  gap: 4,
+                  paddingTop: 7,
+                  paddingBottom: 13,
+                  borderRadius: 14,
+                  backgroundColor: active ? ink : highlight ? lilac : paper,
+                },
+              ]}
+            >
+              <T f="m" size={12} color={active ? paper : muted}>
+                {weekday(d)}
+              </T>
+              <T f="s" size={16} color={active ? paper : ink}>
+                {dateOf(d).getDate()}
+              </T>
+              {data.plan[d] && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    bottom: 5,
+                    width: 5,
+                    height: 5,
+                    borderRadius: 5,
+                    backgroundColor: active ? '#d9c2ff' : accent,
+                  }}
+                />
+              )}
+            </Tap>
+          )
+        })}
+      </View>
+      {calendar && (
+        <Sheet title="Choose date" close={() => showCalendar(false)}>
+          <Calendar
+            data={data}
+            selected={date}
+            duration={duration}
+            on={(d) => {
+              select(d)
+              showCalendar(false)
+            }}
+          />
+        </Sheet>
+      )}
+    </View>
+  )
+}
+
+function PlannerPrompt({
+  data,
+  existing,
+  hint,
+  add,
+  basics,
+  wardrobe,
+  close,
+  remove,
+}: Pick<Props, 'data' | 'add' | 'basics' | 'wardrobe'> & {
+  existing: boolean
+  hint?: string
+  close?: () => void
+  remove?: React.ReactNode
+}) {
+  const { width, height } = useWindowDimensions()
+  const short = shortPlanner(width, height)
+  const minimal = height < 355 || (width < 530 && height < 465)
+  const small = width < 600 || short
+  const pieces = stylingItems(data.items)
+  const dirty = pieces.some((p) => p.laundry)
+  // A piece in the wash is still owned. Suggest only categories that are missing.
+  const owned = dirty ? pieces.map((p) => ({ ...p, laundry: false })) : pieces
+  const gap = wardrobeGap(owned)
+  const laundry = dirty && (!gap || pieces.every((p) => p.laundry))
+  const check = !!wardrobe && (existing || laundry)
+  const example = !!pieces.length && !isPersonal(pieces[0])
+  const action = !example && gap?.action
+  let title = 'Build a look'
+  let body = 'Pick a dress and shoes, or a top, bottoms and shoes.'
+  if (existing) {
+    title = 'Check your plan'
+    body = hint ?? 'Check the items in your planned outfit.'
+  } else if (laundry) {
+    title = 'Check the laundry'
+    body = 'Mark pieces clean to use them in your plans.'
+  } else if (action && basics) {
+    title = 'Finish this look'
+    body =
+      small && !minimal
+        ? 'Pick pieces you own.\nNo photos needed.'
+        : 'Pick pieces you own. No photos needed.'
+  } else if (!example && pieces.length) {
+    body = gap?.hint ?? hint ?? body
+  }
+  const preview: Data['items'] = []
+  if (!check && !example && !minimal) {
+    for (const item of pieces) {
+      if (item.laundry || preview.some((p) => p.category === item.category)) continue
+      preview.push(item)
+      if (preview.length === 2) break
+    }
+  }
+  const Icon = laundry ? WashingMachine : Shirt
+  const label = check ? 'View wardrobe' : action || (basics ? 'Pick basics' : 'Add clothes')
+  const frame = { width: small ? 70 : 106, height: small ? 64 : 86, borderRadius: 13 }
+  return (
+    <View
+      style={{
+        backgroundColor: tile,
+        borderRadius: 18,
+        gap: short ? 9 : 14,
+        padding: short ? 10 : small ? 14 : 20,
+      }}
+    >
+      <View style={[row, { gap: small ? 12 : 16 }]}>
+        {!minimal &&
+          (preview.length === 1 ? (
+            <View style={[frame, { padding: 8, backgroundColor: lilac }]}>
+              <Photo item={preview[0]} shadow />
+            </View>
+          ) : preview.length ? (
+            <Collage items={preview} style={frame} />
+          ) : (
+            <View
+              style={[
+                center,
+                { width: small ? 50 : 64, aspectRatio: 1, borderRadius: 32, backgroundColor: lilac },
+              ]}
+            >
+              <Icon size={small ? 23 : 28} strokeWidth={1.7} color={accent} />
+            </View>
+          ))}
+        <View style={{ flex: 1, gap: 4 }}>
+          {!minimal && (
+            <T f="h" size={small ? 20 : 25}>
+              {title}
+            </T>
+          )}
+          <T color={muted} size={small ? 14 : 15} style={{ lineHeight: short ? 18 : 20 }}>
+            {body}
+          </T>
+        </View>
+      </View>
+      <View style={[row, { gap: 8 }]}>
+        <Action
+          label={label}
+          style={{ flex: 1, height: short ? 42 : small ? 44 : 48, paddingHorizontal: short ? 8 : 17 }}
+          on={() => {
+            close?.()
+            if (check) wardrobe()
+            else if (basics) basics(example ? undefined : gap?.category)
+            else add?.()
+          }}
+        />
+        {remove}
+      </View>
+    </View>
+  )
+}
+
+export function WeekPlanner({
+  data: current,
+  onPacking,
+  open,
+  generate,
+  remove,
+  save,
+  add,
+  basics,
+  wardrobe,
+  forecast,
+}: Props) {
+  const { width, height } = useWindowDimensions()
+  const small = width < 600
+  // Checking a suitcase item must not regenerate the week and undo a manual refresh.
+  const {
+    items,
+    plan,
+    saved: favoriteLooks,
+    weather,
+    ratings,
+    preference,
+    firstDay,
+    name,
+    occasion,
+  } = current
+  const data = useMemo<Data>(
+    () => ({
+      items,
+      plan,
+      saved: favoriteLooks,
+      weather,
+      ratings,
+      preference,
+      firstDay,
+      name,
+      occasion,
+    }),
+    [items, plan, favoriteLooks, weather, ratings, preference, firstDay, name, occasion],
+  )
+  const sample = useMemo(() => !items.some(isPersonal), [items])
+  const trips = Array.isArray(current.packing) ? current.packing.filter(validTrip) : []
+  const [{ date, trip }, focus] = useState<{ date: string; trip?: DateRange }>(() => {
+    const today = localDate()
+    const recent = trips.find((t) => t.sample === sample && offset(t.start, t.count - 1) >= today)
+    if (recent) return { date: recent.start, trip: { start: recent.start, count: recent.count } }
+    return {
+      date:
+        Object.keys(data.plan)
+          .sort()
+          .find((d) => d >= today) ?? today,
+    }
+  })
+  // Browsing Thursday's outfit shouldn't start a second suitcase on Thursday.
+  // Keep the selected date independent from the trip's start and duration.
+  function select(next: string) {
+    const prior =
+      trip && includesDay(trip, next)
+        ? trip
+        : trips.find((t) => t.sample === sample && includesDay(t, next))
+    focus({ date: next, trip: prior && { start: prior.start, count: prior.count } })
+  }
+  function selectRange(range: DateRange) {
+    focus({ date: includesDay(range, date) ? date : range.start, trip: range })
+  }
+  const [mode, show] = useState<'week' | 'saved'>()
+  const range = trip && (mode !== 'week' || trip.start === date) ? trip : { start: date, count: 7 }
+  const preview = useMemo(
+    () => planWeek(data, [{ date, occasion: defaultOccasion(date) }]),
+    [data, date],
+  )
+  const day = preview.days[0]
+  const look = day?.look
+  const short = shortPlanner(width, height)
+  const sideways = short && width >= 460
+  const compact = width < 880 || sideways
+  const earlyAction = compact && height < 720
+  const topPacking = !small || (sideways && width >= 530)
+  const existing = !!data.plan[date]
+  const saved = daysFrom(range.start, range.count).some((d) => data.plan[d])
+  const addLook = look && !existing && (
+    <Action
+      label="Add to planner"
+      on={() => save({ [date]: look })}
+      style={{ height: 44, paddingHorizontal: sideways ? 9 : 13 }}
+    />
+  )
+  const removeLook = existing && (
+    <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
+  )
+  const packing = saved && (
+    <Tap label="Packing list" on={() => show('saved')} style={link}>
+      <Luggage size={17} color={accent} />
+      <T f="s" size={14} color={accent}>
+        Packing list
+      </T>
+    </Tap>
+  )
+  return (
+    <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
+      <View style={[spread, { gap: 8 }]}>
+        <T
+          f="h"
+          size={small ? (width < 365 ? 24 : 30) : width < 670 ? 35 : 43}
+          style={{ flexShrink: 1 }}
+        >
+          Outfit planner
+        </T>
+        <View style={[row, { gap: 22 }]}>
+          {topPacking && packing}
+          <Action
+            label="Plan my week"
+            on={() => show('week')}
+            icon={width < 410 ? undefined : Sparkles}
+            style={{ height: small ? 43 : 48, paddingHorizontal: small ? 12 : 20 }}
+          />
+        </View>
+      </View>
+      <View
+        style={{
+          flexDirection: compact && !sideways ? 'column' : 'row',
+          alignItems: compact ? 'stretch' : 'flex-start',
+          gap: short ? 12 : small ? 14 : 32,
+        }}
+      >
+        {compact ? (
+          <View style={sideways && { flex: 1 }}>
+            <WeekStrip data={data} date={date} select={select} />
+          </View>
+        ) : (
+          <View style={[panel, { padding: 24, width: '41%' }]}>
+            <Calendar key={date.slice(0, 7)} data={data} selected={date} on={select} />
+          </View>
+        )}
+        <View style={{ flexGrow: 1, flexBasis: compact && !sideways ? 'auto' : 0, gap: short ? 8 : 14 }}>
+          {(!short || look) && (
+            <View style={[spread, { gap: 8 }]}>
+              <View style={{ flexShrink: 1 }}>
+                <T f="h" size={small || sideways ? 22 : 27}>
+                  {sideways && width < 560
+                    ? shortDate(date)
+                    : width < 370 || sideways || (earlyAction && width < 530 && addLook)
+                      ? weekday(date) + ', ' + shortDate(date)
+                      : longDate(date)}
+                </T>
+                {earlyAction && preview.sample && addLook && (
+                  <T f="s" color={accent} size={13}>
+                    Sample look
+                  </T>
+                )}
+              </View>
+              {existing
+                ? removeLook
+                : earlyAction
+                  ? addLook
+                  : look && (
+                      <T f="s" color={accent} size={13}>
+                        {preview.sample ? 'Sample look' : 'Suggested'}
+                      </T>
+                    )}
+            </View>
+          )}
+          {look ? (
+            <>
+              <Tap label={look.title} on={() => open(look, date)}>
+                <Collage
+                  items={day.pieces}
+                  style={{
+                    width: '100%',
+                    aspectRatio: !small || sideways ? 1.92 : earlyAction ? 1.75 : 1.4,
+                    borderRadius: 20,
+                  }}
+                />
+              </Tap>
+              <View style={[spread, { gap: 12 }]}>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T f="h" size={small ? 23 : 26}>
+                    {look.title}
+                  </T>
+                  <T color={muted} size={14}>
+                    {look.occasion} · {countLabel(day.pieces.length, 'piece')}
+                  </T>
+                </View>
+                {!earlyAction && addLook}
+                {!topPacking && existing && packing}
+              </View>
+              <T color={muted} style={{ lineHeight: 22 }}>
+                {look.story}
+              </T>
+            </>
+          ) : (
+            <PlannerPrompt
+              data={data}
+              existing={existing}
+              hint={day?.hint ?? preview.hint}
+              add={add ?? (() => generate(date))}
+              basics={basics}
+              wardrobe={wardrobe}
+              remove={short && removeLook}
+            />
+          )}
+          <View style={[spread, { gap: 6 }]}>
+            {look && !existing && (
+              <Tap label="Pick an outfit" on={() => generate(date)} style={link}>
+                <T f="s" size={14} color={accent}>
+                  Pick an outfit
+                </T>
+                <ChevronRight size={16} color={accent} />
+              </Tap>
+            )}
+            {!topPacking && !(look && existing) && packing}
+          </View>
+        </View>
+      </View>
+      {mode && (
+        <WeekEditor
+          data={data}
+          start={range.start}
+          count={range.count}
+          packing={trips}
+          onRange={mode === 'week' ? (trip) => focus({ date: trip.start, trip }) : selectRange}
+          onPacking={(next, range) => {
+            selectRange(range)
+            onPacking(next)
+          }}
+          savedOnly={mode === 'saved'}
+          forecast={forecast}
+          add={add}
+          basics={basics}
+          wardrobe={wardrobe}
+          close={() => show(undefined)}
+          save={(entries, start, length) => {
+            focus({ date: start, trip: { start, count: length } })
+            show(undefined)
+            save(entries)
+          }}
+        />
+      )}
+    </View>
+  )
+}
+
+type EditorProps = Pick<Props, 'data' | 'add' | 'basics' | 'wardrobe' | 'forecast'> & {
+  start: string
+  count: number
+  packing: Trip[]
+  onRange: (range: DateRange) => void
+  onPacking: (next: Data['packing'], range: Settings['range']) => void
+  savedOnly: boolean
+  close: () => void
+  save: (entries: Record<string, Look>, start: string, count: number) => void
+}
+
+type Destination = { city: string; days: Forecast }
+type Settings = {
+  range: DateRange
+  reuse: boolean
+  destination?: Destination
+  defaults?: Occasion
+  byDate: Record<string, Occasion>
+}
+type Page = 'week' | 'dates' | 'occasions' | 'weather' | 'look' | 'packing'
+
+function WeekEditor({
+  data,
+  packing,
+  onRange,
+  onPacking,
+  start,
+  count,
+  savedOnly,
+  add,
+  basics,
+  wardrobe,
+  forecast,
+  close,
+  save,
+}: EditorProps) {
+  const { width } = useWindowDimensions()
+  const small = width < 600
+  const [settings, configure] = useState<Settings>({ range: { start, count }, reuse: false, byDate: {} })
+  const { range, reuse, destination, defaults, byDate } = settings
+  const [page, show] = useState<Page>(savedOnly ? 'packing' : 'week')
+  const [chosen, setChosen] = useState<string>()
+  const [adjusted, adjust] = useState<{ source: WeekPlan; plan: WeekPlan }>()
+
+  const source = useMemo(
+    () =>
+      planWeek(
+        data,
+        daysFrom(range.start, range.count)
+          .filter((date) => !savedOnly || data.plan[date])
+          .map((date) => ({
+            date,
+            occasion: byDate[date] ?? defaults ?? defaultOccasion(date),
+            weather: destination?.days[date],
+          })),
+        { reuse },
+      ),
+    [data, range, defaults, byDate, destination, reuse, savedOnly],
+  )
+
+  // An individual edit preserves the other six looks. A new range, wardrobe or
+  // forecast requires a fresh plan, including any dates already on the calendar.
+  const plan = adjusted?.source === source ? adjusted.plan : source
+  function update(changes: Partial<Settings>) {
+    // Keep individual occasion choices across a trip or forecast change.
+    const choices = { ...byDate }
+    for (const d of plan.days) if (!d.existing) choices[d.date] = d.occasion
+    configure({ ...settings, byDate: choices, ...changes })
+    adjust(undefined)
+  }
+  const day = plan.days.find((d) => d.date === chosen)
+  const toSave: Record<string, Look> = {}
+  for (const d of plan.days) if (d.look && !d.existing) toSave[d.date] = d.look
+  const n = Object.keys(toSave).length
+  const existing = plan.days.filter((d) => d.existing).length
+  const available = plan.days.filter((d) => d.look).length
+  const highs = plan.days.filter((d) => destination?.days[d.date]).length
+  const back = () => show(savedOnly ? 'packing' : 'week')
+  const changeDay = (date: string, occasion?: Occasion) =>
+    adjust({ source, plan: refreshDay(data, plan, date, occasion) })
+  const openDay = (date: string | undefined, target: 'look' | 'occasions') => {
+    setChosen(date)
+    show(target)
+  }
+  const dates = (
+    <Tap label="Change dates" on={() => show('dates')} style={link}>
+      <CalendarDays size={17} color={ink} />
+      <T f="s" size={small ? 14 : 15}>
+        {rangeLabel(range.start, range.count)}
+      </T>
+      <ChevronDown size={16} color={muted} />
+    </Tap>
+  )
+  if (page === 'dates')
+    return (
+      <Dates
+        data={data}
+        start={range.start}
+        count={range.count}
+        close={back}
+        apply={(start, count) => {
+          if (start !== range.start || count !== range.count) {
+            update({ range: { start, count } })
+            if (savedOnly && daysFrom(start, count).some((d) => data.plan[d])) onRange({ start, count })
+          }
+          back()
+        }}
+      />
+    )
+  if (page === 'weather' && forecast)
+    return (
+      <WeatherPicker
+        data={data}
+        range={range}
+        current={destination}
+        forecast={forecast}
+        close={back}
+        apply={(next) => {
+          update({ destination: next })
+          back()
+        }}
+      />
+    )
+  if (page === 'occasions')
+    return (
+      <Sheet title={chosen ? longDate(chosen) : 'Set all occasions'} close={back}>
+        {!chosen && <T color={muted}>This applies to open days. Existing plans stay in place.</T>}
+        <Choice
+          list={chosen ? occasions : ['Workdays & weekends', ...occasions]}
+          value={day?.occasion ?? defaults ?? 'Workdays & weekends'}
+          on={(occasion: Occasion | 'Workdays & weekends') => {
+            if (chosen && occasion !== 'Workdays & weekends') {
+              if (day?.occasion !== occasion) changeDay(chosen, occasion)
+            } else {
+              update({ defaults: occasion === 'Workdays & weekends' ? undefined : occasion, byDate: {} })
+            }
+            back()
+          }}
+        />
+      </Sheet>
+    )
+  if (page === 'look' && day?.look)
+    return (
+      <Sheet title={longDate(day.date)} close={back}>
+        <Collage items={day.pieces} style={{ width: '100%', aspectRatio: 1.4, borderRadius: 18 }} />
+        <View style={{ gap: 7 }}>
+          <T size={24} f="h">
+            {day.look.title}
+          </T>
+          <T color={muted} style={{ lineHeight: 22 }}>
+            {day.look.story}
+          </T>
+          <T size={14} f="m">
+            {day.pieces.map((p) => p.name).join(' · ')}
+          </T>
+        </View>
+        {!!day.alternatives.length && (
+          <Action
+            label={'Refresh ' + day.date}
+            caption="Try another look"
+            icon={RefreshCw}
+            secondary
+            on={() => changeDay(day.date)}
+          />
+        )}
+        <Action label="Back to week" on={back} />
+      </Sheet>
+    )
+  if (page === 'packing')
+    return (
+      <Sheet title="Packing list" width={630} close={savedOnly ? close : back}>
+        <Packing
+          plan={plan}
+          range={range}
+          packing={packing}
+          onPacking={onPacking}
+          dates={savedOnly ? dates : undefined}
+          done={savedOnly ? close : back}
+        />
+      </Sheet>
+    )
+  const columns = Math.min(range.count, width < 640 ? 2 : width < 890 ? 3 : 4)
+  const missing = !available
+  const horizontal = columns > 2 && width >= 735
+  const packLight = n > 0 && range.count > 1 && (
+    <Tap
+      label="Pack light"
+      selected={reuse}
+      on={() => update({ reuse: !reuse })}
+      style={[
+        link,
+        { borderRadius: 22, paddingHorizontal: small ? 11 : 15, backgroundColor: reuse ? ink : tile },
+      ]}
+    >
+      {reuse ? <Check color={paper} size={17} /> : <Luggage color={ink} size={17} />}
+      <T size={14} f="s" color={reuse ? paper : ink}>
+        Pack light
+      </T>
+    </Tap>
+  )
+  const weather = (
+    <View style={[row, { gap: 6, flexShrink: 1 }]}>
+      {forecast ? <CloudSun color={accent} size={17} /> : <Sky weather={data.weather} size={19} />}
+      <T size={14} f="m" color={forecast ? accent : muted} lines={1} style={{ flexShrink: 1 }}>
+        {destination?.city ?? (forecast ? 'Use forecast' : Math.round(data.weather.temp) + '°C setting')}
+      </T>
+      {!!forecast && <ChevronDown size={15} color={accent} />}
+    </View>
+  )
+  return (
+    <Sheet title="Plan my week" close={close} width={columns === 1 ? 480 : columns === 2 ? 590 : 940}>
+      <View style={{ gap: 6 }}>
+        <View style={horizontal ? [row, { gap: 28 }] : { gap: 3 }}>
+          <View style={[spread, { gap: 6 }]}>
+            {dates}
+            {!horizontal && packLight}
+          </View>
+          {n > 0 && (
+            <View style={[spread, { gap: 6 }, horizontal && { flex: 1 }]}>
+              {forecast ? (
+                <Tap
+                  label="Use forecast"
+                  on={() => show('weather')}
+                  style={{ minHeight: 40, justifyContent: 'center', flexShrink: 1 }}
+                >
+                  {weather}
+                </Tap>
+              ) : (
+                weather
+              )}
+              {range.count > 1 && (
+                <Tap label="Set all occasions" on={() => openDay(undefined, 'occasions')} style={link}>
+                  <T size={14} f="s" color={accent}>
+                    Set all occasions
+                  </T>
+                  <ChevronDown size={15} color={accent} />
+                </Tap>
+              )}
+            </View>
+          )}
+          {horizontal && packLight}
+        </View>
+        {destination && (
+          <T color={muted} size={13}>
+            {highs ? 'Daytime highs from Open-Meteo.' : 'No forecast for these dates.'}
+            {highs < plan.days.length
+              ? ' Dates without a forecast use your ' + Math.round(data.weather.temp) + '°C setting.'
+              : ''}
+          </T>
+        )}
+        {reuse && !!packLight && (
+          <T color={muted} size={13}>
+            Rewear versatile pieces to pack fewer items.
+          </T>
+        )}
+      </View>
+      {missing ? (
+        <PlannerPrompt
+          data={data}
+          existing={!!existing}
+          hint={plan.days.find((d) => d.existing)?.hint ?? plan.hint}
+          add={add}
+          basics={basics}
+          wardrobe={wardrobe}
+          close={() => {
+            // Resume the chosen trip after the user picks missing basics.
+            if (range.start !== start || range.count !== count) onRange(range)
+            close()
+          }}
+        />
+      ) : (
+        <>
+          {plan.hint && (
+            <T size={14} color={muted}>
+              {plan.hint}
+            </T>
+          )}
+          <View style={{ gap: 14 }}>
+            {Array.from({ length: Math.ceil(plan.days.length / columns) }, (_, i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: small ? 10 : 16 }}>
+                {Array.from({ length: columns }, (_, j) => {
+                  const index = i * columns + j
+                  const day = plan.days[index]
+                  return day ? (
+                    <DayCard
+                      key={day.date}
+                      day={day}
+                      tint={index}
+                      preview={() => openDay(day.date, 'look')}
+                      change={() => openDay(day.date, 'occasions')}
+                      refresh={() => changeDay(day.date)}
+                      high={destination?.days[day.date]}
+                    />
+                  ) : (
+                    <View key={index} style={{ flex: 1 }} />
+                  )
+                })}
+              </View>
+            ))}
+          </View>
+          <SheetFooter>
+            <View style={{ gap: 9 }}>
+              <T size={13} color={muted} style={{ textAlign: 'center' }}>
+                {plan.sample ? 'Sample wardrobe · ' : ''}
+                {countLabel(plan.packed.length, 'piece')}
+                {existing
+                  ? ' · ' + existing + ' already planned'
+                  : ' for ' + countLabel(available, 'day')}
+              </T>
+              <View style={[row, { gap: 10 }]}>
+                {!!plan.packed.length && (
+                  <Action
+                    label="Packing list"
+                    icon={small ? undefined : Luggage}
+                    on={() => show('packing')}
+                    secondary
+                    style={{ flex: 1, paddingHorizontal: 6 }}
+                  />
+                )}
+                <Action
+                  label={n ? 'Save ' + countLabel(n, 'outfit') : 'Done'}
+                  on={n ? () => save(toSave, range.start, range.count) : close}
+                  style={{ flex: 1.1, paddingHorizontal: 6 }}
+                />
+              </View>
+            </View>
+          </SheetFooter>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+function DayCard({
+  day,
+  tint,
+  preview,
+  change,
+  refresh,
+  high,
+}: {
+  day: WeekDay
+  tint: number
+  preview: () => void
+  change: () => void
+  refresh: () => void
+  high?: Weather
+}) {
+  const { date, look, existing } = day
+  return (
+    <View style={{ flex: 1, gap: 5 }}>
+      <View style={[spread, { gap: 3, minHeight: 21 }]}>
+        <T size={14} f="s" lines={1} style={{ flexShrink: 1 }}>
+          {weekday(date)} {dateOf(date).getDate()}
+        </T>
+        {high && (
+          <View style={[row, { gap: 3 }]}>
+            <Sky weather={high} size={16} />
+            <T f="m" size={13}>
+              {Math.round(high.temp)}°C
+            </T>
+          </View>
+        )}
+      </View>
+      {look ? (
+        <Tap label={'Preview ' + date} on={preview}>
+          <Collage
+            items={day.pieces}
+            tint={tint}
+            style={{ width: '100%', aspectRatio: 1.55, borderRadius: 14 }}
+          />
+        </Tap>
+      ) : (
+        <View style={[center, { flexGrow: 1, padding: 10, borderRadius: 14, backgroundColor: tile }]}>
+          <T size={13} color={muted} style={{ textAlign: 'center' }}>
+            {day.hint}
+          </T>
+        </View>
+      )}
+      {existing ? (
+        <View style={link}>
+          <LockKeyhole size={14} color={muted} />
+          <T size={13} color={muted} f="m" lines={1}>
+            Planned
+          </T>
+        </View>
+      ) : (
+        <View style={[spread, { gap: 2 }]}>
+          <Tap
+            label={'Change occasion for ' + date}
+            on={change}
+            style={[link, { flexShrink: 1, gap: 3 }]}
+          >
+            <T size={14} f="m" lines={1} style={{ flexShrink: 1 }}>
+              {day.occasion}
+            </T>
+            <ChevronDown size={14} color={muted} />
+          </Tap>
+          {!!day.alternatives.length && (
+            <Round label={'Refresh ' + date} icon={RefreshCw} size={34} glyph={15} on={refresh} />
+          )}
+        </View>
+      )}
+    </View>
+  )
+}
+
+function Dates({
+  data,
+  start,
+  count,
+  close,
+  apply,
+}: Pick<EditorProps, 'data' | 'start' | 'count' | 'close'> & {
+  apply: (start: string, count: number) => void
+}) {
+  const [date, select] = useState(start)
+  const [length, setLength] = useState(count)
+  const { width, height } = useWindowDimensions()
+  const safe = useSafeAreaInsets()
+  const sideways = height < 540 && width >= 460
+  const split = sideways && width < 530
+  const mobile = width < 600
+  // Budget for the sheet heading and padding, plus the fixed duration and
+  // apply controls in portrait. On very short phones, open the full month
+  // through the week strip instead of shrinking the dates into tiny buttons.
+  const room =
+    Math.floor(height * 0.91) - (sideways ? (mobile ? 116 : 102) : 252 + (mobile ? safe.bottom : 0))
+  const calendar =
+    split || room < (sideways ? 214 : 245) ? (
+      <WeekStrip data={data} date={date} duration={length} select={select} />
+    ) : (
+      <Calendar data={data} selected={date} duration={length} on={select} maxHeight={room} />
+    )
+  const controls = (
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 8 }}>
+        <View accessibilityLiveRegion="polite" style={[spread, { flexWrap: 'wrap', gap: 4 }]}>
+          <T f="s">{split ? 'Days' : 'Number of days'}</T>
+          <T color={muted} size={14}>
+            {rangeLabel(date, length)}
+          </T>
+        </View>
+        <View style={{ gap: 5 }}>
+          {(split
+            ? [
+                [1, 2, 3, 4],
+                [5, 6, 7],
+              ]
+            : [[1, 2, 3, 4, 5, 6, 7]]
+          ).map((choices) => (
+            <View key={choices[0]} style={[row, { gap: 5 }]}>
+              {choices.map((n) => (
+                <Tap
+                  key={n}
+                  label={countLabel(n, 'day')}
+                  selected={n === length}
+                  on={() => setLength(n)}
+                  style={[
+                    center,
+                    {
+                      flex: 1,
+                      height: split ? 40 : 42,
+                      borderRadius: 12,
+                      backgroundColor: n === length ? ink : tile,
+                    },
+                  ]}
+                >
+                  <T f="s" color={n === length ? paper : ink}>
+                    {n}
+                  </T>
+                </Tap>
+              ))}
+            </View>
+          ))}
+        </View>
+      </View>
+      <Action label="Apply dates" on={() => apply(date, length)} style={{ height: 46 }} />
+    </View>
+  )
+  return (
+    <Sheet title="Choose a start date" close={close} width={sideways ? 700 : 478}>
+      {sideways ? (
+        <View style={[row, { gap: split ? 12 : 22 }]}>
+          <View style={{ flex: 1.1 }}>{calendar}</View>
+          <View style={{ flex: 1 }}>{controls}</View>
+        </View>
+      ) : (
+        <>
+          {calendar}
+          <SheetFooter>{controls}</SheetFooter>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+function WeatherPicker({
+  data,
+  range,
+  forecast,
+  current,
+  close,
+  apply,
+}: {
+  data: Data
+  range: { start: string; count: number }
+  forecast: NonNullable<Props['forecast']>
+  current?: Destination
+  close: () => void
+  apply: (next?: Destination) => void
+}) {
+  const [city, setCity] = useState(current?.city ?? data.weather.city ?? '')
+  const [loading, busy] = useState(false)
+  const [error, warn] = useState('')
+  const request = React.useRef(0)
+  async function load() {
+    const id = ++request.current
+    busy(true)
+    warn('')
+    try {
+      const days = await forecast(city.trim())
+      if (id !== request.current) return
+      const first = daysFrom(range.start, range.count).find((date) => days[date])
+      if (!first) warn('No forecast for these dates yet. Try dates in the next 14 days.')
+      else apply({ city: days[first].city || city.trim(), days })
+    } catch {
+      if (id === request.current) warn('Couldn’t load the forecast. Check the city or try again later.')
+    } finally {
+      if (id === request.current) busy(false)
+    }
+  }
+  function cancel() {
+    request.current++
+    busy(false)
+    warn('')
+  }
+  return (
+    <Sheet
+      title="Weather for your week"
+      close={() => {
+        cancel()
+        close()
+      }}
+    >
+      <T color={muted} style={{ lineHeight: 22 }}>
+        Use daytime highs from Open-Meteo for the next 14 days. Your usual weather setting stays the
+        same.
+      </T>
+      <Field
+        label="City"
+        text="e.g. Lisbon"
+        value={city}
+        on={(name) => {
+          cancel()
+          setCity(name)
+        }}
+      />
+      {!!error && <T color="#963d4b">{error}</T>}
+      <Action
+        label={loading ? 'Checking forecast…' : 'Use forecast'}
+        icon={CloudSun}
+        disabled={loading || !city.trim()}
+        on={load}
+      />
+      {!!current && (
+        <Action
+          label="Use my weather setting"
+          secondary
+          on={() => {
+            cancel()
+            apply()
+          }}
+        />
+      )}
+    </Sheet>
+  )
+}
+
+function Packing({
+  plan,
+  range,
+  packing,
+  onPacking,
+  dates,
+  done,
+}: Pick<EditorProps, 'packing' | 'onPacking'> & {
+  plan: WeekPlan
+  range: Settings['range']
+  dates?: React.ReactNode
+  done: () => void
+}) {
+  const [reset, remember] = useState<{ plan: WeekPlan; checked: string[] }>()
+  const undo = reset?.plan === plan ? reset.checked : undefined
+  const days = plan.days.filter((d) => d.look)
+  const skipped = plan.days.filter((d) => !d.look)
+  const matches = (t: Trip) =>
+    t.sample === plan.sample && t.start === range.start && t.count === range.count
+  const prior = packing.find(matches)
+  const checked = prior?.checked.filter((id) => plan.packed.some((p) => p.id === id)) ?? []
+  const packed = checked.length
+  function check(next: string[]) {
+    const remaining = packing.filter((t) => !matches(t))
+    if (next.length) {
+      const looks: Trip['days'] = {}
+      for (const d of days) if (d.look) looks[d.date] = d.look.ids
+      remaining.unshift({ ...range, sample: plan.sample, days: looks, checked: next })
+    }
+    remember(undefined)
+    onPacking(remaining.length ? remaining : undefined, range)
+  }
+  return (
+    <>
+      <View style={{ gap: 10 }}>
+        <View style={[spread, { gap: 6 }]}>
+          {dates ?? <T f="s">{countLabel(days.length, 'outfit')}</T>}
+          {!!plan.packed.length && (
+            <View accessibilityLiveRegion="polite">
+              <T size={14} f="s" color={accent}>
+                {packed} of {plan.packed.length} packed
+              </T>
+            </View>
+          )}
+        </View>
+        {!!plan.packed.length && (
+          <View style={{ height: 6, backgroundColor: lilac, borderRadius: 6 }}>
+            <View
+              style={{
+                height: 6,
+                backgroundColor: accent,
+                borderRadius: 6,
+                width: `${(packed / plan.packed.length) * 100}%`,
+              }}
+            />
+          </View>
+        )}
+        {!!days.length && (
+          <T size={14} color={muted}>
+            {plan.sample ? 'Sample wardrobe · ' : ''}
+            {days.length === 1 || offset(days[0].date, days.length - 1) === days[days.length - 1].date
+              ? dates
+                ? countLabel(days.length, 'outfit')
+                : rangeLabel(days[0].date, days.length)
+              : days.map((d) => shortDate(d.date)).join(' · ')}
+          </T>
+        )}
+        {!plan.days.length && (
+          <T color={muted}>No outfits planned for these dates. Choose a different range.</T>
+        )}
+        {days.some((d) => !d.existing) && (
+          <T color={muted} size={14}>
+            Save your outfits to reopen this list from the planner.
+          </T>
+        )}
+        {days.length
+          ? skipped.map((day) => (
+              <T key={day.date} size={14} color={muted}>
+                {shortDate(day.date)} · {day.hint}
+              </T>
+            ))
+          : [...new Set(skipped.map((day) => day.hint))].map((hint) => (
+              <T key={hint} color={muted}>
+                {hint}
+              </T>
+            ))}
+      </View>
+      {categories.map((category) => {
+        const items = plan.packed.filter((p) => p.category === category)
+        if (!items.length) return null
+        return (
+          <View key={category} style={{ gap: 4 }}>
+            <T f="s" size={16}>
+              {category}
+            </T>
+            {items.map((item) => {
+              const selected = checked.includes(item.id)
+              const worn = days.filter((d) => d.look?.ids.includes(item.id))
+              return (
+                <Tap
+                  key={item.id}
+                  label={(selected ? 'Unpack ' : 'Pack ') + item.name}
+                  selected={selected}
+                  on={() =>
+                    check(selected ? checked.filter((id) => id !== item.id) : [...checked, item.id])
+                  }
+                  style={[row, { gap: 12, paddingVertical: 5, borderRadius: 12 }]}
+                  hover={{ backgroundColor: tile }}
+                >
+                  <View
+                    style={{
+                      width: 56,
+                      height: 54,
+                      borderRadius: 12,
+                      padding: 5,
+                      backgroundColor: tile,
+                    }}
+                  >
+                    <Photo item={item} />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <T f="m" color={selected ? muted : ink}>
+                      {item.name}
+                    </T>
+                    <T size={13} color={muted}>
+                      {worn.map((d) => weekday(d.date)).join(' · ')}
+                    </T>
+                  </View>
+                  <View
+                    style={[
+                      center,
+                      {
+                        height: 25,
+                        width: 25,
+                        borderRadius: 9,
+                        borderWidth: 1,
+                        borderColor: selected ? accent : '#c7c1ce',
+                        backgroundColor: selected ? accent : paper,
+                      },
+                    ]}
+                  >
+                    {selected && <Check size={17} color={paper} />}
+                  </View>
+                </Tap>
+              )
+            })}
+          </View>
+        )
+      })}
+      <SheetFooter>
+        <View style={[row, { gap: 10 }]}>
+          {!!plan.packed.length && (
+            <Tap
+              label={undo ? 'Undo packing reset' : 'Reset packing list'}
+              disabled={!undo && !packed}
+              on={() => {
+                if (undo) check(undo)
+                else {
+                  check([])
+                  remember({ plan, checked })
+                }
+              }}
+              style={[link, center, { flex: 1, height: 50 }]}
+            >
+              {undo ? <Undo2 size={16} color={accent} /> : <RotateCcw size={16} color={muted} />}
+              <View accessibilityLiveRegion="polite">
+                <T size={14} f="s" color={undo ? accent : muted}>
+                  {undo ? 'Cleared · Undo' : 'Reset'}
+                </T>
+              </View>
+            </Tap>
+          )}
+          <Action
+            label={dates ? 'Done' : 'Back to week'}
+            on={done}
+            style={{ flex: 1.15, paddingHorizontal: 6 }}
+          />
+        </View>
+      </SheetFooter>
+    </>
+  )
+}

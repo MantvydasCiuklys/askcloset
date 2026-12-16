@@ -22,7 +22,6 @@ import {
 } from './ui'
 import { basicColors } from './basicColors'
 import {
-  basicCatalog,
   suggestedBasics,
   basicKey,
   basicName,
@@ -33,7 +32,13 @@ import {
   type BasicChoice,
 } from './basics.ts'
 
-type Props = { candidate?: Piece; owned: Piece[]; onBatch: (items: Piece[]) => void; back: () => void }
+type Props = {
+  candidate?: Piece
+  initialCategory?: Category
+  owned: Piece[]
+  onBatch: (items: Piece[]) => void
+  back: () => void
+}
 type Filter = Category | 'All'
 const filters: Filter[] = [
   'All',
@@ -276,18 +281,18 @@ function Palette({
   )
 }
 
-export function Basics({ owned, back, onBatch, candidate }: Props) {
+export function Basics({ owned, back, onBatch, candidate, initialCategory }: Props) {
   const { width, height } = useWindowDimensions()
   const short = height < 460
   const compact = width < 420 || short
   const cols = width < 360 ? 2 : width < 530 ? 3 : 4
   const gap = compact ? 10 : 14
-  const [filter, setFilter] = useState<Filter>('All')
+  const [filter, setFilter] = useState<Filter>(initialCategory ?? 'All')
   const [choices, setChoices] = useState<BasicChoice[]>([])
   const [editing, edit] = useState<Basic>()
   const existing = useMemo(() => ownedBasicKeys(owned), [owned])
   const suggestions = useMemo(() => suggestedBasics(owned, candidate), [owned, candidate])
-  const items = filter === 'All' ? suggestions : basicCatalog.filter((b) => b.category === filter)
+  const items = filter === 'All' ? suggestions : suggestions.filter((b) => b.category === filter)
   function colorsFor(b: Basic) {
     return choices.filter((x) => x.template === b.template).map((x) => x.color)
   }
@@ -318,11 +323,13 @@ export function Basics({ owned, back, onBatch, candidate }: Props) {
             (candidate ? (
               <>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <T f="s" size={14} lines={1}>
+                  <T f="s" size={14} lines={2}>
                     Checking {candidate.name}
                   </T>
                   <T size={13} color={muted}>
-                    Pick what you own to see how it pairs.
+                    {filter === candidate.category
+                      ? 'Pick similar pieces you own to compare.'
+                      : 'Pick what you own to see how it pairs.'}
                   </T>
                 </View>
                 <View
