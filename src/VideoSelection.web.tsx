@@ -8,11 +8,13 @@ import {
   Tap,
   accent,
   center,
+  ink,
   line,
   muted,
   row,
   spread,
   tile,
+  useSheetDismiss,
   useSheetPage,
 } from './ui'
 import { stamp } from './videoFrames'
@@ -29,14 +31,23 @@ type Props = {
 
 export function VideoSelection({ frames, change, toggle, pick, analyze, error }: Props) {
   const { width, height } = useWindowDimensions()
-  const [preview, open] = useState<number | 'discard'>()
+  const [preview, open] = useState<number>()
   useSheetPage(preview === undefined ? 'selection' : 'detail-' + preview, preview === undefined)
   const selected = frames.filter((s) => s.included)
-  const atLimit = selected.length >= photoLimit
-  const rows = Math.max(1, Math.ceil(frames.length / (frames.length <= 4 ? 2 : 3)))
+  const atLimit = frames.length >= photoLimit
+  const landscape = height < 510 && width >= 520
+  const columns =
+    frames.length === 1
+      ? 1
+      : frames.length > 6 && width >= 600
+        ? 4
+        : frames.length > 4 || (frames.length === 3 && width >= 400)
+          ? 3
+          : 2
+  const rows = Math.max(1, Math.ceil(frames.length / columns))
   const stillHeight = Math.min(
-    frames.length <= 2 ? 210 : 140,
-    Math.max(80, (height * 0.91 - 328) / rows - 44),
+    frames.length === 1 ? 280 : frames.length <= 2 ? 210 : 140,
+    Math.max(80, (height * 0.91 - (landscape ? 210 : 328)) / rows - 44),
   )
   const compact = width < 365
   const grid = useRef<HTMLDivElement>(null)
@@ -70,13 +81,20 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
       visibility.disconnect()
     }
   }, [frames, preview])
-  const more =
-    typeof IntersectionObserver === 'undefined' ? [] : selected.filter((s) => !seen.has(s.time))
+  const more = selected.filter((s) => !seen.has(s.time))
+  function closePreview() {
+    if (preview === undefined) return
+    mark((known) => new Set(known).add(frames[preview].time))
+    open(undefined)
+  }
+  useSheetDismiss(preview === undefined ? undefined : closePreview)
   function inspect(index: number) {
     if (pick) return pick(index)
     open(index)
   }
   function reveal() {
+    // Without visibility events, show each unseen photo before enabling Check.
+    if (typeof IntersectionObserver === 'undefined') return open(frames.indexOf(more[0]))
     const photo = grid.current?.querySelector('img[data-time="' + more[0].time + '"]')
     photo?.scrollIntoView({ block: 'center', inline: 'nearest' })
     if (!photo) return
@@ -88,27 +106,12 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
     }
     if (photo.getBoundingClientRect().height * 0.75 + 1 > limit) open(frames.indexOf(more[0]))
   }
-  if (preview === 'discard')
-    return (
-      <>
-        <T size={19} f="s">
-          Discard these photos?
-        </T>
-        <T color={muted}>These shots are only on this device. You’ll lose them if you start over.</T>
-        <Action label="Keep reviewing" on={() => open(undefined)} />
-        <Action label="Discard and start over" secondary danger on={change} />
-      </>
-    )
-  if (typeof preview === 'number') {
+  if (preview !== undefined) {
     const photo = frames[preview]
-    const close = () => {
-      mark((known) => new Set(known).add(photo.time))
-      open(undefined)
-    }
     return (
       <>
         <View style={[spread, { gap: 8 }]}>
-          <Tap label="Back to selection" on={close} style={[row, { gap: 6, minHeight: 40 }]}>
+          <Tap label="Back to selection" on={closePreview} style={[row, { gap: 6, minHeight: 44 }]}>
             <ArrowLeft size={17} color={accent} />
             <T color={accent} f="s" size={14}>
               Back to selection
@@ -135,7 +138,7 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
             label={photo.included ? 'Skip this photo' : 'Include this photo'}
             on={() => {
               toggle(preview)
-              close()
+              closePreview()
             }}
           />
         </SheetFooter>
@@ -144,45 +147,56 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
   }
   return (
     <>
-      <View style={{ gap: 12 }}>
+      <View style={{ gap: landscape ? 6 : 12 }}>
         <View style={spread}>
           <Tap
             label={pick ? 'Change video' : 'Start over'}
-            on={pick ? change : () => open('discard')}
-            style={[row, { gap: 5, minHeight: 38 }]}
+            on={change}
+            style={[row, { gap: 5, minHeight: 44 }]}
           >
             <ArrowLeft size={16} color={accent} />
             <T f="s" color={accent} size={14}>
               {pick ? 'Change video' : 'Start over'}
             </T>
           </Tap>
+          {landscape && !!frames.length && (
+            <T size={14} color={muted} style={{ textAlign: 'center', flexShrink: 1 }}>
+              {pick && atLimit ? 'Tap to skip · Change to replace' : 'Tap to include or skip'}
+            </T>
+          )}
           <T f="m" color={accent} size={14}>
             {selected.length} selected
           </T>
         </View>
-        <View style={{ gap: 5 }}>
-          <T f="s" size={19}>
-            {frames.length ? 'Choose photos to check' : 'Choose a clearer moment'}
-          </T>
-          <T color={muted} size={14} style={{ lineHeight: 20 }}>
-            {frames.length
-              ? 'Tap a photo to include or skip it.'
-              : 'No steady shots stood out. Pause the video on a clear view of one garment.'}
-          </T>
-        </View>
+        {(!landscape || !frames.length) && (
+          <View style={{ gap: 5 }}>
+            <T f="s" size={19}>
+              {frames.length ? 'Choose photos to check' : 'Choose a clearer moment'}
+            </T>
+            <T color={muted} size={14} style={{ lineHeight: 20 }}>
+              {!frames.length
+                ? 'Pause the video on a clear view of one garment.'
+                : pick && atLimit
+                  ? 'Tap to include or skip. Use Change to replace a photo.'
+                  : 'Keep one clear photo per piece. Tap to include or skip.'}
+            </T>
+          </View>
+        )}
         <div ref={grid} style={{ display: 'flex', flexWrap: 'wrap', rowGap: 6, marginInline: -4 }}>
           {frames.map((s, i) => (
             <View
               key={s.time}
               style={{
                 paddingHorizontal: 4,
-                width: frames.length <= 4 ? '50%' : '33.333%',
+                width:
+                  columns === 4 ? '25%' : columns === 3 ? '33.333%' : columns === 2 ? '50%' : '100%',
               }}
             >
               <Tap
                 selected={s.included}
                 label={(s.included ? 'Skip' : 'Include') + ' photo ' + (i + 1)}
                 on={() => toggle(i)}
+                hover={{ borderColor: s.included ? ink : accent }}
                 style={{
                   borderWidth: 1.5,
                   borderColor: s.included ? accent : line,
@@ -210,8 +224,9 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
                       position: 'absolute',
                       top: 6,
                       right: 6,
-                      width: 24,
+                      minWidth: 24,
                       height: 24,
+                      paddingHorizontal: s.included ? 0 : 7,
                       backgroundColor: s.included ? accent : 'white',
                       borderWidth: 1,
                       borderColor: s.included ? 'white' : line,
@@ -219,21 +234,31 @@ export function VideoSelection({ frames, change, toggle, pick, analyze, error }:
                     },
                   ]}
                 >
-                  {s.included && <Check size={15} color="white" />}
+                  {s.included ? (
+                    <Check size={15} color="white" />
+                  ) : (
+                    <T f="m" size={12} color={muted}>
+                      Skipped
+                    </T>
+                  )}
                 </View>
               </Tap>
               <Tap
                 label={(pick ? 'Change photo ' : 'View photo ') + (i + 1)}
                 on={() => inspect(i)}
-                style={[center, row, { gap: 4, minHeight: 35 }]}
+                style={[
+                  center,
+                  row,
+                  { gap: 6, minHeight: 44, flexWrap: 'wrap', alignContent: 'center' },
+                ]}
               >
                 {pick && !compact && (
                   <T color={muted} size={12}>
                     {stamp(s.time)}
                   </T>
                 )}
-                <T color={accent} f="s" size={12}>
-                  {!pick ? 'View' : compact ? 'Change' : 'Edit'}
+                <T color={accent} f="s" size={13}>
+                  {pick ? 'Change' : 'View'}
                 </T>
               </Tap>
             </View>

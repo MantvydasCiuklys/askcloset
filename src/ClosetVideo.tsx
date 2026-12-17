@@ -3,6 +3,7 @@ import { Action } from './ui'
 
 export type ClosetVideoProps = {
   back: () => void
+  scan3d?: () => void
   review: (photos: BatchPhoto[]) => void
 }
 

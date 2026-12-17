@@ -4,7 +4,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft, Camera, CameraOff, Check, RefreshCw, Undo2 } from 'lucide-react-native'
 import { createSteadyCapture, type SteadyResult } from './steadyCapture'
 import { grabStill, photoLimit, type Still } from './videoCloset.web'
-import { Action, SheetFooter, T, Tap, accent, center, muted, row, spread } from './ui'
+import {
+  Action,
+  SheetFooter,
+  T,
+  Tap,
+  accent,
+  center,
+  muted,
+  row,
+  spread,
+  useSheetDismiss,
+  useSheetWidth,
+  useUnsavedSheet,
+} from './ui'
 
 type Props = { back: () => void; review: (photos: Still[]) => void }
 type CameraState = { phase: 'opening' | 'ready' | 'full' } | { phase: 'paused'; message: string }
@@ -103,7 +116,7 @@ function useLivePhotos() {
     // Read only a small thumbnail of each distinct video frame. The full
     // resolution canvas exists just for the chosen still, inside grabStill.
     function sample(manual = false) {
-      if (closed || !stream || !ctx) return
+      if (closed || !stream || !ctx || current.current.length >= photoLimit) return
       const now = performance.now()
       const track = stream.getVideoTracks()[0]
       if (document.hidden || track?.readyState !== 'live' || track.muted) return interrupted()
@@ -112,7 +125,8 @@ function useLivePhotos() {
       if (video.currentTime === lastTime && !manual) return
       lastTime = video.currentTime
       lastFrame = now
-      if (!manual && now < feedbackUntil.current) return
+      // Ignore a second tap that races the check mark after auto-capture.
+      if (now < feedbackUntil.current) return
       try {
         const scale = 120 / Math.max(video.videoWidth, video.videoHeight)
         const w = Math.max(12, Math.round(video.videoWidth * scale))
@@ -216,15 +230,40 @@ function useLivePhotos() {
     active.current?.close()
     return current.current
   }
-  return { player, camera, cue, photos, undo, resume, finish, snap: () => active.current?.snap() }
+  function pauseForExit() {
+    if (!active.current) return
+    active.current.close()
+    setCamera({ phase: 'paused', message: 'Resume to keep scanning or review your photos.' })
+  }
+  return {
+    player,
+    camera,
+    cue,
+    photos,
+    undo,
+    resume,
+    finish,
+    pauseForExit,
+    snap: () => active.current?.snap(),
+  }
 }
 
 export function LiveWardrobe({ back, review }: Props) {
-  const { player, camera, cue, photos, undo, resume, finish, snap } = useLivePhotos()
+  const { player, camera, cue, photos, undo, resume, finish, pauseForExit, snap } = useLivePhotos()
   const { width, height } = useWindowDimensions()
   const safe = useSafeAreaInsets()
   const landscape = width >= 490 && height < 530
+  const narrowControls = landscape && width < 610
+  useSheetWidth(landscape ? 630 : undefined)
   const count = photos.length
+  const confirmDiscard = useUnsavedSheet(count > 0, 'the photos from this live scan')
+  function leave() {
+    // Neither the camera nor auto-capture should run under a discard prompt.
+    // Keeping the photos does not grant permission to restart the camera.
+    pauseForExit()
+    confirmDiscard(back)
+  }
+  useSheetDismiss(count ? leave : undefined)
   const last = photos[count - 1]
   const ready = camera.phase === 'ready'
   const full = camera.phase === 'full'
@@ -239,14 +278,11 @@ export function LiveWardrobe({ back, review }: Props) {
     <View style={spread}>
       <Tap
         label="Back to video import"
-        on={() => {
-          finish()
-          back()
-        }}
+        on={leave}
         style={[row, { gap: 4, minWidth: 44, minHeight: 44 }]}
       >
         <ArrowLeft size={18} color={accent} />
-        {!landscape && (
+        {!narrowControls && (
           <T f="s" color={accent} size={14}>
             Back
           </T>
@@ -271,7 +307,7 @@ export function LiveWardrobe({ back, review }: Props) {
         style={[row, { gap: 5, minWidth: 44, minHeight: 44, justifyContent: 'flex-end' }]}
       >
         <Undo2 size={18} color={accent} />
-        {!landscape && (
+        {!narrowControls && (
           <T f="s" size={14} color={accent}>
             Undo
           </T>
@@ -400,7 +436,7 @@ export function LiveWardrobe({ back, review }: Props) {
           secondary={!paused || !!count}
           icon={paused ? RefreshCw : Camera}
           label={paused ? (count ? 'Resume' : 'Try again') : 'Take photo'}
-          disabled={!paused && (!ready || taken)}
+          disabled={!paused && (!ready || taken || cue.status === 'removed')}
           on={paused ? resume : snap}
           style={[{ height: landscape ? 44 : 50, paddingHorizontal: 4 }, !landscape && { flex: 1 }]}
         />
@@ -420,7 +456,7 @@ export function LiveWardrobe({ back, review }: Props) {
   return landscape ? (
     <View style={[row, { gap: 12, alignItems: 'stretch' }]}>
       {preview}
-      <View style={{ width: 184, justifyContent: 'space-between', gap }}>
+      <View style={{ width: narrowControls ? 184 : 236, justifyContent: 'space-between', gap }}>
         {header}
         {guide}
         {controls}

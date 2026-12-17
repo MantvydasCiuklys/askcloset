@@ -23,7 +23,7 @@ import { PhotoProgress } from './PhotoProgress'
 import { PhotoQualityHint } from './PhotoQualityHint'
 import { keepEditedPhoto, reviewBatch, togglePhoto } from './batchDuplicates'
 import { basicCatalog, basicName } from './basics'
-import { matchingBasic, photoForBasic } from './basicPhotos'
+import { detectedLabels, matchingBasic, photoForBasic } from './basicPhotos'
 import { Crop } from './Crop'
 import { BatchReview, SimilarPhotos } from './BatchReview'
 import {
@@ -44,6 +44,8 @@ import {
   Field,
   SheetFooter,
   useSheetPage,
+  useSheetDismiss,
+  useUnsavedSheet,
   Photo,
   Action,
   Tap,
@@ -69,8 +71,7 @@ type EditorProps = {
   onBatch?: (pieces: Piece[]) => void
   owned?: Piece[]
   startCrop?: boolean
-  startScan?: boolean
-  startOutfit?: boolean
+  startWith?: 'single' | 'flat' | 'outfit'
   basics?: () => void
   video?: () => void
   replace?: Piece
@@ -98,9 +99,8 @@ function recheckedBatch(photos: BatchPhoto[], photo: Capture, result: Capture) {
 export function Editor(props: EditorProps) {
   const { width, height } = useWindowDimensions()
   const { item, check, onBatch, replace, owned = [] } = props
-  const [scanMode, setScanMode] = useState<'flat' | 'outfit' | undefined>(
-    props.startOutfit ? 'outfit' : props.startScan ? 'flat' : undefined,
-  )
+  const [photoMode, setPhotoMode] = useState(props.startWith)
+  const scanMode = photoMode === 'single' ? undefined : photoMode
   const batchCheck = useBatchCheck()
   const [video, showVideo] = useState(false)
   const [preview, setPreview] = useState<string>()
@@ -160,6 +160,8 @@ export function Editor(props: EditorProps) {
     draft: Piece
     kind: 'crop' | 'edge edit' | 'rotation'
   }>()
+  const detected =
+    replace && source?.cutout && !source.edits ? detectedLabels(replace, source.piece) : undefined
   const comparison = offerChoice && !undo && entry?.similar
   const otherType = entry && !source?.edits?.name && !source?.edits?.category && draft?.tagSuggestion
   const keepLabel = !offerChoice
@@ -191,8 +193,39 @@ export function Editor(props: EditorProps) {
                 ? 'batch'
                 : draft
                   ? 'preview'
-                  : (scanMode ?? 'start')
+                  : (photoMode ?? 'start')
   useSheetPage(page === 'batch' ? 'batch-' + batch[0]?.capture?.piece.id : page, page === 'batch')
+
+  // A close gesture first returns to the previous step. Review selections
+  // stay mounted while the user decides whether to throw away the import.
+  const baseline = check?.piece ?? item
+  const edited =
+    !!draft &&
+    (entry ? source !== entry.capture || draft.photo !== entry.capture?.piece.photo : draft !== baseline)
+  useSheetDismiss(
+    busy && !saving
+      ? stop
+      : extra
+        ? () => setExtra(undefined)
+        : cropping && source?.cutout
+          ? () => setCropping(false)
+          : editing !== undefined && !edited && !edges
+            ? clearDraft
+            : undefined,
+  )
+  const confirmDiscard = useUnsavedSheet(
+    !saving &&
+      !manual &&
+      (!!edges || edited || (editing === undefined && batch.some((shot) => shot.included))),
+    edges
+      ? 'your edge edits'
+      : editing !== undefined || baseline
+        ? 'your item edits'
+        : batch.length > 1
+          ? 'the photos and edits in this batch'
+          : 'this unsaved item',
+    edges ? () => setEdges(undefined) : editing !== undefined ? clearDraft : undefined,
+  )
 
   // A cancelled or dismissed picker can still resolve. Ignore stale results
   // and stop a large library selection before the next image leaves the device.
@@ -239,7 +272,7 @@ export function Editor(props: EditorProps) {
       }
       setUndo({ source, draft, kind: 'rotation' })
       const suggestions = fresh?.category === piece.category ? result?.suggestions : undefined
-      setSource({ ...source, ...layers, piece, suggestions })
+      setSource({ ...source, ...layers, piece: replace && fresh ? fresh : piece, suggestions })
       setDraft(piece)
       if (!fresh) warn('Photo rotated. We couldn’t recheck the details, so your labels are unchanged.')
     } catch {
@@ -296,7 +329,7 @@ export function Editor(props: EditorProps) {
       // their brushwork or reuse features from a different silhouette.
       const piece = { ...draft, photo: cutout, visual: fresh?.visual, appearance: fresh?.appearance }
       setUndo({ source, draft, kind: 'edge edit' })
-      setSource({ ...source, cutout, isolation, piece })
+      setSource({ ...source, cutout, isolation, piece: replace && fresh ? fresh : piece })
       setDraft(piece)
       setEdges(undefined)
       if (!fresh) warn('Edits kept. We’ll use your labels for matches.')
@@ -324,7 +357,7 @@ export function Editor(props: EditorProps) {
     setUnidentified(undefined)
     setBatch([])
     setScanView({ visible: true, page: 0 })
-    setScanMode(undefined)
+    setPhotoMode(undefined)
   }
   function reviewPhoto(index: number, quick = false, photos = batch) {
     const shot = photos[index]?.capture
@@ -367,7 +400,7 @@ export function Editor(props: EditorProps) {
   async function pick(camera: boolean, forceBatch = false) {
     const current = begin()
     try {
-      if (!camera && onBatch) {
+      if (!camera && onBatch && (photoMode !== 'single' || forceBatch)) {
         const results = await captureMany(
           (index, total, completed) => {
             working(total > 1 ? `Checking photo ${index} of ${total}` : 'Finding your clothes…')
@@ -584,6 +617,7 @@ export function Editor(props: EditorProps) {
   if (video && onBatch)
     return (
       <ClosetVideo
+        scan3d={props.video}
         back={() => showVideo(false)}
         review={(results) => {
           showVideo(false)
@@ -725,7 +759,11 @@ export function Editor(props: EditorProps) {
     <>
       {editing !== undefined && (
         <View style={[spread, { gap: 8 }]} accessibilityLiveRegion="polite">
-          <Tap label="Back to photos" on={clearDraft} style={[row, { gap: 7, minHeight: 34 }]}>
+          <Tap
+            label="Back to photos"
+            on={() => confirmDiscard(clearDraft)}
+            style={[row, { gap: 7, minHeight: 34 }]}
+          >
             <ArrowLeft color={accent} size={16} />
             <T f="m" color={accent}>
               Back to photos
@@ -931,6 +969,27 @@ export function Editor(props: EditorProps) {
               )}
             </View>
           )}
+          {!!detected && source && (
+            <Tap
+              label={'Use photo details for ' + source.piece.name}
+              style={[row, { padding: 12, gap: 10, backgroundColor: lilac, borderRadius: 14 }]}
+              on={() => updateDetails(detected)}
+            >
+              <View style={{ flex: 1, gap: 3 }}>
+                <T f="s" size={14}>
+                  {source.piece.name}
+                </T>
+                <T size={13} color={muted}>
+                  {detected.name
+                    ? 'Update the label to match the photo?'
+                    : 'Update the details and keep your name?'}
+                </T>
+              </View>
+              <T f="s" size={14} color={accent}>
+                Use details
+              </T>
+            </Tap>
+          )}
           {!nameFirst && nameFields}
           {!!source?.suggestions && !replace && source.piece.category === draft.category && (
             <LabelChoices
@@ -996,10 +1055,10 @@ export function Editor(props: EditorProps) {
             </View>
           </SheetFooter>
         </>
-      ) : scanMode ? (
+      ) : photoMode ? (
         <ScanStart
-          pick={scan}
-          mode={scanMode}
+          pick={photoMode === 'single' ? pick : scan}
+          mode={photoMode}
           back={startOver}
           signIn={props.guest ? requirePhotoAccount : undefined}
           basics={props.basics}
@@ -1023,7 +1082,7 @@ export function Editor(props: EditorProps) {
           multiple={!!onBatch}
           scan={(mode) => {
             warn('')
-            setScanMode(mode)
+            setPhotoMode(mode)
           }}
           basics={props.basics}
           describe={() => setManual(true)}
@@ -1035,9 +1094,12 @@ export function Editor(props: EditorProps) {
 export function Profile({ data, on, clear }: { data: Data; on: (d: Data) => void; clear: () => void }) {
   const [name, set] = useState(data.name)
   const [preference, choose] = useState(data.preference)
+  useUnsavedSheet(name !== data.name || preference !== data.preference, 'your profile edits')
+  const personal = data.items.filter(isPersonal).length
+  const samples = data.items.length - personal
   return (
     <>
-      <Field label="First name" text="Optional" value={name} on={(v) => set(v.slice(0, 20))} />
+      <Field label="First name" text="Optional" value={name} maxLength={20} on={set} />
       <T f="s" size={14} style={{ marginBottom: -9 }}>
         Preferred style
       </T>
@@ -1050,10 +1112,10 @@ export function Profile({ data, on, clear }: { data: Data; on: (d: Data) => void
       <View style={{ borderTopColor: line, borderTopWidth: 1, paddingTop: 15, gap: 11 }}>
         <T f="s">Your wardrobe</T>
         <T size={14} color={muted} style={{ lineHeight: 22 }}>
-          {data.items.filter(isPersonal).length} personal items ·{' '}
-          {data.items.filter((p) => !isPersonal(p)).length} samples
+          {personal} personal {personal === 1 ? 'item' : 'items'} · {samples}{' '}
+          {samples === 1 ? 'sample' : 'samples'}
         </T>
-        {data.items.some((p) => !isPersonal(p)) && (
+        {samples > 0 && (
           <Action secondary danger label="Clear sample wardrobe" icon={Trash2} on={clear} />
         )}
       </View>

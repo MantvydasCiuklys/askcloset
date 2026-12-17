@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import {
   ArrowLeft,
+  Box,
   Camera,
   ChevronLeft,
   ChevronRight,
   Film,
   Pause,
   Play,
-  ScanLine,
   ShieldCheck,
   Video,
 } from 'lucide-react-native'
@@ -32,13 +32,15 @@ import {
   Tap,
   accent,
   center,
-  ink,
   lilac,
   muted,
   row,
   spread,
   tile,
+  useSheetDismiss,
   useSheetPage,
+  useSheetWidth,
+  useUnsavedSheet,
 } from './ui'
 
 const examples = freshData().items.filter((p) => ['knit', 'shirt', 'jeans'].includes(p.id))
@@ -46,7 +48,7 @@ type Selection = Still & { included: boolean }
 
 function Back({ label, on }: { label: string; on: () => void }) {
   return (
-    <Tap label={label} on={on} style={[row, { gap: 5, minHeight: 38, alignSelf: 'flex-start' }]}>
+    <Tap label={label} on={on} style={[row, { gap: 5, minHeight: 44, alignSelf: 'flex-start' }]}>
       <ArrowLeft size={16} color={accent} />
       <T color={accent} size={14} f="s">
         {label}
@@ -55,7 +57,7 @@ function Back({ label, on }: { label: string; on: () => void }) {
   )
 }
 
-export function ClosetVideo({ back, review }: ClosetVideoProps) {
+export function ClosetVideo({ back, scan3d, review }: ClosetVideoProps) {
   const [source, choose] = useState<File | Still[] | 'live'>()
   useSheetPage(source === 'live' ? 'camera' : source ? 'review' : 'options')
   const [error, warn] = useState('')
@@ -64,7 +66,8 @@ export function ClosetVideo({ back, review }: ClosetVideoProps) {
   const library = useRef<HTMLInputElement>(null)
   const { phone, live } = cameraOptions(width)
   const compact = height < 680
-  const landscape = height < 450
+  const landscape = height < 510 && width >= 520
+  useSheetWidth(!source && landscape ? 630 : undefined)
   function select(e: React.ChangeEvent<HTMLInputElement>) {
     const next = e.target.files?.[0]
     e.target.value = ''
@@ -90,8 +93,13 @@ export function ClosetVideo({ back, review }: ClosetVideoProps) {
     <>
       <input ref={camera} hidden type="file" accept="video/*" capture="environment" onChange={select} />
       <input ref={library} hidden type="file" accept="video/*" onChange={select} />
-      <View style={{ gap: compact ? 8 : 12 }}>
-        <Back label="Back to photos" on={back} />
+      <View style={{ gap: compact ? 6 : 12 }}>
+        <View style={[spread, { gap: 8 }]}>
+          <Back label="Back to photos" on={back} />
+          <T f="m" size={13} color={muted}>
+            Up to {photoLimit} photos
+          </T>
+        </View>
         {!landscape && (
           <View
             style={[
@@ -105,7 +113,7 @@ export function ClosetVideo({ back, review }: ClosetVideoProps) {
                 {i > 0 && <ChevronRight size={16} color={accent} />}
                 <View
                   style={{
-                    height: compact ? 66 : height < 780 ? 88 : 120,
+                    height: compact ? 60 : height < 780 ? 88 : 120,
                     flex: 1,
                     backgroundColor: 'white',
                     borderRadius: 13,
@@ -119,26 +127,28 @@ export function ClosetVideo({ back, review }: ClosetVideoProps) {
           </View>
         )}
         <T f="s" size={compact ? 18 : 20}>
-          {live ? 'One piece at a time' : 'Several pieces, one video'}
+          {live ? 'Scan one piece at a time' : 'Several pieces, one video'}
         </T>
         <T color={muted} size={compact ? 14 : 15} style={{ lineHeight: compact ? 19 : 21 }}>
           {live
-            ? 'Hold the camera still for an automatic photo. Move to the next item when you see the check mark.'
-            : 'Show one piece at a time against a plain background. Hold still for two seconds, then move to the next.'}
+            ? 'Hold still for the check mark. For video, show each item for 2 seconds, up to 1 minute total.'
+            : 'Show each piece for two seconds against a plain background. Keep the video under a minute.'}
         </T>
-        {!landscape && (
-          <View
-            style={[
-              row,
-              { gap: 10, backgroundColor: tile, borderRadius: 15, padding: compact ? 10 : 14 },
-            ]}
+        {scan3d && (
+          <Tap
+            label="Try a 3D scan"
+            on={scan3d}
+            style={[row, { minHeight: 44, gap: 7, flexWrap: 'wrap', alignContent: 'center' }]}
           >
-            <ScanLine size={20} color={ink} />
-            <T style={{ flex: 1, lineHeight: 19 }} size={14}>
-              {live ? 'Or use a video up to one minute long. ' : 'Use a video up to one minute long. '}
-              We’ll pick up to {photoLimit} clear photos for you to review.
+            <Box size={17} color={accent} />
+            <T size={14} color={muted}>
+              One item, all angles?
             </T>
-          </View>
+            <T size={14} f="s" color={accent}>
+              Try a 3D scan
+            </T>
+            <ChevronRight size={16} color={accent} />
+          </Tap>
         )}
       </View>
       <SheetFooter>
@@ -153,9 +163,7 @@ export function ClosetVideo({ back, review }: ClosetVideoProps) {
           <View style={[row, { gap: 6, alignItems: 'flex-start' }]}>
             <ShieldCheck size={17} color={muted} />
             <T color={muted} size={13} style={{ flex: 1, lineHeight: 18 }}>
-              {live
-                ? 'Only photos you select go to the server.'
-                : 'Your video stays on this device. Only the stills you approve go to the server.'}
+              Video stays on this device. Review your photos before sending any.
             </T>
           </View>
           <View style={{ flexDirection: landscape ? 'row' : 'column', gap: 7 }}>
@@ -214,10 +222,11 @@ function ReviewPhotos({
   const [phase, setPhase] = useState<'loading' | 'choose' | 'moment' | 'sending'>(
     live ? 'choose' : 'loading',
   )
-  useSheetPage(phase)
+  useSheetPage(phase, phase === 'choose')
   const [frames, update] = useState<Selection[]>(() =>
     live ? source.map((s) => ({ ...s, included: true })) : [],
   )
+  const [changed, markChanged] = useState(false)
   const [replace, edit] = useState<number>()
   const [error, warn] = useState('')
   const [progress, advance] = useState(0)
@@ -227,13 +236,27 @@ function ReviewPhotos({
   const [index, check] = useState(0)
   const completed = useRef<BatchPhoto[]>([])
   const batchCheck = useBatchCheck()
-  const { height } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const selected = frames.filter((s) => s.included)
   const active = phase === 'moment'
+  const split = height < 510 && width >= 520
+  const partial = phase === 'sending' && index > 0
+  useSheetWidth(
+    active ? (split ? 672 : 558) : phase === 'choose' && (split || frames.length > 2) ? 612 : undefined,
+  )
+  const confirmDiscard = useUnsavedSheet(
+    partial || (phase === 'choose' && (live || changed)),
+    partial
+      ? 'the photos still waiting for results'
+      : live
+        ? 'the photos from this live scan'
+        : 'the moments you picked from this video',
+  )
+  useSheetDismiss(active ? done : phase === 'sending' ? cancelAnalysis : undefined)
   const duration = video.current?.duration || 0
-  const match = frames.findIndex((s) => Math.abs(s.time - current) < 0.11)
   const changing = replace !== undefined
-  const blocked = match !== -1 && match !== replace && frames[match].included
+  const match = frames.findIndex((s, i) => i !== replace && Math.abs(s.time - current) < 0.11)
+  const blocked = match !== -1
   useEffect(() => {
     if (!file) return () => operation.current?.abort()
     const player = video.current!
@@ -295,29 +318,38 @@ function ReviewPhotos({
     setPhase('choose')
   }
   function toggle(i: number) {
+    markChanged(true)
     update(frames.map((s, j) => (i === j ? { ...s, included: !s.included } : s)))
   }
   function useMoment() {
-    if (seeking || playing || blocked) return
+    const player = video.current
+    if (!player?.paused || seeking || playing || blocked || error) return
     try {
-      const next = { ...grabStill(video.current!, current), included: true }
-      const previous = frames.filter((_, i) => i !== replace && i !== match)
-      if (previous.length >= photoLimit) {
-        const vacant = previous.findIndex((s) => !s.included)
-        if (vacant < 0) return
-        previous.splice(vacant, 1)
+      // Replacing a skipped photo must never silently select it for transmission.
+      // Keep other moments, even skipped ones, until the user replaces them.
+      const previous = frames.filter((_, i) => i !== replace)
+      if (previous.length >= photoLimit) return
+      const next = {
+        ...grabStill(player, current),
+        included: replace === undefined || frames[replace].included,
       }
+      markChanged(true)
       update([...previous, next].sort((a, b) => a.time - b.time))
       done()
     } catch (e) {
       warn(e instanceof Error ? e.message : 'Try another moment.')
     }
   }
-  function stop() {
+  function cancelAnalysis() {
     operation.current?.abort()
     batchCheck.cancel()
-    if (completed.current.some((p) => p.capture)) review(completed.current)
-    else setPhase('choose')
+    // Dismissals preserve the entire selection, including pending live photos.
+    setPhase('choose')
+  }
+  function stop() {
+    const finished = completed.current
+    cancelAnalysis()
+    if (finished.some((p) => p.capture)) confirmDiscard(() => review(finished))
   }
   async function analyze() {
     if (!selected.length || phase !== 'choose' || !requirePhotoAccount()) return
@@ -351,105 +383,116 @@ function ReviewPhotos({
   return (
     <>
       {!live && (
-        <View style={{ display: active ? 'flex' : 'none', gap: 10 }}>
+        <View style={{ display: active ? 'flex' : 'none', gap: split ? 4 : 10 }}>
           <View style={spread}>
             <Back label="Back to selection" on={done} />
             <T f="m" color={muted} size={14}>
               {stamp(current)}
             </T>
           </View>
-          <div
-            style={{
-              position: 'relative',
-              height: Math.max(128, Math.min(height * 0.91 - 387, 370)),
-              backgroundColor: tile,
-              borderRadius: 16,
-              overflow: 'hidden',
-            }}
-          >
-            <video
-              ref={video}
-              muted
-              playsInline
-              preload="auto"
-              aria-label="Wardrobe video"
-              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              onTimeUpdate={(e) => {
-                if (active && playing && !e.currentTarget.paused) show(e.currentTarget.currentTime)
+          <View style={split ? [row, { gap: 16 }] : { gap: 10 }}>
+            <div
+              style={{
+                position: 'relative',
+                flex: split ? 1 : undefined,
+                height: split ? Math.max(100, height - 220) : Math.max(128, Math.min(height - 336, 398)),
+                backgroundColor: tile,
+                borderRadius: 16,
+                overflow: 'hidden',
               }}
-              onPause={(e) => {
-                if (active && playing && e.currentTarget.paused) {
-                  play(false)
-                  show(e.currentTarget.currentTime)
-                }
-              }}
-              onEnded={() => play(false)}
-            />
-            {active && (
-              <div style={{ position: 'absolute', bottom: 10, left: 10 }}>
-                <Round
-                  label={playing ? 'Pause video' : 'Play video'}
-                  icon={playing ? Pause : Play}
-                  size={44}
-                  on={() => {
-                    const player = video.current!
-                    if (playing) {
-                      player.pause()
-                      show(player.currentTime)
-                      play(false)
-                    } else if (!seeking) {
-                      if (player.ended || player.currentTime >= duration - 0.05) player.currentTime = 0
-                      warn('')
-                      player
-                        .play()
-                        .then(() => {
-                          if (!player.paused) play(true)
-                        })
-                        .catch((e) => {
-                          if (e.name !== 'AbortError') warn('Use the timeline to choose a frame.')
-                        })
-                    }
-                  }}
-                />
-              </div>
-            )}
-          </div>
-          {active && (
-            <View style={[row, { gap: 8 }]}>
-              <Round
-                label="Previous moment"
-                size={36}
-                glyph={18}
-                icon={ChevronLeft}
-                on={() => jump(current - 0.25)}
+            >
+              <video
+                ref={video}
+                muted
+                playsInline
+                disablePictureInPicture
+                disableRemotePlayback
+                preload="auto"
+                aria-label="Wardrobe video"
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                onTimeUpdate={(e) => {
+                  if (active && playing && !e.currentTarget.paused) show(e.currentTarget.currentTime)
+                }}
+                onPause={(e) => {
+                  if (active && playing && e.currentTarget.paused) {
+                    play(false)
+                    show(e.currentTarget.currentTime)
+                  }
+                }}
+                onEnded={() => play(false)}
               />
-              <input
-                aria-label="Video position"
-                type="range"
-                min="0"
-                max={duration}
-                step="0.05"
-                value={current}
-                style={{ flex: 1, accentColor: accent, minWidth: 0, height: 40 }}
-                onChange={(e) => jump(Number(e.target.value))}
-              />
-              <Round
-                label="Next moment"
-                size={36}
-                glyph={18}
-                icon={ChevronRight}
-                on={() => jump(current + 0.25)}
-              />
+              {active && (
+                <div style={{ position: 'absolute', bottom: 10, left: 10 }}>
+                  <Round
+                    label={playing ? 'Pause video' : 'Play video'}
+                    icon={playing ? Pause : Play}
+                    size={44}
+                    on={() => {
+                      const player = video.current!
+                      if (playing) {
+                        player.pause()
+                        show(player.currentTime)
+                        play(false)
+                      } else if (!seeking) {
+                        if (player.ended || player.currentTime >= duration - 0.05) player.currentTime = 0
+                        warn('')
+                        player
+                          .play()
+                          .then(() => {
+                            if (!player.paused) play(true)
+                          })
+                          .catch((e) => {
+                            if (e.name !== 'AbortError') warn('Use the timeline to choose a frame.')
+                          })
+                      }
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <View style={{ gap: split ? 6 : 10, flex: split ? 1 : undefined }}>
+              {active && (
+                <View style={[row, { gap: 8 }]}>
+                  <Round
+                    label="Previous moment"
+                    size={44}
+                    glyph={18}
+                    icon={ChevronLeft}
+                    on={() => jump(current - 0.25)}
+                  />
+                  <input
+                    aria-label="Video position"
+                    type="range"
+                    min="0"
+                    max={duration}
+                    step="0.05"
+                    value={current}
+                    aria-valuetext={stamp(current)}
+                    style={{ flex: 1, accentColor: accent, minWidth: 0, height: 44, margin: 0 }}
+                    onChange={(e) => jump(Number(e.target.value))}
+                  />
+                  <Round
+                    label="Next moment"
+                    size={44}
+                    glyph={18}
+                    icon={ChevronRight}
+                    on={() => jump(current + 0.25)}
+                  />
+                </View>
+              )}
+              <T color={muted} size={14} style={{ lineHeight: 20 }}>
+                Pause on a clear view. Each arrow moves a quarter second.
+                {replace !== undefined && !frames[replace].included && ' This photo will stay skipped.'}
+              </T>
+              {(!!error || (blocked && !playing && !seeking)) && (
+                <View accessibilityRole="alert">
+                  <T color="#904530" size={14}>
+                    {error || 'Photo ' + (match + 1) + ' already uses this moment.'}
+                  </T>
+                </View>
+              )}
             </View>
-          )}
-          <T color={muted} size={14} style={{ lineHeight: 20 }}>
-            Pause where you can see the whole garment. The arrows move a quarter second at a time.
-          </T>
-          {(!!error || blocked) && (
-            <T color="#904530" size={14}>
-              {error || 'You’ve already picked this moment.'}
-            </T>
-          )}
+          </View>
         </View>
       )}
       {active ? (
@@ -508,7 +551,7 @@ function ReviewPhotos({
       ) : (
         <VideoSelection
           frames={frames}
-          change={() => change()}
+          change={() => confirmDiscard(() => change())}
           toggle={toggle}
           pick={live ? undefined : pick}
           analyze={analyze}
