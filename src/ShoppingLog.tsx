@@ -80,6 +80,7 @@ export function RecordSheet({
   outfit,
   initialUrl,
   initialPrice,
+  changed,
   existing,
   close,
   save,
@@ -92,6 +93,7 @@ export function RecordSheet({
   outfit?: string
   initialUrl?: string
   initialPrice?: number | null
+  changed?: boolean
   existing?: ShoppingEntry
   close: () => void
   save: (entry: ShoppingEntry) => void
@@ -132,20 +134,35 @@ export function RecordSheet({
   }
   return (
     <Sheet
-      title={editing ? 'Edit details' : wish ? 'Save to wishlist' : 'Skipped this item?'}
+      title={
+        editing && changed
+          ? wish
+            ? 'Update wishlist'
+            : 'Update skipped item'
+          : editing
+            ? 'Edit details'
+            : wish
+              ? 'Save to wishlist'
+              : 'Skipped this item?'
+      }
       close={() => {
         if (!busy) close()
       }}
     >
       <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
-        {outfit
-          ? 'Save this find and its ' +
-            outfit +
-            ' outfit to your wishlist. Price and store link are optional.'
-          : wish
-            ? 'Save the find for later. Add a price or a link if you like.'
-            : 'Save this find to your history. Add a price to include it in the skipped total.'}
+        {changed && editing
+          ? 'Save to replace the details for ' +
+            existing.piece.name +
+            (existing.priceCents !== undefined ? ' (' + euro(existing.priceCents) + ')' : '') +
+            (outfit ? ' and keep this ' + outfit + ' outfit.' : '.')
+          : outfit
+            ? 'Save this find and its ' +
+              outfit +
+              ' outfit to your wishlist. Price and store link are optional.'
+            : wish
+              ? 'Save the find for later. Add a price or a link if you like.'
+              : 'Save this find to your history. Add a price to include it in the skipped total.'}
         {!!pendingModel && ' This saves the front photo and 3D model.'}
       </T>
       <View>

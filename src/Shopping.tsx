@@ -67,6 +67,7 @@ import {
   forgetChecks,
   changePrice,
   checkPrice,
+  hasFindChanges,
   asEntry,
   type Session,
 } from './checks'
@@ -388,16 +389,32 @@ export function Shopping({
       setBookmarking(false)
     }
   }
-  const savedFind = existing?.status === 'wish'
+  const changedFind = hasFindChanges(session, existing)
+  const onWishlist = existing?.status === 'wish'
+  const savedFind = onWishlist && !changedFind
   const quickSave = check && (
     <Tap
-      label={savedFind ? 'Edit wishlist details' : 'Quick save to wishlist'}
+      label={
+        changedFind && onWishlist
+          ? 'Update wishlist'
+          : savedFind
+            ? 'Edit wishlist details'
+            : 'Quick save to wishlist'
+      }
       on={bookmark}
-      style={[row, { gap: 6, minHeight: 38, paddingRight: 6 }]}
+      style={[row, { gap: 5, minHeight: 44, paddingRight: 3 }]}
     >
       <Bookmark size={16} color={accent} fill={savedFind ? accent : 'none'} />
       <T f="s" color={accent} size={small ? 13 : 15}>
-        {savedFind ? 'Saved · Edit' : existing ? 'Move to wishlist' : 'Save find'}
+        {savedFind
+          ? 'Saved · Edit'
+          : onWishlist
+            ? w < 430
+              ? 'Update'
+              : 'Update wishlist'
+            : existing
+              ? 'Move to wishlist'
+              : 'Save find'}
       </T>
     </Tap>
   )
@@ -491,7 +508,7 @@ export function Shopping({
   const selector = check ? (
     <CheckedPhoto
       shot={check}
-      saved={existing?.status === 'wish'}
+      saved={savedFind}
       inspect={() => setPanel('store')}
       spin={
         Platform.OS === 'web' && (check.pendingModel || check.piece.modelId)
@@ -699,7 +716,11 @@ export function Shopping({
         </T>
       )}
       {buying || bookmarking ? (
-        <Modal transparent onRequestClose={() => {}}>
+        <Modal
+          transparent
+          accessibilityLabel={bookmarking ? 'Saving to wishlist' : 'Adding to wardrobe'}
+          onRequestClose={() => {}}
+        >
           <View style={[center, { flex: 1, backgroundColor: 'rgba(30,26,38,.36)' }]}>
             <View
               style={[row, { padding: 20, borderRadius: 18, gap: 12, backgroundColor: 'white' }]}
@@ -977,14 +998,14 @@ export function Shopping({
                     <Action
                       secondary
                       icon={Bookmark}
-                      label={existing?.status === 'wish' ? 'Wishlisted' : 'Wishlist'}
+                      label={savedFind ? 'Wishlisted' : onWishlist ? 'Update' : 'Wishlist'}
                       on={() => setPanel('wish')}
                       style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
                     />
                     <Action
                       secondary
                       icon={CircleMinus}
-                      label={existing?.status === 'skipped' ? 'Skipped' : 'Skip'}
+                      label={existing?.status === 'skipped' && !changedFind ? 'Skipped' : 'Skip'}
                       on={() => setPanel('skipped')}
                       style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
                     />
@@ -1340,6 +1361,7 @@ export function Shopping({
           existing={existing}
           initialUrl={existing ? existing.url : session.url}
           initialPrice={session.priceCents}
+          changed={changedFind}
           close={close}
           save={(entry) => {
             recorded({

@@ -101,3 +101,25 @@ export function asEntry(row: Check, saved: ShoppingEntry[]): ShoppingEntry {
     focus: row.focus,
   }
 }
+
+// A checked item can have the same id as a wishlist entry while the shopper
+// experiments with another color, a new crop or a price from a second store.
+// Browsing another look or switching closets never counts as an edit.
+export function hasFindChanges(session: Partial<Check>, original?: ShoppingEntry) {
+  const shot = session.check
+  if (!shot || !original || shot.piece.id !== original.piece.id) return false
+  if (shot.pendingModel || checkPrice(session, original) !== original.priceCents) return true
+  const fields = [
+    'name',
+    'template',
+    'category',
+    'color',
+    'style',
+    'material',
+    'materialEstimated',
+    'buttonFront',
+    'photo',
+    'modelId',
+  ] as const
+  return fields.some((key) => shot.piece[key] !== original.piece[key])
+}

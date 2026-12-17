@@ -11,6 +11,7 @@ import {
   resumeSaved,
   changePrice,
   asEntry,
+  hasFindChanges,
   type Session,
   type Check,
 } from '../src/checks.ts'
@@ -73,4 +74,17 @@ test('sample checks stay separate, prices follow their photo and saved metadata 
   const saved = resumeSaved(a, record, -1)
   assert.deepEqual(ids(saved), ['a', 'b'])
   assert.equal(asEntry(orderedChecks(saved)[0], [record]).priceCents, 3290)
+})
+
+test('saved find edits remain drafts until their price and details match the saved entry', () => {
+  const row = shot('one')
+  const saved = { piece: row.check.piece, date: 1, status: 'wish' as const, priceCents: 5000 }
+  assert.equal(hasFindChanges({ ...row, page: 4, samples: !row.samples }, saved), false)
+  assert.equal(hasFindChanges({ ...row, priceCents: null }, saved), true)
+  assert.equal(hasFindChanges({ ...row, priceCents: 5000 }, saved), false)
+  const check = { ...row.check, piece: { ...row.check.piece, color: 'Pink' } }
+  assert.equal(hasFindChanges({ check }, saved), true)
+  assert.equal(hasFindChanges({ check }, { ...saved, piece: check.piece }), false)
+  assert.equal(hasFindChanges({ check: { ...row.check, pendingModel: 'scan' } }, saved), true)
+  assert.equal(hasFindChanges(shot('another'), saved), false)
 })
