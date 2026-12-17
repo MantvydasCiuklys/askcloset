@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ActivityIndicator, View, useWindowDimensions } from 'react-native'
+import { usePhotoLayout } from './usePhotoLayout'
+import { ActivityIndicator, View } from 'react-native'
 import {
   Brush,
   Check,
@@ -38,12 +38,8 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
   const [zoom, zoomTo] = useState(1)
   const [pan, move] = useState(middle)
   const [width, setWidth] = useState(0)
-  const { height, width: screenWidth } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
-  const compact = height < 660
-  const footer = screenWidth < 600 ? insets.bottom : 0
-  const stage = Math.max(145, Math.min(414, height * 0.91 - (compact ? 366 : 410) - footer))
-  const small = width < 322
+  const { side, tools, stage, compact, short } = usePhotoLayout('retouch')
+  const small = (side ? tools : width) < 322
   const scale =
     mask && width ? Math.min((width - 26) / mask.width, (stage - 26) / mask.height) * zoom : 1
   const w = (mask?.width ?? 1) * scale
@@ -217,106 +213,110 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
     backgroundSize: '24px 24px',
   }
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: compact ? 5 : 10 }}>
-      <div
-        style={{
-          position: 'relative',
-          height: !mask && error ? 0 : stage,
-          overflow: 'hidden',
-          touchAction: 'none',
-          userSelect: 'none',
-          borderRadius: 17,
-          cursor: tool === 'Move' ? 'grab' : 'none',
-          ...checker,
-        }}
-        role="application"
-        aria-label="Garment cutout"
-        aria-description="Arrow keys move the brush. Hold Shift for fine adjustments. Press Space to paint."
-        tabIndex={mask ? 0 : -1}
-        onKeyDown={keypress}
-        onFocus={() => {
-          if (tool !== 'Move') paint(keys.current ?? { x: width / 2, y: stage / 2 }, false)
-        }}
-        onBlur={() => {
-          if (!stroke.current) cursor.current!.style.display = 'none'
-        }}
-        onPointerDown={begin}
-        onPointerMove={drag}
-        onPointerUp={finish}
-        onLostPointerCapture={finish}
-        onPointerCancel={finish}
-        onPointerLeave={() => {
-          if (!stroke.current) cursor.current!.style.display = 'none'
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
+    <View style={{ flexDirection: side ? 'row' : 'column', gap: side ? 14 : compact ? 5 : 10 }}>
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={side && { flex: 1 }}>
         <div
           style={{
-            position: 'absolute',
-            top: (stage - h) / 2,
-            left: (width - w) / 2,
-            width: w,
-            height: h,
-            visibility: mask && width ? 'visible' : 'hidden',
-            pointerEvents: 'none',
-            transform: 'translate(' + x + 'px,' + y + 'px)',
-          }}
-        >
-          {mask && tool === 'Restore' && (
-            <img
-              src={mask.guide}
-              alt=""
-              draggable={false}
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.3 }}
-            />
-          )}
-          <canvas
-            ref={canvas}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-          />
-        </div>
-        <span
-          ref={cursor}
-          style={{
-            display: 'none',
-            pointerEvents: 'none',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: size,
-            height: size,
-            borderRadius: '50%',
-            boxSizing: 'border-box',
-            border: '2px solid white',
-            boxShadow: '0 0 0 1px ' + ink + ', inset 0 0 0 1px ' + ink,
-          }}
-        />
-        <canvas
-          ref={lens}
-          width={176}
-          height={176}
-          aria-hidden="true"
-          style={{
-            display: 'none',
-            pointerEvents: 'none',
-            position: 'absolute',
-            top: 9,
-            width: 88,
-            height: 88,
-            borderRadius: 50,
-            boxShadow: '0 2px 12px #251c3b40',
-            border: '2px solid white',
+            position: 'relative',
+            height: !mask && error ? 0 : stage,
+            overflow: 'hidden',
+            touchAction: 'none',
+            userSelect: 'none',
+            borderRadius: 17,
+            cursor: tool === 'Move' ? 'grab' : 'none',
             ...checker,
           }}
-        />
-        {!mask && !error && (
-          <View style={[center, { height: '100%' }]}>
-            <ActivityIndicator color={accent} />
-          </View>
-        )}
-      </div>
+          role="application"
+          aria-label="Garment cutout"
+          aria-description="Arrow keys move the brush. Hold Shift for fine adjustments. Press Space to paint."
+          tabIndex={mask ? 0 : -1}
+          onKeyDown={keypress}
+          onFocus={() => {
+            if (tool !== 'Move') paint(keys.current ?? { x: width / 2, y: stage / 2 }, false)
+          }}
+          onBlur={() => {
+            if (!stroke.current) cursor.current!.style.display = 'none'
+          }}
+          onPointerDown={begin}
+          onPointerMove={drag}
+          onPointerUp={finish}
+          onLostPointerCapture={finish}
+          onPointerCancel={finish}
+          onPointerLeave={() => {
+            if (!stroke.current) cursor.current!.style.display = 'none'
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              top: (stage - h) / 2,
+              left: (width - w) / 2,
+              width: w,
+              height: h,
+              visibility: mask && width ? 'visible' : 'hidden',
+              pointerEvents: 'none',
+              transform: 'translate(' + x + 'px,' + y + 'px)',
+            }}
+          >
+            {mask && tool === 'Restore' && (
+              <img
+                src={mask.guide}
+                alt=""
+                draggable={false}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.3 }}
+              />
+            )}
+            <canvas
+              ref={canvas}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+            />
+          </div>
+          <span
+            ref={cursor}
+            style={{
+              display: 'none',
+              pointerEvents: 'none',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: size,
+              height: size,
+              borderRadius: '50%',
+              boxSizing: 'border-box',
+              border: '2px solid white',
+              boxShadow: '0 0 0 1px ' + ink + ', inset 0 0 0 1px ' + ink,
+            }}
+          />
+          <canvas
+            ref={lens}
+            width={176}
+            height={176}
+            aria-hidden="true"
+            style={{
+              display: 'none',
+              pointerEvents: 'none',
+              position: 'absolute',
+              top: 9,
+              width: 88,
+              height: 88,
+              borderRadius: 50,
+              boxShadow: '0 2px 12px #251c3b40',
+              border: '2px solid white',
+              ...checker,
+            }}
+          />
+          {!mask && !error && (
+            <View style={[center, { height: '100%' }]}>
+              <ActivityIndicator color={accent} />
+            </View>
+          )}
+        </div>
+      </View>
       {mask && (
-        <>
+        <View
+          style={{ width: side ? tools : undefined, gap: compact ? 5 : 10, justifyContent: 'center' }}
+        >
           <View style={spread}>
             {(
               [
@@ -334,7 +334,7 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
                 label={name}
                 disabled={disabled}
                 on={on}
-                style={[center, { width: small ? 36 : 42, height: 39, borderRadius: 12 }]}
+                style={[center, { width: small ? 35 : 44, height: 42, borderRadius: 12 }]}
                 hover={{ backgroundColor: tile }}
               >
                 {I ? (
@@ -419,10 +419,10 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
               {tool === 'Move' ? 'Tap the zoom level to fit the photo.' : hint}
             </T>
           )}
-        </>
+        </View>
       )}
       <SheetFooter>
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: short ? 5 : 10 }}>
           <T
             size={13}
             color={error || empty ? '#923050' : muted}
@@ -434,13 +434,18 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
                 : 'We’ll send the edited cutout to the server to recheck your matches.')}
           </T>
           <View style={[row, { gap: 9 }]}>
-            <Action secondary label="Cancel" on={onCancel} style={{ flex: 1, paddingHorizontal: 5 }} />
+            <Action
+              secondary
+              label="Cancel"
+              on={onCancel}
+              style={{ flex: 1, height: short ? 44 : 50, paddingHorizontal: 5 }}
+            />
             <Action
               label="Apply changes"
               icon={small ? undefined : Check}
               on={apply}
               disabled={!status?.changed || empty}
-              style={{ flex: 1.72, paddingHorizontal: 5 }}
+              style={{ flex: 1.72, height: short ? 44 : 50, paddingHorizontal: 5 }}
             />
           </View>
         </View>

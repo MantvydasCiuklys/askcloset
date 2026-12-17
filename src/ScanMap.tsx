@@ -7,6 +7,7 @@ import { Tap, T, accent, center, ink, tile } from './ui'
 type Props = {
   source: Capture
   photos: BatchPhoto[]
+  large?: boolean
   markerLabel?: string
   markerNumbers?: number[]
   select: (index: number) => void
@@ -18,6 +19,7 @@ export function ScanMap({
   select,
   markerLabel = 'Toggle scan piece',
   markerNumbers,
+  large,
 }: Props) {
   const { height } = useWindowDimensions()
   const [width, setWidth] = useState(0)
@@ -26,7 +28,11 @@ export function ScanMap({
     width,
     height: Math.max(
       142,
-      Math.min(256, height * 0.27, (width * source.size.height) / source.size.width),
+      Math.min(
+        large ? 440 : 256,
+        height * (large ? 0.51 : 0.27),
+        (width * source.size.height) / source.size.width,
+      ),
     ),
   }
   const points = width

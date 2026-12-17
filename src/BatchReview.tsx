@@ -26,6 +26,7 @@ import {
   Action,
   Sheet,
   SheetFooter,
+  useSheetWidth,
   Round,
   Photo,
   Tap,
@@ -165,8 +166,12 @@ export function BatchReview({
     group.indexes.push(index)
     scans.set(capture.original, group)
   })
-  const group = [...scans.values()][page]
-  const cols = width < 368 || photos.length <= 2 ? 2 : 3
+  const currentPage = Math.max(0, Math.min(page, scans.size - 1))
+  const group = [...scans.values()][currentPage]
+  const wide = width >= 840 && photos.length > 2
+  const side = wide && !!group && original
+  useSheetWidth(wide ? (side ? 970 : 730) : undefined)
+  const cols = width < 368 || photos.length <= 2 ? 2 : wide && !side && photos.length > 3 ? 4 : 3
   const hasDuplicates = reviewed.some((p) => !!p.duplicate)
   const numbered = !!group || (hasDuplicates && photos.length > 1)
   const hasSimilar = reviewed.some((p) => p.review && p.similar)
@@ -266,6 +271,17 @@ export function BatchReview({
         progress={{ current: saving, total: selected.length }}
       />
     )
+  const startOver = (
+    <Tap
+      label="Start over"
+      on={() => askDiscard(true)}
+      style={[center, { minHeight: 44, paddingHorizontal: wide ? 14 : 0 }]}
+    >
+      <T color={muted} size={14} f="m">
+        Start over
+      </T>
+    </Tap>
+  )
   return (
     <>
       <View style={{ gap: 8 }}>
@@ -317,10 +333,13 @@ export function BatchReview({
             </Tap>
           </View>
         )}
+      </View>
+      <View style={{ flexDirection: side ? 'row' : 'column', gap: side ? 24 : 8 }}>
         {group && (
-          <>
+          <View style={[{ gap: 7 }, side && { flex: 0.92 }]}>
             {original && (
               <ScanMap
+                large={side}
                 source={group.source}
                 photos={group.indexes.map((i) => reviewed[i])}
                 select={(i) => toggle(group.indexes[i])}
@@ -331,19 +350,21 @@ export function BatchReview({
             {original && scans.size > 1 && (
               <View style={[row, center, { gap: 14 }]}>
                 <Round
-                  size={35}
+                  size={42}
                   label="Previous scan"
                   icon={ChevronLeft}
-                  on={() => setScanView({ visible: true, page: (page + scans.size - 1) % scans.size })}
+                  on={() =>
+                    setScanView({ visible: true, page: (currentPage + scans.size - 1) % scans.size })
+                  }
                 />
                 <T f="m" size={14}>
-                  Photo {page + 1} of {scans.size}
+                  Photo {currentPage + 1} of {scans.size}
                 </T>
                 <Round
-                  size={35}
+                  size={42}
                   label="Next scan"
                   icon={ChevronRight}
-                  on={() => setScanView({ visible: true, page: (page + 1) % scans.size })}
+                  on={() => setScanView({ visible: true, page: (currentPage + 1) % scans.size })}
                 />
               </View>
             )}
@@ -351,7 +372,7 @@ export function BatchReview({
               <Tap
                 label={original ? 'Hide original photo' : 'Show original photo'}
                 on={() => setScanView({ page, visible: !original })}
-                style={[row, { gap: 6, minHeight: 36 }]}
+                style={[row, { gap: 6, minHeight: 44 }]}
               >
                 {original ? <EyeOff size={16} color={muted} /> : <Eye size={16} color={muted} />}
                 <T f="m" size={13} color={muted}>
@@ -361,7 +382,7 @@ export function BatchReview({
               <Tap
                 label="Crop another piece"
                 on={() => addExtra(group.source)}
-                style={[row, { gap: 6, minHeight: 36 }]}
+                style={[row, { gap: 6, minHeight: 44 }]}
               >
                 <Crop size={16} color={accent} />
                 <T f="s" size={13} color={accent}>
@@ -369,256 +390,273 @@ export function BatchReview({
                 </T>
               </Tap>
             </View>
-          </>
+          </View>
         )}
-        <View style={[row, { gap: 12 }]}>
-          <T size={14} color={muted} style={{ lineHeight: 19, flex: 1 }}>
-            {hint()}
-          </T>
-          {photos.length > 2 && canSelect.some(Boolean) && (
-            <Tap
-              label={allNew ? 'Clear selection' : 'Select new items'}
-              on={selectNew}
-              style={[center, { minHeight: 42 }]}
-            >
-              <T color={accent} f="s" size={13}>
-                {allNew ? 'Clear all' : 'Select new'}
-              </T>
-            </Tap>
-          )}
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 14 }}>
-        {reviewed.map(({ capture, included, skipped, duplicate, similar }, index) => {
-          const item = capture?.piece
-          const needsCrop = capture?.cutoutOnly && !capture.cutout
-          const turn = capture?.cutout && capture.upright
-          const TurnIcon = turn === 3 ? RotateCcw : RotateCw
-          const n = index + 1
-          if (singleMatch && item)
-            return (
-              <View key={item.id} style={{ width: '100%', paddingHorizontal: 5, gap: 10 }}>
-                <SimilarPhotos previous={singleMatch} item={item} number={n} />
-                <View style={[spread, { gap: 6 }]}>
-                  <Tap label="Edit photo 1" on={() => edit(0)} style={[row, { gap: 6, minHeight: 44 }]}>
-                    <Pencil size={15} color={accent} />
-                    <T size={14} color={accent} f="s">
-                      Edit details
-                    </T>
-                  </Tap>
-                  <Tap
-                    label={included ? 'Exclude photo 1' : 'Include photo 1'}
-                    selected={included}
-                    on={() => toggle(0)}
-                    style={[row, { gap: 7, minHeight: 44 }]}
-                  >
-                    <PhotoCheck included={included} />
-                    <T f="s" size={14}>
-                      Keep both
-                    </T>
-                  </Tap>
-                </View>
-              </View>
-            )
-          if (photos.length === 1 && item && duplicate && !group)
-            return (
-              <View key={item.id} style={[row, { flex: 1, paddingHorizontal: 5, gap: 14 }]}>
-                <Tap label="Edit photo 1" on={() => edit(0)} style={{ width: '37%', gap: 4 }}>
-                  <View style={{ backgroundColor: tile, borderRadius: 14, padding: 9, height: 128 }}>
-                    <Photo item={item} shadow />
+        <View style={[{ gap: 12 }, side && { flex: 1 }]}>
+          <View style={[row, { gap: 12 }]}>
+            <T size={14} color={muted} style={{ lineHeight: 19, flex: 1 }}>
+              {hint()}
+            </T>
+            {photos.length > 2 && canSelect.some(Boolean) && (
+              <Tap
+                label={allNew ? 'Clear selection' : 'Select new items'}
+                on={selectNew}
+                style={[center, { minHeight: 42 }]}
+              >
+                <T color={accent} f="s" size={13}>
+                  {allNew ? 'Clear all' : 'Select new'}
+                </T>
+              </Tap>
+            )}
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: 14 }}>
+            {reviewed.map(({ capture, included, skipped, duplicate, similar }, index) => {
+              const item = capture?.piece
+              const needsCrop = capture?.cutoutOnly && !capture.cutout
+              const turn = capture?.cutout && capture.upright
+              const TurnIcon = turn === 3 ? RotateCcw : RotateCw
+              const n = index + 1
+              if (singleMatch && item)
+                return (
+                  <View key={item.id} style={{ width: '100%', paddingHorizontal: 5, gap: 10 }}>
+                    <SimilarPhotos previous={singleMatch} item={item} number={n} />
+                    <View style={[spread, { gap: 6 }]}>
+                      <Tap
+                        label="Edit photo 1"
+                        on={() => edit(0)}
+                        style={[row, { gap: 6, minHeight: 44 }]}
+                      >
+                        <Pencil size={15} color={accent} />
+                        <T size={14} color={accent} f="s">
+                          Edit details
+                        </T>
+                      </Tap>
+                      <Tap
+                        label={included ? 'Exclude photo 1' : 'Include photo 1'}
+                        selected={included}
+                        on={() => toggle(0)}
+                        style={[row, { gap: 7, minHeight: 44 }]}
+                      >
+                        <PhotoCheck included={included} />
+                        <T f="s" size={14}>
+                          Keep both
+                        </T>
+                      </Tap>
+                    </View>
                   </View>
-                  <View style={[row, center, { gap: 5, minHeight: 34 }]}>
-                    <Pencil size={14} color={accent} />
-                    <T color={accent} f="m" size={13}>
-                      Edit details
-                    </T>
+                )
+              if (photos.length === 1 && item && duplicate && !group)
+                return (
+                  <View key={item.id} style={[row, { flex: 1, paddingHorizontal: 5, gap: 14 }]}>
+                    <Tap label="Edit photo 1" on={() => edit(0)} style={{ width: '37%', gap: 4 }}>
+                      <View style={{ backgroundColor: tile, borderRadius: 14, padding: 9, height: 128 }}>
+                        <Photo item={item} shadow />
+                      </View>
+                      <View style={[row, center, { gap: 5, minHeight: 34 }]}>
+                        <Pencil size={14} color={accent} />
+                        <T color={accent} f="m" size={13}>
+                          Edit details
+                        </T>
+                      </View>
+                    </Tap>
+                    <View style={{ flex: 1, gap: 8 }}>
+                      <T f="s" size={16}>
+                        {item.name}
+                      </T>
+                      <T size={14} color={muted} style={{ lineHeight: 19 }}>
+                        Same photo as {duplicate}
+                      </T>
+                      <Tap
+                        label={included ? 'Exclude photo 1' : 'Include photo 1'}
+                        selected={included}
+                        on={() => toggle(0)}
+                        style={[row, { gap: 8, minHeight: 44 }]}
+                      >
+                        <PhotoCheck included={included} />
+                        <T f="s" size={14} style={{ flex: 1 }}>
+                          Keep another copy
+                        </T>
+                      </Tap>
+                    </View>
                   </View>
-                </Tap>
-                <View style={{ flex: 1, gap: 8 }}>
-                  <T f="s" size={16}>
-                    {item.name}
-                  </T>
-                  <T size={14} color={muted} style={{ lineHeight: 19 }}>
-                    Same photo as {duplicate}
-                  </T>
-                  <Tap
-                    label={included ? 'Exclude photo 1' : 'Include photo 1'}
-                    selected={included}
-                    on={() => toggle(0)}
-                    style={[row, { gap: 8, minHeight: 44 }]}
-                  >
-                    <PhotoCheck included={included} />
-                    <T f="s" size={14} style={{ flex: 1 }}>
-                      Keep another copy
-                    </T>
-                  </Tap>
-                </View>
-              </View>
-            )
-          return (
-            <View
-              key={item?.id ?? String(index)}
-              style={{ width: cols === 3 ? '33.333%' : '50%', paddingHorizontal: 5, gap: 5 }}
-            >
-              {!item ? (
+                )
+              return (
                 <View
-                  style={[
-                    center,
-                    { padding: 9, gap: 10, backgroundColor: tile, borderRadius: 14, minHeight: 120 },
-                  ]}
+                  key={item?.id ?? String(index)}
+                  style={{
+                    width: cols === 4 ? '25%' : cols === 3 ? '33.333%' : '50%',
+                    paddingHorizontal: 5,
+                    gap: 5,
+                  }}
                 >
-                  <ImageOff color={muted} size={20} />
-                  <T color={muted} size={13} style={{ textAlign: 'center' }}>
-                    Couldn’t open photo {n}. Try it separately as a JPEG or PNG.
-                  </T>
-                </View>
-              ) : (
-                <>
-                  <Tap label={`Edit photo ${n}`} on={() => edit(index)} style={{ gap: 7 }}>
+                  {!item ? (
                     <View
-                      style={{
-                        backgroundColor: included ? '#f5f2fa' : tile,
-                        borderRadius: 15,
-                        paddingHorizontal: 9,
-                        paddingTop: numbered ? 18 : 11,
-                        paddingBottom: 10,
-                        height: cols === 2 ? 132 : width < 420 ? 110 : 122,
-                        borderColor: included ? '#e5dbf5' : 'transparent',
-                        borderWidth: 1,
-                      }}
+                      style={[
+                        center,
+                        { padding: 9, gap: 10, backgroundColor: tile, borderRadius: 14, minHeight: 120 },
+                      ]}
                     >
-                      {needsCrop ? (
-                        <View style={[center, { flex: 1 }]}>
-                          <Crop size={25} color={accent} />
-                        </View>
-                      ) : (
-                        <Photo item={item} shadow={included} style={{ opacity: included ? 1 : 0.65 }} />
-                      )}
-                      {numbered && (
+                      <ImageOff color={muted} size={20} />
+                      <T color={muted} size={13} style={{ textAlign: 'center' }}>
+                        Couldn’t open photo {n}. Try it separately as a JPEG or PNG.
+                      </T>
+                    </View>
+                  ) : (
+                    <>
+                      <Tap label={`Edit photo ${n}`} on={() => edit(index)} style={{ gap: 7 }}>
                         <View
+                          style={{
+                            backgroundColor: included ? '#f5f2fa' : tile,
+                            borderRadius: 15,
+                            paddingHorizontal: 9,
+                            paddingTop: numbered ? 18 : 11,
+                            paddingBottom: 10,
+                            height: wide ? 138 : cols === 2 ? 132 : width < 420 ? 110 : 122,
+                            borderColor: included ? '#e5dbf5' : 'transparent',
+                            borderWidth: 1,
+                          }}
+                        >
+                          {needsCrop ? (
+                            <View style={[center, { flex: 1 }]}>
+                              <Crop size={25} color={accent} />
+                            </View>
+                          ) : (
+                            <Photo
+                              item={item}
+                              shadow={included}
+                              style={{ opacity: included ? 1 : 0.65 }}
+                            />
+                          )}
+                          {numbered && (
+                            <View
+                              style={[
+                                center,
+                                {
+                                  position: 'absolute',
+                                  top: 6,
+                                  left: 6,
+                                  width: 21,
+                                  height: 21,
+                                  borderRadius: 14,
+                                  backgroundColor: included ? accent : 'white',
+                                  borderWidth: 1,
+                                  borderColor: included ? accent : line,
+                                },
+                              ]}
+                            >
+                              <T f="s" color={included ? 'white' : ink} size={12}>
+                                {n}
+                              </T>
+                            </View>
+                          )}
+                        </View>
+                        <T f="s" size={14} lines={3}>
+                          {item.name || `Photo ${n}`}
+                        </T>
+                        {skipped && (!item.name || capture?.reviewCrop || turn || item.tagSuggestion) ? (
+                          <T color={muted} size={13} f="m">
+                            Skipped
+                          </T>
+                        ) : capture?.reviewCrop && !included && !duplicate ? (
+                          <View style={[row, { gap: 5 }]}>
+                            <Crop size={13} color={accent} />
+                            <T color={accent} size={13} f="m">
+                              Check cutout
+                            </T>
+                          </View>
+                        ) : turn ? (
+                          <View style={[row, { gap: 5 }]}>
+                            <TurnIcon size={13} color={accent} />
+                            <T size={13} f="m" color={accent} style={{ flex: 1 }}>
+                              {turn === 2 ? 'Upside down?' : 'Sideways?'}
+                            </T>
+                          </View>
+                        ) : item.tagSuggestion ? (
+                          <T size={13} color={accent} f="m">
+                            Check type
+                          </T>
+                        ) : (
+                          <View style={[row, { gap: 5 }]}>
+                            <Pencil size={12} color={item.name ? muted : accent} />
+                            <T size={13} color={item.name ? muted : accent} style={{ flex: 1 }}>
+                              {needsCrop ? 'Crop one piece' : item.name ? item.category : 'Add details'}
+                            </T>
+                          </View>
+                        )}
+                      </Tap>
+                      <Tap
+                        label={`${included ? 'Exclude' : 'Include'} photo ${n}`}
+                        selected={included}
+                        on={() => toggle(index)}
+                        style={[
+                          center,
+                          { position: 'absolute', right: 1, top: -4, width: 44, height: 44 },
+                        ]}
+                      >
+                        <PhotoCheck included={included} />
+                      </Tap>
+                      {similar && (
+                        <Tap
+                          label={
+                            'Compare photo ' +
+                            n +
+                            ' with ' +
+                            (similar.index === undefined
+                              ? similar.piece.name + ' in your wardrobe'
+                              : 'photo ' + (similar.index + 1))
+                          }
+                          on={() => showComparison(index)}
                           style={[
-                            center,
+                            row,
                             {
-                              position: 'absolute',
-                              top: 6,
-                              left: 6,
-                              width: 21,
-                              height: 21,
-                              borderRadius: 14,
-                              backgroundColor: included ? accent : 'white',
-                              borderWidth: 1,
-                              borderColor: included ? accent : line,
+                              minHeight: 40,
+                              backgroundColor: lilac,
+                              borderRadius: 11,
+                              paddingHorizontal: 5,
+                              gap: 3,
                             },
                           ]}
                         >
-                          <T f="s" color={included ? 'white' : ink} size={12}>
-                            {n}
+                          <View style={[center, { width: 23, height: 27 }]}>
+                            {similar.piece.photo ? (
+                              <Photo item={similar.piece} />
+                            ) : (
+                              <ImageOff color={accent} size={16} />
+                            )}
+                          </View>
+                          <T size={12} f="s" color={accent} style={{ flex: 1 }}>
+                            Similar
                           </T>
-                        </View>
+                          <ChevronRight size={13} color={accent} />
+                        </Tap>
                       )}
-                    </View>
-                    <T f="s" size={14} lines={3}>
-                      {item.name || `Photo ${n}`}
-                    </T>
-                    {skipped && (!item.name || capture?.reviewCrop || turn || item.tagSuggestion) ? (
-                      <T color={muted} size={13} f="m">
-                        Skipped
-                      </T>
-                    ) : capture?.reviewCrop && !included && !duplicate ? (
-                      <View style={[row, { gap: 5 }]}>
-                        <Crop size={13} color={accent} />
-                        <T color={accent} size={13} f="m">
-                          Check cutout
+                      {!turn && !similar && !duplicate && capture && !scans.has(capture.original) && (
+                        <PhotoQualityHint shot={capture} compact />
+                      )}
+                      {!!duplicate && (
+                        <T size={13} f="m" color={accent} style={{ lineHeight: 17 }}>
+                          Same photo as {duplicate}
                         </T>
-                      </View>
-                    ) : turn ? (
-                      <View style={[row, { gap: 5 }]}>
-                        <TurnIcon size={13} color={accent} />
-                        <T size={13} f="m" color={accent} style={{ flex: 1 }}>
-                          {turn === 2 ? 'Upside down?' : 'Sideways?'}
-                        </T>
-                      </View>
-                    ) : item.tagSuggestion ? (
-                      <T size={13} color={accent} f="m">
-                        Check type
-                      </T>
-                    ) : (
-                      <View style={[row, { gap: 5 }]}>
-                        <Pencil size={12} color={item.name ? muted : accent} />
-                        <T size={13} color={item.name ? muted : accent} style={{ flex: 1 }}>
-                          {needsCrop ? 'Crop one piece' : item.name ? item.category : 'Add details'}
-                        </T>
-                      </View>
-                    )}
-                  </Tap>
-                  <Tap
-                    label={`${included ? 'Exclude' : 'Include'} photo ${n}`}
-                    selected={included}
-                    on={() => toggle(index)}
-                    style={[center, { position: 'absolute', right: 1, top: -4, width: 44, height: 44 }]}
-                  >
-                    <PhotoCheck included={included} />
-                  </Tap>
-                  {similar && (
-                    <Tap
-                      label={
-                        'Compare photo ' +
-                        n +
-                        ' with ' +
-                        (similar.index === undefined
-                          ? similar.piece.name + ' in your wardrobe'
-                          : 'photo ' + (similar.index + 1))
-                      }
-                      on={() => showComparison(index)}
-                      style={[
-                        row,
-                        {
-                          minHeight: 40,
-                          backgroundColor: lilac,
-                          borderRadius: 11,
-                          paddingHorizontal: 5,
-                          gap: 3,
-                        },
-                      ]}
-                    >
-                      <View style={[center, { width: 23, height: 27 }]}>
-                        {similar.piece.photo ? (
-                          <Photo item={similar.piece} />
-                        ) : (
-                          <ImageOff color={accent} size={16} />
-                        )}
-                      </View>
-                      <T size={12} f="s" color={accent} style={{ flex: 1 }}>
-                        Similar
-                      </T>
-                      <ChevronRight size={13} color={accent} />
-                    </Tap>
+                      )}
+                      {capture?.issue && !item.name && !capture.edits && (
+                        <Tap
+                          label={`Retry photo ${n}`}
+                          on={() => retry(capture, index)}
+                          style={[row, { gap: 5, minHeight: 40 }]}
+                        >
+                          <RotateCcw size={14} color={accent} />
+                          <T size={13} color={accent} f="s">
+                            Retry
+                          </T>
+                        </Tap>
+                      )}
+                    </>
                   )}
-                  {!turn && !similar && !duplicate && capture && !scans.has(capture.original) && (
-                    <PhotoQualityHint shot={capture} compact />
-                  )}
-                  {!!duplicate && (
-                    <T size={13} f="m" color={accent} style={{ lineHeight: 17 }}>
-                      Same photo as {duplicate}
-                    </T>
-                  )}
-                  {capture?.issue && !item.name && !capture.edits && (
-                    <Tap
-                      label={`Retry photo ${n}`}
-                      on={() => retry(capture, index)}
-                      style={[row, { gap: 5, minHeight: 40 }]}
-                    >
-                      <RotateCcw size={14} color={accent} />
-                      <T size={13} color={accent} f="s">
-                        Retry
-                      </T>
-                    </Tap>
-                  )}
-                </>
-              )}
-            </View>
-          )
-        })}
+                </View>
+              )
+            })}
+          </View>
+        </View>
       </View>
       {reviewed.map(
         ({ included, match, updating, capture }, index) =>
@@ -649,13 +687,7 @@ export function BatchReview({
             </Tap>
           ),
       )}
-      <View style={{ gap: 8 }}>
-        <Tap label="Start over" on={() => askDiscard(true)} style={[center, { minHeight: 40 }]}>
-          <T color={muted} size={14} f="m">
-            Start over
-          </T>
-        </Tap>
-      </View>
+      {!wide && startOver}
       {compare !== undefined && comparing?.capture && comparing.similar && (
         <Sheet title="Same piece?" close={() => showComparison(undefined)}>
           <SimilarPhotos
@@ -711,16 +743,19 @@ export function BatchReview({
             </View>
           </View>
         ) : (
-          <View style={{ gap: 10 }}>
+          <View
+            style={{ gap: 10, flexDirection: wide ? 'row' : 'column', justifyContent: 'space-between' }}
+          >
+            {wide && startOver}
             {!scanned && (
-              <View style={[row, { gap: 8 }]}>
+              <View style={[row, { gap: 8 }, wide && { flex: 1.25 }]}>
                 <Action
                   icon={Camera}
                   secondary
                   label="Take another"
                   caption={width < 380 ? 'Camera' : undefined}
                   on={camera}
-                  style={{ flex: 1, paddingHorizontal: 4, height: 44 }}
+                  style={{ flex: 1, paddingHorizontal: 4, height: wide ? 50 : 44 }}
                 />
                 <Action
                   icon={Images}
@@ -728,7 +763,7 @@ export function BatchReview({
                   label="Add more photos"
                   caption={width < 380 ? 'Library' : 'Add photos'}
                   on={library}
-                  style={{ flex: 1, paddingHorizontal: 4, height: 44 }}
+                  style={{ flex: 1, paddingHorizontal: 4, height: wide ? 50 : 44 }}
                 />
               </View>
             )}
@@ -745,6 +780,7 @@ export function BatchReview({
                     ? `Add ${selected.length} ${selected.length === 1 ? 'item' : 'items'}`
                     : 'Select items to add'
               }
+              style={wide && { flex: 1, maxWidth: scanned ? 322 : 264 }}
               disabled={!selected.length}
               on={save}
             />
