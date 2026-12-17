@@ -1,3 +1,4 @@
+import { basicCatalog, type Basic } from './basics.ts'
 import type { Category, Piece } from './stylist.ts'
 
 // A dress replaces the separates. Count unavailable pieces as owned so
@@ -15,4 +16,25 @@ export function closetGuide(own: Piece[]) {
   if (!missing.length) return { hint: count + ' to check against when you shop.', building: false }
   const add = missing.length === 3 ? 'a top, bottoms and shoes' : missing.join(' and ')
   return { hint: 'Add ' + add + ' for a complete look.', building: true }
+}
+
+// Only illustration choices, never personal matches or automatic additions.
+// Keep one category per slot so every offered combination can be pictured.
+export function starterPieces(candidate: Piece, style = candidate.style): Basic[] {
+  const tailored = style === 'Elegant' || style === 'Classic'
+  const dress = candidate.category === 'Dresses'
+  const picks: Basic[] = []
+  function offer(template: string) {
+    const basic = basicCatalog.find((b) => b.template === template)
+    if (!basic || basic.category === candidate.category || picks.length === 3) return
+    picks.push(basic)
+  }
+  if (!dress) {
+    offer(tailored ? 'shirt' : 'tee')
+    offer(tailored ? 'pants' : 'jeans')
+  }
+  offer(tailored ? 'loafers' : 'sneakers')
+  offer('blackbag')
+  if (dress) offer('blazer')
+  return picks
 }

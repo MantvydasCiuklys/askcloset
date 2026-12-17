@@ -114,29 +114,19 @@ export function CheckedPhoto({
   edit: (crop?: boolean) => void
   discard: () => void
 }) {
-  const { width: w } = useWindowDimensions()
+  const { width: w, height: h } = useWindowDimensions()
   const tiny = w < 380
+  const shallow = h < 360 && w >= 545
   const p = shot.piece
-  const size = tiny ? 32 : 37
-  const tone =
-    basicColors[p.color] ??
-    (
-      {
-        Charcoal: '#4c4a4b',
-        Gold: '#c89331',
-        Tan: '#bd8657',
-        Orange: '#e67748',
-        Mint: '#9ccbae',
-        Lavender: '#bea9da',
-      } as Record<string, string>
-    )[p.color]
+  const size = tiny ? 34 : 40
+  const tone = basicColors[p.color]
   const thumb = (
     <View
       style={[
         center,
         {
-          width: tiny ? 46 : 57,
-          height: tiny ? 52 : 60,
+          width: shallow ? 42 : tiny ? 46 : 57,
+          height: shallow ? 44 : tiny ? 52 : 60,
           borderRadius: 13,
           backgroundColor: tile,
           padding: 5,
@@ -167,25 +157,27 @@ export function CheckedPhoto({
       <T f="s" lines={1} size={tiny ? 14 : 16}>
         {p.name}
       </T>
-      <View style={[row, { gap: 5 }]}>
-        {!!tone && (
-          <View
-            style={{
-              width: 11,
-              height: 11,
-              borderRadius: 6,
-              backgroundColor: tone,
-              borderWidth: 1,
-              borderColor: '#24172c26',
-            }}
-          />
-        )}
-        <T lines={1} size={tiny ? 12 : 13} color={muted} style={{ flexShrink: 1 }}>
-          {(w < 430 ? [p.style, p.category] : [p.color, p.style, p.category])
-            .filter(Boolean)
-            .join(' · ')}
-        </T>
-      </View>
+      {!shallow && (
+        <View style={[row, { gap: 5 }]}>
+          {!!tone && (
+            <View
+              style={{
+                width: 11,
+                height: 11,
+                borderRadius: 6,
+                backgroundColor: tone,
+                borderWidth: 1,
+                borderColor: '#24172c26',
+              }}
+            />
+          )}
+          <T lines={1} size={tiny ? 12 : 13} color={muted} style={{ flexShrink: 1 }}>
+            {(w < 430 ? [p.style, p.category] : [p.color, p.style, p.category])
+              .filter(Boolean)
+              .join(' · ')}
+          </T>
+        </View>
+      )}
       {!saved && <PhotoQualityHint shot={shot} compact />}
     </View>
   )

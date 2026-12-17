@@ -46,6 +46,7 @@ import {
 type Props = {
   candidate?: Piece
   initialCategory?: Category
+  initialChoices?: BasicChoice[]
   owned: Piece[]
   onBatch: (items: Piece[]) => void
   back: () => void
@@ -412,7 +413,7 @@ function FirstLook({
   )
 }
 
-export function Basics({ owned, back, onBatch, candidate, initialCategory }: Props) {
+export function Basics({ owned, back, onBatch, candidate, initialCategory, initialChoices }: Props) {
   const { width, height, fontScale } = useWindowDimensions()
   const short = height < 510
   const landscape = short && width >= 500
@@ -420,7 +421,7 @@ export function Basics({ owned, back, onBatch, candidate, initialCategory }: Pro
   const cols = width < 310 || (fontScale > 1.15 && width < 410) ? 2 : width < 530 ? 3 : 4
   const gap = width < 360 ? 8 : compact ? 10 : 14
   const [filter, setFilter] = useState<Filter>(initialCategory ?? 'All')
-  const [choices, setChoices] = useState<BasicChoice[]>([])
+  const [choices, setChoices] = useState<BasicChoice[]>(initialChoices ?? [])
   const [cleared, setCleared] = useState<BasicChoice[]>([])
   const [editing, edit] = useState<{ basic: Basic; trigger: Trigger }>()
   const triggerRef = useRef<View>(null)

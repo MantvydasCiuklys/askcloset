@@ -90,6 +90,7 @@ import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
 import { StillCamera } from './stillCamera'
 import { WardrobeStart } from './WardrobeStart'
+import type { BasicChoice } from './basics'
 import { Basics } from './BasicsPicker'
 import { applyImport } from './basicPhotos'
 import { Editor, Profile } from './Forms'
@@ -688,7 +689,9 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   }
   const add = () => open('add')
   const [basicsCategory, suggestCategory] = useState<Category>()
-  function pickBasics(category?: Category) {
+  const [basicChoices, seedBasics] = useState<BasicChoice[]>([])
+  function pickBasics(category?: Category, choices: BasicChoice[] = []) {
+    seedBasics(choices)
     suggestCategory(typeof category === 'string' ? category : undefined)
     open('basics')
   }
@@ -719,7 +722,17 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             frame,
             {
               paddingTop:
-                screenHeight < 500 ? 12 : tab === 'Shopping' ? (small ? 16 : 22) : small ? 18 : 28,
+                screenHeight < 355
+                  ? 6
+                  : screenHeight < 500
+                    ? 12
+                    : tab === 'Shopping'
+                      ? small
+                        ? 16
+                        : 22
+                      : small
+                        ? 18
+                        : 28,
             },
           ]}
         >
@@ -777,6 +790,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               obscured={!!modal}
               backToTop={() => scroller.current?.scrollTo({ y: 0, animated: false })}
               onBuy={editItem}
+              addBasics={addBatch}
               saveLook={toggle}
               planLook={(look) => {
                 setDetail(look)
@@ -1485,6 +1499,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         <Sheet title="Pick basics" width={650} close={close}>
           <Basics
             initialCategory={basicsCategory}
+            initialChoices={basicChoices}
             candidate={tab === 'Shopping' ? session.check?.piece : undefined}
             owned={personal}
             onBatch={addBatch}

@@ -36,6 +36,8 @@ import { Editor } from './Forms'
 import { ShoppingLook } from './ShoppingLook'
 import { WishlistComparison } from './WishlistComparison'
 import { OutfitBreakdown } from './OutfitBreakdown'
+import { FirstCheck } from './FirstCheck'
+import type { BasicChoice } from './basics'
 import { Comparison } from './Comparison'
 import { RecordSheet } from './ShoppingLog'
 import type { ShoppingEntry } from './journal'
@@ -94,7 +96,8 @@ type Props = {
   planLook: (look: Look) => void
   openJournal: () => void
   add: () => void
-  basics: (category?: Category) => void
+  basics: (category?: Category, choices?: BasicChoice[]) => void
+  addBasics: (items: Piece[]) => void
 }
 type Panel =
   | 'edit'
@@ -199,6 +202,7 @@ export function Shopping({
   onBuy,
   add,
   basics: pickBasics,
+  addBasics,
   record,
   openJournal,
   saveLook,
@@ -489,13 +493,8 @@ export function Shopping({
     setDraftUrl(session.url)
     setPanel(startCrop === true ? 'crop' : 'edit')
   }
-  const prompt = !count
-    ? check
-      ? guest
-        ? 'Pick basics you own to compare without signing in.'
-        : 'Your find stays here while you add clothes.'
-      : 'Add your own pieces to try this look.'
-    : decision.explanation
+  const firstCheck = !count && !demo
+  const prompt = firstCheck ? 'Start with one piece' : decision.explanation
   const openLink = () => {
     setDraftUrl(undefined)
     setPanel('link')
@@ -507,6 +506,9 @@ export function Shopping({
         setPanel('selectGarment')
       }
     : undefined
+  const quickStart = firstCheck && !!check && !otherPieces && !suggested
+  const sideBar = quickStart && h < 500 && w >= 545
+  const smallPhone = h < 635 && w < 500
   const selector = check ? (
     <CheckedPhoto
       shot={check}
@@ -675,7 +677,15 @@ export function Shopping({
         onError={photoError}
       />
       {!loading && !start && (
-        <View style={[spread, { marginBottom: focusedExample ? 8 : small ? 13 : 17, gap: 10 }]}>
+        <View
+          style={[
+            spread,
+            {
+              marginBottom: sideBar ? 6 : smallPhone ? 6 : focusedExample ? 8 : small ? 13 : 17,
+              gap: 10,
+            },
+          ]}
+        >
           <Tap
             label="Back to shopping"
             on={() => {
@@ -686,11 +696,14 @@ export function Shopping({
           >
             <ArrowLeft size={18} color={ink} />
             <T size={small ? 14 : 15} f="s">
-              {check ? 'Shopping' : 'Examples'}
+              {sideBar ? 'Back' : check ? 'Shopping' : 'Examples'}
             </T>
           </Tap>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            {focusedExample ? (
+          {sideBar && <View style={{ flex: 1 }}>{selector}</View>}
+          <View style={{ flex: sideBar ? undefined : 1, alignItems: 'flex-end' }}>
+            {sideBar ? (
+              quickSave
+            ) : focusedExample ? (
               source
             ) : !small || guest ? (
               header
@@ -793,19 +806,26 @@ export function Shopping({
       ) : (
         <>
           {!focusedExample && recentChecks}
-          {!focusedExample && (
+          {!focusedExample && !sideBar && (
             <View
               style={[
                 spread,
                 {
                   gap: small ? 6 : 14,
                   flexWrap: 'wrap',
-                  marginBottom: small ? 14 : 18,
+                  marginBottom: quickStart && w < 660 ? (smallPhone ? 1 : 6) : small ? 14 : 18,
                 },
               ]}
             >
               {selector}
-              {(!check || !stack) && source}
+              {quickStart && w >= 660 ? (
+                <View style={[row, { gap: 18 }]}>
+                  {quickSave}
+                  {source}
+                </View>
+              ) : (
+                (!check || !stack) && source
+              )}
             </View>
           )}
           {check && suggested ? (
@@ -821,6 +841,7 @@ export function Shopping({
           ) : (
             <>
               {check &&
+                !quickStart &&
                 (!!count ? (
                   <QuickMatches
                     scope={stack ? source : null}
@@ -854,36 +875,45 @@ export function Shopping({
                     {stack && source}
                   </View>
                 ))}
-              <Comparison
-                breakdown={() => setPanel('breakdown')}
-                candidate={candidate}
-                decision={decision}
-                focus={focus}
-                choose={(value) => {
-                  const { alternative } = result.decision(value)
-                  const nextPage =
-                    alternative && current && !result.canSwap(current, alternative)
-                      ? ideas.findIndex((idea) => result.canSwap(idea, alternative))
-                      : page
-                  setSession({ ...session, focus: value, page: Math.max(0, nextPage) })
-                }}
-                ideas={ideas}
-                page={page}
-                setPage={(page) => setSession({ ...session, page })}
-                alternative={replacement}
-                sample={demo}
-                inspectSimilar={(p) => detail(p, 'compare')}
-                show={showLook}
-                inspect={() => setPanel('store')}
-                add={useMyClothes}
-                basics={basics}
-                pick={suggestedPick}
-                empty={!count}
-                similar={comparePieces}
-                pair={pairs[0]?.piece}
-                inspectPair={(p) => detail(p, 'match')}
-                complete={!!coverage.rows[page]?.complete}
-              />
+              {firstCheck ? (
+                <FirstCheck
+                  key={candidate.id + '-' + candidate.category}
+                  candidate={candidate}
+                  saveFind={quickStart && !sideBar && w < 660 ? quickSave : undefined}
+                  style={data.preference}
+                  more={(choices) => pickBasics(undefined, choices)}
+                  save={addBasics}
+                />
+              ) : (
+                <Comparison
+                  breakdown={() => setPanel('breakdown')}
+                  candidate={candidate}
+                  decision={decision}
+                  focus={focus}
+                  choose={(value) => {
+                    const { alternative } = result.decision(value)
+                    const nextPage =
+                      alternative && current && !result.canSwap(current, alternative)
+                        ? ideas.findIndex((idea) => result.canSwap(idea, alternative))
+                        : page
+                    setSession({ ...session, focus: value, page: Math.max(0, nextPage) })
+                  }}
+                  ideas={ideas}
+                  page={page}
+                  setPage={(page) => setSession({ ...session, page })}
+                  alternative={replacement}
+                  sample={demo}
+                  inspectSimilar={(p) => detail(p, 'compare')}
+                  show={showLook}
+                  inspect={() => setPanel('store')}
+                  add={useMyClothes}
+                  pick={suggestedPick}
+                  similar={comparePieces}
+                  pair={pairs[0]?.piece}
+                  inspectPair={(p) => detail(p, 'match')}
+                  complete={!!coverage.rows[page]?.complete}
+                />
+              )}
               <View
                 style={{
                   marginTop: small ? 16 : 20,
@@ -976,14 +1006,14 @@ export function Shopping({
                           </T>
                         </Tap>
                       )}
-                      {!demo && !count && (
+                      {!demo && !count && !guest && (
                         <Tap
-                          label={guest ? 'Sign in to add photos' : 'Add clothes to compare'}
-                          on={guest ? () => requirePhotoAccount() : useMyClothes}
+                          label="Add clothes to compare"
+                          on={useMyClothes}
                           style={{ alignSelf: 'flex-start', paddingVertical: 6 }}
                         >
                           <T color={accent} size={15} f="s">
-                            {guest ? 'Sign in to add photos →' : 'Add clothes from photos →'}
+                            Add clothes from photos →
                           </T>
                         </Tap>
                       )}
@@ -1037,6 +1067,8 @@ export function Shopping({
                       <Action
                         icon={Plus}
                         label="Add to wardrobe"
+                        caption="I bought it"
+                        secondary
                         on={buy}
                         style={{ height: 44, paddingHorizontal: 15 }}
                       />
@@ -1048,6 +1080,8 @@ export function Shopping({
                     {small && (
                       <Action
                         label="Add to wardrobe"
+                        caption="I bought it"
+                        secondary
                         icon={Plus}
                         on={buy}
                         style={{ flex: 1, height: 43 }}

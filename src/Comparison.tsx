@@ -15,7 +15,6 @@ import {
 import { T, Tap, Round, Photo, accent, lilac, line, ink, row, spread, center, muted, font } from './ui'
 import type { Idea, Focus, Decision } from './purchase'
 import type { Piece } from './stylist'
-import { basicPiece, suggestedBasics } from './basics'
 import { basicColors } from './basicColors'
 import { photoShade } from './appearance'
 import { Collage } from './Outfit'
@@ -38,9 +37,7 @@ type ComparisonProps = {
   show: (idea: Idea, replace?: Piece, usingOwned?: boolean) => void
   inspect: () => void
   add: () => void
-  basics: () => void
   pick?: { label: string; on: () => void }
-  empty: boolean
   similar?: Piece
   breakdown: () => void
 }
@@ -274,9 +271,7 @@ export function Comparison({
   show,
   inspect,
   add,
-  basics,
   pick,
-  empty,
   similar,
   breakdown,
 }: ComparisonProps) {
@@ -308,8 +303,7 @@ export function Comparison({
       : w < 940
         ? 34
         : 42
-  const noWardrobe = empty && !sample
-  const title = noWardrobe ? 'What would you wear with this?' : decision.headline
+  const title = decision.headline
   const alt = look && alternative
   // Show photo tones in pairs, never a measured color against a generic tag.
   const compared = alt ?? similar
@@ -329,10 +323,10 @@ export function Comparison({
         ]}
       >
         <Headline size={headSize} value={title} />
-        {!noWardrobe && !sample && decision.verdict !== 'Need more information' && (
+        {!sample && decision.verdict !== 'Need more information' && (
           <Badge verdict={decision.verdict} on={breakdown} />
         )}
-        {!noWardrobe && (sample || decision.verdict === 'Need more information') && (
+        {(sample || decision.verdict === 'Need more information') && (
           <Tap
             label="Explain verdict"
             on={breakdown}
@@ -414,11 +408,9 @@ export function Comparison({
             </View>
           ) : (
             <T color={muted} size={15}>
-              {empty
-                ? 'Start with the clothes you wear most.'
-                : look
-                  ? 'Choose an outfit to inspect the pieces.'
-                  : 'Check your wardrobe for something similar.'}
+              {look
+                ? 'Choose an outfit to inspect the pieces.'
+                : 'Check your wardrobe for something similar.'}
             </T>
           )}
           {source}
@@ -475,8 +467,8 @@ export function Comparison({
         />
       ) : (
         <Tap
-          on={empty ? basics : (pick?.on ?? add)}
-          label={empty ? 'Pick basics' : (pick?.label ?? 'Add clothes to compare')}
+          on={pick?.on ?? add}
+          label={pick?.label ?? 'Add clothes to compare'}
           style={[
             center,
             {
@@ -491,39 +483,17 @@ export function Comparison({
             },
           ]}
         >
-          {empty ? (
-            <View style={[row, center, { maxWidth: '100%', gap: 4 }]}>
-              {suggestedBasics([], candidate)
-                .slice(0, 3)
-                .map((b, i) => (
-                  <View
-                    key={b.template}
-                    style={{
-                      flexShrink: 1,
-                      width: small ? 43 : 70,
-                      height: small ? (w < 365 ? 40 : 56) : 91,
-                      transform: [{ rotate: (i - 1) * 8 + 'deg' }],
-                    }}
-                  >
-                    <Photo item={basicPiece(b.template, b.color, 'suggest-' + b.template)} shadow />
-                  </View>
-                ))}
-            </View>
-          ) : (
-            <View style={[center, { backgroundColor: lilac, width: 44, height: 44, borderRadius: 24 }]}>
-              <Shirt size={22} color={accent} />
-            </View>
-          )}
+          <View style={[center, { backgroundColor: lilac, width: 44, height: 44, borderRadius: 24 }]}>
+            <Shirt size={22} color={accent} />
+          </View>
           <T f="h" size={small ? 19 : 26} style={{ textAlign: 'center' }}>
-            {empty ? 'Start with one piece' : pick ? 'Check your closet' : 'Build an outfit'}
+            {pick ? 'Check your closet' : 'Build an outfit'}
           </T>
           <T color={muted} size={small ? 13 : 15} style={{ textAlign: 'center', maxWidth: 280 }}>
-            {empty || pick
-              ? 'Tap what you own. No photos needed.'
-              : 'Add something you’d wear with this piece.'}
+            {pick ? 'Tap what you own. No photos needed.' : 'Add something you’d wear with this piece.'}
           </T>
           <T color={accent} size={small ? 13 : 15} f="s" style={{ textAlign: 'center' }}>
-            {empty ? 'Pick basics' : (pick?.label ?? 'Add clothes')} →
+            {pick?.label ?? 'Add clothes'} →
           </T>
         </Tap>
       )}

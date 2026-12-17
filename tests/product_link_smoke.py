@@ -80,6 +80,7 @@ def run(browser, url, w, h):
         saved = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).shopping")
         assert len(saved) == 1 and saved[0]["url"] == link
         assert saved[0]["piece"]["material"] == "Wool" and saved[0]["piece"]["color"] == "Navy"
+        tap("Back to shopping")
         tap("Check a product link")
         product.fill("javascript:alert(1)")
         expect(button("Describe linked item")).to_be_disabled()
@@ -92,6 +93,23 @@ def run(browser, url, w, h):
         tap("Check against wardrobe")
         expect(button("View checked photo")).to_contain_text("Light blue shirt")
         capture("second")
+        # Re-open the navy cardigan check, whose three suggestions include denim.
+        tap("Back to shopping")
+        tap("Check again, Navy cardigan")
+        tap("I own Blue jeans")
+        tap("I own White sneakers")
+        capture("picked")
+        assert not page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).items.filter(p => p.template).length")
+        tap("Add 2 and check")
+        expect(button("I own Blue jeans")).to_have_count(0)
+        expect(button("View checked photo")).to_contain_text("Navy cardigan")
+        page.wait_for_function("""() => {
+          const state = JSON.parse(localStorage.getItem('demo:forma-state'))
+          return state.items.filter(p => p.template).length === 2
+        }""")
+        owned = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).items.filter(p => p.template)")
+        assert sorted(p["template"] for p in owned) == ["jeans", "sneakers"]
+        capture("result-personal")
         assert not page.evaluate("window.attemptedSignIn")
         assert not any("shop.example" in u and not u.startswith(url + "/") for _, u in requests)
         assert not [(m, u) for m, u in requests if m != "GET" or ("/api/" in u and not u.endswith("/api/auth/config"))]
