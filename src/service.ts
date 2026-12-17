@@ -8,6 +8,7 @@ import { createPhotoCache } from './photoCache'
 import { decodeGuestCatalog } from './guestChoices'
 import { restoreWardrobe } from './wardrobeState'
 import { MEDIA_REMOVALS } from './mediaCleanup'
+import { requestWithDeadline } from './requestDeadline'
 import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
 
@@ -115,6 +116,7 @@ export function requirePhotoAccount() {
 // legacy installation token never accompanies normal account API requests.
 export async function transferDevice(device: string) {
   if (access?.kind !== 'member') throw new Error('Sign in before importing.')
+  const member = access
   if (await AsyncStorage.getItem(access.scope + ':forma-sync-pending'))
     throw new Error('Continue without transferring to sync the changes on this account first.')
   const [proof, local, marker] = await Promise.all(
@@ -122,22 +124,33 @@ export async function transferDevice(device: string) {
   )
   if (!device || proof !== device || (marker !== null && (marker !== proof || local === null)))
     throw new Error('This device’s wardrobe has changed. Reload and try again.')
-  const response = await fetch(root + '/api/auth/transfer', {
-    method: 'POST',
-    redirect: 'error',
-    headers: { ...(await access.headers()), 'Content-Type': 'application/json', 'X-Wardrobe': proof },
-    body: JSON.stringify({
-      consent: true,
-      local: local === null ? null : restoreWardrobe(JSON.parse(local)),
-      pending: !!marker,
-    }),
+  const response = await requestWithDeadline(async (signal) => {
+    const headers = await member.headers()
+    if (signal.aborted || member !== access) throw new Error('Transfer cancelled.')
+    return fetch(root + '/api/auth/transfer', {
+      method: 'POST',
+      redirect: 'error',
+      signal,
+      headers: { ...headers, 'Content-Type': 'application/json', 'X-Wardrobe': proof },
+      body: JSON.stringify({
+        consent: true,
+        local: local === null ? null : restoreWardrobe(JSON.parse(local)),
+        pending: !!marker,
+      }),
+    })
+  }, 40000).catch((error) => {
+    if (error instanceof Error && error.name === 'AbortError')
+      throw new Error(
+        'The transfer took too long to confirm. Your device copy is still here. Try again.',
+      )
+    throw error
   })
   if (response.status === 409)
     throw new Error(
       'This account already has a wardrobe or this device has already transferred. No data was replaced.',
     )
   if (response.status !== 204) throw new Error('Transfer could not be confirmed. Please retry.')
-  if ((await AsyncStorage.getItem('forma-device')) === device) {
+  if (member === access && (await AsyncStorage.getItem('forma-device')) === device) {
     // Retire the credential last so interrupted cleanup can safely retry.
     await AsyncStorage.multiRemove(['forma-state', 'forma-sync-pending', MEDIA_REMOVALS])
     await AsyncStorage.removeItem('forma-device')
@@ -182,40 +195,39 @@ export async function api(
   signal?: AbortSignal,
 ): Promise<Response> {
   if (!access || access.kind === 'demo') throw new Error('Sign in to use online features.')
-  const headers = access.kind === 'member' ? await access.headers() : { 'X-Wardrobe': wardrobe.device() }
-  const controller = new AbortController()
-  const abort = () => controller.abort()
-  if (signal?.aborted) abort()
-  else signal?.addEventListener('abort', abort)
+  const account = access
   const timeout =
     url === '/reconstruct'
       ? 110000
       : url === '/scan'
         ? 50000
-        : url === '/analyze' || url.startsWith('/models')
+        : url === '/analyze' || url.startsWith('/models') || (url === '/photos' && method === 'POST')
           ? 40000
           : 14000
-  const timer = setTimeout(abort, timeout)
-  try {
-    const r = await fetch(root + '/api' + url, {
-      method,
-      redirect: 'error',
-      cache: 'no-store',
-      headers: { ...condition, ...headers, 'Content-Type': 'application/json' },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-      signal: controller.signal,
-    })
-    if (r.status === 412) throw new SaveError('conflict')
-    // Another session retained the file. The server protected it and this
-    // stale removal should not retry once the new reference disappears.
-    if (r.status === 409 && method === 'DELETE' && url.startsWith('/photos/')) return r
-    if (!r.ok || r.headers.get('content-type')?.includes('html'))
-      throw new Error('Request failed (' + r.status + ')')
-    return r
-  } finally {
-    signal?.removeEventListener('abort', abort)
-    clearTimeout(timer)
-  }
+  return requestWithDeadline(
+    async (active) => {
+      const headers =
+        account.kind === 'member' ? await account.headers() : { 'X-Wardrobe': wardrobe.device() }
+      if (active.aborted || account !== access) throw new Error('Request cancelled.')
+      const r = await fetch(root + '/api' + url, {
+        method,
+        redirect: 'error',
+        cache: 'no-store',
+        headers: { ...condition, ...headers, 'Content-Type': 'application/json' },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+        signal: active,
+      })
+      if (r.status === 412) throw new SaveError('conflict')
+      // Another session retained the file. The server protected it and this
+      // stale removal should not retry once the new reference disappears.
+      if (r.status === 409 && method === 'DELETE' && url.startsWith('/photos/')) return r
+      if (!r.ok || r.headers.get('content-type')?.includes('html'))
+        throw new Error('Request failed (' + r.status + ')')
+      return r
+    },
+    timeout,
+    signal,
+  )
 }
 export async function weatherAt(city: string): Promise<Weather> {
   const result = await (await api('/weather?city=' + encodeURIComponent(city))).json()

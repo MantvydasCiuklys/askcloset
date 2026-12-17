@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.ComponentModel;
 using System.Diagnostics;
 
@@ -38,18 +39,26 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
 
     private static byte[] Pack(VideoViews views)
     {
-        using var stream = new MemoryStream();
-        stream.WriteByte(views.Reverse ? (byte)1 : (byte)0);
-        Span<byte> length = stackalloc byte[4];
+        // Size the packet before decoding. A full turn can be several MiB,
+        // so avoid 17 temporary arrays, stream growth and a final copy.
+        var size = 1;
         foreach (var encoded in views.Frames) {
-            var image = Convert.FromBase64String(encoded);
-            if (image.Length is < 128 or > 524288 || image[0] != 255 || image[1] != 216)
+            if (!Base64.IsValid(encoded, out var length) || length is < 128 or > 524288)
                 throw new FormatException("Invalid scan frame");
-            BinaryPrimitives.WriteInt32BigEndian(length, image.Length);
-            stream.Write(length);
-            stream.Write(image);
+            size += 4 + length;
         }
-        return stream.ToArray();
+        var packet = new byte[size];
+        packet[0] = views.Reverse ? (byte)1 : (byte)0;
+        var offset = 1;
+        foreach (var encoded in views.Frames) {
+            var image = packet.AsSpan(offset + 4);
+            if (!Convert.TryFromBase64String(encoded, image, out var length) ||
+                image[0] != 255 || image[1] != 216)
+                throw new FormatException("Invalid scan frame");
+            BinaryPrimitives.WriteInt32BigEndian(packet.AsSpan(offset), length);
+            offset += 4 + length;
+        }
+        return packet;
     }
 
     private async Task<IResult> ProcessRequest(Func<byte[]> read, PhotoMode mode, CancellationToken aborted)
