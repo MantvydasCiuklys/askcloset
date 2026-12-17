@@ -1,3 +1,5 @@
+import { captureWindow } from './guidedTimer.ts'
+
 // The same window applies throughout a turn. Center and size are
 // fractions of the unrotated source, before any resizing.
 export type ClipCrop = { x: number; y: number; zoom: number }
@@ -287,22 +289,32 @@ export function liveSampler(video: HTMLVideoElement) {
   if (!context) throw new Error('Try recording with your camera app instead.')
   context.imageSmoothingQuality = 'high'
   let last = -1
-  let buffered: { at: number; time: number } | undefined
+  let previousFrames = 0
+  let buffered: { at: number; time: number; presented: number } | undefined
   function checkFrame() {
     const size = outputSize(video)
     if (size.width !== width || size.height !== height)
       throw new Error('Keep your phone upright in the same position throughout the turn.')
-    if (video.readyState < 2 || video.paused || video.currentTime <= last)
+    const presented = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+    // On a live stream the playback clock can advance between camera
+    // frames. Check the delivered frame count too, where supported.
+    if (
+      video.readyState < 2 ||
+      video.paused ||
+      video.currentTime <= last ||
+      (presented > 0 && presented === previousFrames)
+    )
       throw new Error('The camera paused. Keep this screen open during the scan.')
+    return { at: performance.now(), time: video.currentTime, presented }
   }
   return {
     // Keep an early candidate on the existing drawing surface. Only encode
     // the closer view, and never rescue a paused or interrupted camera.
-    buffer() {
-      buffered = undefined
+    buffer(target: number) {
       try {
-        checkFrame()
-        const candidate = { at: performance.now(), time: video.currentTime }
+        const candidate = checkFrame()
+        const offset = Math.abs(target - candidate.at)
+        if (offset > captureWindow || (buffered && offset >= Math.abs(target - buffered.at))) return
         context.drawImage(video, 0, 0, width, height)
         buffered = candidate
       } catch {
@@ -310,19 +322,22 @@ export function liveSampler(video: HTMLVideoElement) {
       }
     },
     take(target: number) {
-      checkFrame()
-      const delay = performance.now() - target
+      const current = checkFrame()
+      const delay = Math.abs(current.at - target)
       const early = buffered
       buffered = undefined
       const offset = early ? Math.abs(early.at - target) : Infinity
-      if (early && early.time <= video.currentTime && offset <= 200 && offset < delay) {
-        last = early.time
-      } else {
-        if (delay > 400)
-          throw new Error('Part of the turn was missed. Try again or record with your camera app.')
-        last = video.currentTime
+      const chosen =
+        early && early.time <= current.time && offset <= captureWindow && offset < delay
+          ? early
+          : current
+      if (chosen === current) {
+        if (delay > captureWindow)
+          throw new Error('We missed part of the turn. Keep this screen open and try again.')
         context.drawImage(video, 0, 0, width, height)
       }
+      last = chosen.time
+      previousFrames = chosen.presented
       return encodeFrame(canvas)
     },
     close() {
