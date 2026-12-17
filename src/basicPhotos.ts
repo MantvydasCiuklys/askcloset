@@ -1,3 +1,4 @@
+import { basicCatalog, basicName } from './basics.ts'
 import { sameTypeAndColor } from './purchase.ts'
 import type { Piece } from './stylist.ts'
 
@@ -7,6 +8,28 @@ export function matchingBasic(photo: Piece, owned: Piece[]) {
   if (!photo.photo || !photo.name.trim()) return
   const matches = owned.filter((p) => p.template && !p.photo && sameTypeAndColor(p, photo))
   if (matches.length === 1) return matches[0]
+}
+
+// The old label is often a placeholder. Let the owner apply the new photo's
+// description explicitly. Keep nicknames, care-label details and preferences.
+export function detectedLabels(basic: Piece, photo: Piece) {
+  const shape = basicCatalog.find((b) => b.template === basic.template)
+  if (!shape || !photo.photo || !photo.name.trim() || sameTypeAndColor(basic, photo)) return
+  const rename = basic.name === basicName(shape, basic.color)
+  const patch = {
+    ...(rename ? { name: photo.name } : {}),
+    category: photo.category,
+    color: photo.color.trim() || basic.color,
+    buttonFront: photo.buttonFront,
+  }
+  if (
+    patch.category === basic.category &&
+    patch.color === basic.color &&
+    patch.buttonFront === basic.buttonFront &&
+    (!patch.name || patch.name === basic.name)
+  )
+    return
+  return patch
 }
 
 export function photoForBasic(basic: Piece, photo: Piece): Piece {

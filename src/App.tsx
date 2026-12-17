@@ -42,7 +42,6 @@ import {
   Round,
   Sheet,
   SheetFooter,
-  Choice,
   row,
   spread,
   center,
@@ -60,8 +59,6 @@ import {
   Piece,
   Style,
   Look,
-  styles,
-  occasions,
   keyFor,
   localDate,
   makeLook,
@@ -81,7 +78,6 @@ import {
   reloadCloud,
   hasPendingSync,
   SaveError,
-  deletePhoto,
   forecastAt,
   refine,
 } from './service'
@@ -92,6 +88,7 @@ import { WeekPlanner, prunePacking } from './WeekPlanner'
 import { WearHistory, WearSummary, WearAction } from './WearHistory'
 import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
+import { StillCamera } from './stillCamera'
 import { WardrobeStart } from './WardrobeStart'
 import { Basics } from './BasicsPicker'
 import { applyImport } from './basicPhotos'
@@ -110,11 +107,10 @@ import { sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
 import { examples } from './purchase'
 
 import { Header, TabBar, type Tab } from './Navigation'
+import { useFieldVisibility } from './useFieldVisibility'
 
 type ModalName =
   | 'look'
-  | 'occasion'
-  | 'style'
   | 'plan'
   | 'profile'
   | 'item'
@@ -124,6 +120,7 @@ type ModalName =
   | 'reset'
   | 'swap'
   | 'add'
+  | 'single'
   | 'scan'
   | 'outfitScan'
   | 'basics'
@@ -141,6 +138,7 @@ const fonts = {
 }
 
 export default function App() {
+  useFieldVisibility()
   const [fontsReady, err] = useFonts(fonts)
   const [initial, setInitial] = useState<Data>()
   const [account, setAccount] = useState<Account>()
@@ -295,16 +293,15 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       : tab,
   )
   const [signOutFailed, setSignOutFailed] = useState(false)
-  const [issue, setIssue] = useState<'local' | 'sync' | 'retrying' | 'conflict'>()
+  const [issue, setIssue] = useState<SaveError['kind'] | 'retrying'>()
   const saveAttempt = useRef(0)
-  const pendingRemovals = useRef(new Set<string>())
   const [generating, setGenerating] = useState(false)
   const scroller = useRef<ScrollView>(null)
   const round = useRef(0)
   const { width: w, height: screenHeight } = useWindowDimensions()
   const mobile = w < 940,
     small = w < 600
-  const side = small ? 17 : w < 1020 ? 32 : w < 1300 ? 50 : 68
+  const side = small ? (w < 365 ? 14 : 18) : w < 1020 ? 30 : w < 1300 ? 50 : 68
   const frame = {
     maxWidth: 1216 + side * 2,
     width: '100%' as const,
@@ -335,30 +332,17 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       )
     : []
   const close = () => open(undefined)
-  async function store(next: Data, retry = false) {
+  async function store(next: Data, retry = false, removedPhotos: string[] = []) {
     const current = ++saveAttempt.current
     try {
       if (retry) {
         setIssue('retrying')
         await retrySync(next)
       } else {
-        await persist(next)
+        await persist(next, removedPhotos)
       }
       if (current === saveAttempt.current) setIssue(undefined)
-      if (current !== saveAttempt.current || hasPendingSync()) return false
-      // Only remove unreferenced media after the matching state is committed.
-      // Keep removals through rapid edits, offline changes and a successful retry.
-      const refs = new Set(
-        [...next.items, ...(next.shopping ?? []).map((e) => e.piece)].flatMap((p) => [
-          p.photo,
-          p.modelId,
-        ]),
-      )
-      for (const id of pendingRemovals.current) {
-        pendingRemovals.current.delete(id)
-        if (!refs.has(id)) void deletePhoto(id).catch(() => notify('Could not delete the stored file'))
-      }
-      return true
+      return current === saveAttempt.current && !hasPendingSync()
     } catch (error) {
       if (current === saveAttempt.current) setIssue(error instanceof SaveError ? error.kind : 'local')
       return false
@@ -368,7 +352,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     if (hasPendingSync()) void store(initial, true)
   }, [initial])
   useEffect(() => {
-    if (issue !== 'sync') return
+    if (issue !== 'sync' && issue !== 'cleanup') return
     const reconnect = () => {
       void store(data, true)
     }
@@ -386,8 +370,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     // A later edit invalidates the previous undo action.
     clearNotice()
     setData(next)
-    for (const id of removedPhotos) if (/^[a-f0-9-]{36}$/i.test(id)) pendingRemovals.current.add(id)
-    void store(next)
+    void store(next, false, removedPhotos)
   }
   function reversible(next: Data, text: string, restyle = false) {
     change(next)
@@ -588,7 +571,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     open('look')
   }
   function updateShopping(shopping: ShoppingEntry[]) {
-    const removed = entries.filter((e) => !shopping.some((next) => next.piece.id === e.piece.id))
+    const currentEntries = new Map(shopping.map((entry) => [entry.piece.id, entry.piece]))
+    const removed = entries.filter((e) => !currentEntries.has(e.piece.id))
     if (removed.length)
       setSession((s) =>
         forgetChecks(
@@ -596,9 +580,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           removed.map((e) => e.piece.id),
         ),
       )
-    const removedPhotos = removed.flatMap(({ piece }) =>
-      [piece.photo, piece.modelId].filter((id): id is string => !!id),
-    )
+    const removedPhotos = entries.flatMap(({ piece }) => {
+      const current = currentEntries.get(piece.id)
+      return [piece.photo, piece.modelId].filter(
+        (id): id is string => !!id && id !== current?.photo && id !== current?.modelId,
+      )
+    })
     change({ ...data, shopping }, removedPhotos)
   }
   function reopen(entry: ShoppingEntry) {
@@ -609,7 +596,17 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   }
   function addBatch(pieces: Piece[]) {
     const { items, added } = applyImport(data.items, pieces)
-    const next = { ...data, items }
+    // A basic may also be a purchase. Replacing its illustration must update
+    // shopping history with the same photo and preserve the original price.
+    const replacements = new Map(pieces.map((p) => [p.id, p]))
+    const next = {
+      ...data,
+      items,
+      shopping: data.shopping?.map((e) => {
+        const piece = replacements.get(e.piece.id)
+        return piece && e.status === 'bought' ? { ...e, piece } : e
+      }),
+    }
     change(next)
     setBrowseSamples(false)
     refresh(next, style, personal.some((p) => p.id === pin) ? pin : undefined, todaySamples ? [] : kept)
@@ -620,6 +617,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       scroller.current?.scrollTo({ y: 0, animated: false })
       return
     }
+    if (added && tab === 'Wardrobe') scroller.current?.scrollTo({ y: 0, animated: false })
     notify(
       added < pieces.length
         ? (added ? added + ' added · ' : '') + (pieces.length - added) + ' updated'
@@ -712,26 +710,37 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       />
       <ScrollView
         ref={scroller}
-        contentContainerStyle={{ paddingBottom: 62 }}
+        contentContainerStyle={{ paddingBottom: mobile ? 32 : 56 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={[frame, { paddingTop: tab === 'Shopping' ? (small ? 16 : 22) : small ? 23 : 29 }]}>
+        <View
+          style={[
+            frame,
+            {
+              paddingTop:
+                screenHeight < 500 ? 12 : tab === 'Shopping' ? (small ? 16 : 22) : small ? 18 : 28,
+            },
+          ]}
+        >
           {issue && (
             <View
+              accessibilityLiveRegion="polite"
               style={[
-                row,
+                !(issue === 'conflict' && small) && row,
                 { gap: 12, backgroundColor: '#fff5e4', borderRadius: 13, marginBottom: 15, padding: 14 },
               ]}
             >
-              <T size={14} color="#714712" style={{ flex: 1, lineHeight: 20 }}>
+              <T size={14} color="#714712" style={{ flexGrow: 1, flexShrink: 1, lineHeight: 20 }}>
                 {issue === 'local'
                   ? 'Couldn’t save changes on this device. Check available storage before closing the app.'
                   : issue === 'conflict'
                     ? 'Your account wardrobe changed elsewhere. These edits are saved only on this device.'
-                    : issue === 'retrying'
-                      ? 'Syncing changes…'
-                      : 'Changes saved on this device. Waiting to sync.'}
+                    : issue === 'cleanup'
+                      ? 'Changes saved. We’ll retry removing the old files when you reconnect.'
+                      : issue === 'retrying'
+                        ? 'Syncing changes…'
+                        : 'Changes saved on this device. Waiting to sync.'}
               </T>
               {issue === 'conflict' ? (
                 <Action
@@ -742,7 +751,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               ) : issue === 'retrying' ? (
                 <ActivityIndicator color={accent} />
               ) : (
-                <Tap label="Retry sync" style={{ padding: 6 }} on={() => void store(data, true)}>
+                <Tap
+                  label="Retry sync"
+                  style={[center, { minHeight: 44, padding: 7 }]}
+                  on={() => void store(data, true)}
+                >
                   <T f="s" color={accent}>
                     Retry
                   </T>
@@ -847,6 +860,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   }}
                   style={style}
                   pinned={data.items.find((p) => p.id === pin)}
+                  chooseOccasion={(occasion) => {
+                    const next = { ...data, occasion }
+                    change(next)
+                    refresh(next, style, pin)
+                  }}
+                  chooseStyle={(s) => refresh(data, s, pin)}
                   onItem={(p) => {
                     cancelStyling()
                     inspect(p)
@@ -906,7 +925,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   <WardrobeStart
                     wide
                     basics={pickBasics}
-                    photo={add}
+                    guest={account.kind === 'demo'}
+                    photo={() => open('single')}
                     scan={() => open('scan')}
                     outfit={() => open('outfitScan')}
                   />
@@ -1059,24 +1079,6 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       </ScrollView>
       {mobile && <TabBar tab={tab} go={go} mobile />}
       {notice && !modal && <NoticeBar notice={notice} mobile={mobile} />}
-      {modal === 'occasion' && (
-        <Sheet title="Choose occasion" close={close}>
-          <Choice
-            list={occasions}
-            value={data.occasion}
-            on={(occasion) => {
-              const next = { ...data, occasion }
-              change(next)
-              refresh(next, style, pin)
-            }}
-          />
-        </Sheet>
-      )}
-      {modal === 'style' && (
-        <Sheet title="Choose style" close={close}>
-          <Choice list={styles} value={style} on={(s) => refresh(data, s, pin)} />
-        </Sheet>
-      )}
       {modal === 'weather' && (
         <Sheet title="Weather" close={close}>
           <WeatherForm
@@ -1412,6 +1414,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               <View
                 key={i}
                 style={{
+                  maxWidth: '100%',
                   paddingVertical: 7,
                   paddingHorizontal: 13,
                   borderRadius: 24,
@@ -1490,6 +1493,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         </Sheet>
       )}
       {(modal === 'add' ||
+        modal === 'single' ||
         modal === 'scan' ||
         modal === 'outfitScan' ||
         modal === 'edit' ||
@@ -1502,18 +1506,24 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             guest={account.kind === 'demo'}
             item={modal === 'edit' ? item : undefined}
             on={editItem}
-            onBatch={
-              modal === 'add' || modal === 'scan' || modal === 'outfitScan' ? addBatch : undefined
-            }
+            onBatch={modal === 'replace' || modal === 'edit' ? undefined : addBatch}
             basics={pickBasics}
             video={Platform.OS === 'web' ? () => open('video') : undefined}
-            startScan={modal === 'scan'}
-            startOutfit={modal === 'outfitScan'}
+            startWith={
+              modal === 'scan'
+                ? 'flat'
+                : modal === 'outfitScan'
+                  ? 'outfit'
+                  : modal === 'single'
+                    ? 'single'
+                    : undefined
+            }
             replace={modal === 'replace' ? item : undefined}
             owned={personal}
           />
         </Sheet>
       )}
+      <StillCamera />
       {Platform.OS === 'web' && account.kind !== 'legacy' && (
         <GuestChecks guest={account.kind === 'demo'} session={session} setSession={setSession} />
       )}

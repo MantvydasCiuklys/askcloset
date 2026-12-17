@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { basicPiece } from '../src/basics.ts'
-import { matchingBasic, applyImport, photoForBasic } from '../src/basicPhotos.ts'
+import { detectedLabels, matchingBasic, applyImport, photoForBasic } from '../src/basicPhotos.ts'
 import { chooseReplacement, reviewBatch, togglePhoto } from '../src/batchDuplicates.ts'
 import type { Piece } from '../src/stylist.ts'
 
@@ -73,4 +73,22 @@ test('nicknames retain a selected type while explicit label changes take priorit
   const named = { ...jeans, name: 'My favorites' }
   assert.equal(matchingBasic(first, [named]), named)
   assert.equal(matchingBasic(first, [{ ...named, name: 'My favorite shorts' }]), undefined)
+})
+
+test('photo label changes are optional, preserve nicknames and never replace the owner’s metadata', () => {
+  const tee = { ...basicPiece('tee', 'White', 'mine'), material: 'Linen', laundry: true }
+  const shirt: Piece = { ...shot('3'), category: 'Tops', name: 'Blue shirt', buttonFront: true }
+  const updated = photoForBasic(tee, shirt)
+  assert.equal(updated.name, 'White T-shirt')
+  const labels = detectedLabels(tee, shirt)
+  assert.deepEqual(labels, { name: shirt.name, color: 'Blue', category: 'Tops', buttonFront: true })
+  const custom = { ...tee, name: 'Friday favorite' }
+  const accepted = { ...photoForBasic(custom, shirt), ...detectedLabels(custom, shirt) }
+  assert.equal(accepted.id, tee.id)
+  assert.equal(accepted.name, custom.name)
+  assert.equal(accepted.material, 'Linen')
+  assert.equal(accepted.color, 'Blue')
+  assert.equal(accepted.laundry, true)
+  assert.equal(detectedLabels(jeans, first), undefined)
+  assert.equal(detectedLabels(tee, { ...shirt, name: '' }), undefined)
 })

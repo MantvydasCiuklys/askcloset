@@ -11,6 +11,7 @@ import {
   Field,
   Photo,
   SheetFooter,
+  useUnsavedSheet,
   T,
   Tags,
   Tap,
@@ -264,6 +265,11 @@ export function DescribeItem({
     ...(initial && initial.category !== 'Tops' && { category: initial.category }),
     ...(initial && initial.style !== 'Casual' && { style: initial.style }),
   })
+  const [initialDetails] = useState(edits)
+  const confirmDiscard = useUnsavedSheet(
+    name !== (initial?.name ?? '') || initialDetails !== edits,
+    'your new item details',
+  )
   const [accepted, allow] = useState<string>()
   const draft = describeItem(id, name, edits)
   const duplicate = owned.find(
@@ -282,7 +288,11 @@ export function DescribeItem({
           <T size={18} f="s">
             Describe an item
           </T>
-          <Tap label="Back to add item" on={back} style={[row, { gap: 5, minHeight: 38 }]}>
+          <Tap
+            label="Back to add item"
+            on={() => confirmDiscard(back)}
+            style={[row, { gap: 5, minHeight: 38 }]}
+          >
             <ArrowLeft size={16} color={accent} />
             <T size={14} f="m" color={accent}>
               Back

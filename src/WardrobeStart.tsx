@@ -47,7 +47,7 @@ function Layout({ name, large = false }: { name: LayoutName; large?: boolean }) 
           }}
         >
           <Photo item={pieces.find((p) => p.id === id)!} shadow />
-          {large && (
+          {large && name !== 'single' && (
             <View
               style={[
                 center,
@@ -82,8 +82,9 @@ type Props = {
   scan: () => void
   outfit: () => void
   wide?: boolean
+  guest?: boolean
 }
-export function WardrobeStart({ basics, photo, scan, outfit, wide }: Props) {
+export function WardrobeStart({ basics, photo, scan, outfit, wide, guest }: Props) {
   const { width, height } = useWindowDimensions()
   const oneRow = wide && (width >= 690 || (width >= 535 && height < 500))
   const side = oneRow ? width >= 1120 : width >= 530
@@ -125,6 +126,15 @@ export function WardrobeStart({ basics, photo, scan, outfit, wide }: Props) {
   ] as const
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -gap / 2, rowGap: gap }}>
+      {guest && (
+        <View style={{ width: '100%', paddingHorizontal: gap / 2 }}>
+          <T color={muted} size={14} style={{ lineHeight: 20 }}>
+            {Platform.OS === 'web'
+              ? 'Pick basics now, or sign in to add photos.'
+              : 'Pick basics here, or sign in on the web to add photos.'}
+          </T>
+        </View>
+      )}
       {choices.map(({ name, title, label, hint, on, bg }) => (
         <View key={name} style={{ paddingHorizontal: gap / 2, width: oneRow ? '25%' : '50%' }}>
           <Tap
@@ -168,18 +178,19 @@ export function ScanStart({
 }: {
   pick: (camera: boolean) => void
   back: () => void
-  mode: 'outfit' | 'flat'
+  mode: 'outfit' | 'flat' | 'single'
   signIn?: () => void
   basics?: () => void
 }) {
   const outfit = mode === 'outfit'
+  const single = mode === 'single'
   const { height, width } = useWindowDimensions()
   const compact = height < 730
   const browserOnly = !!signIn && Platform.OS !== 'web'
   const button = { flex: 1, paddingHorizontal: 5 }
   return (
     <View style={{ gap: compact ? 10 : 18 }}>
-      <Tap label="Back to add item" on={back} style={[row, { gap: 6, minHeight: 32 }]}>
+      <Tap label="Back to add item" on={back} style={[row, { gap: 6, minHeight: 44 }]}>
         <ArrowLeft size={16} color={accent} />
         <T f="m" size={14} color={accent}>
           All ways to add
@@ -189,7 +200,11 @@ export function ScanStart({
         <View
           style={[
             center,
-            { padding: 11, backgroundColor: outfit ? lilac : '#f6f1e9', borderRadius: 18 },
+            {
+              padding: 11,
+              backgroundColor: single ? '#edf3f8' : outfit ? lilac : '#f6f1e9',
+              borderRadius: 18,
+            },
           ]}
         >
           <Layout name={mode} large />
@@ -198,13 +213,15 @@ export function ScanStart({
       <View style={{ gap: 7 }}>
         {height >= 365 && (
           <T size={20} f="s">
-            {outfit ? 'Scan your outfit' : 'One photo, several pieces'}
+            {single ? 'Photograph one item' : outfit ? 'Scan your outfit' : 'One photo, several pieces'}
           </T>
         )}
         <T color={muted} style={{ lineHeight: 21 }}>
-          {outfit
-            ? 'Use a well-lit photo of one person. Show shoes and layers clearly.'
-            : 'Lay 2–6 items apart on a plain surface. Keep pairs together and shoot from above.'}
+          {single
+            ? 'Show the whole item against a plain background. We’ll remove the background and suggest details.'
+            : outfit
+              ? 'Use a well-lit photo of one person. Show shoes and layers clearly.'
+              : 'Lay 2–6 items apart on a plain surface. Keep pairs together and shoot from above.'}
         </T>
       </View>
       <View style={[row, { gap: 9, alignItems: 'flex-start' }]}>
@@ -212,9 +229,11 @@ export function ScanStart({
         <T size={14} color={muted} style={{ lineHeight: 20, flex: 1 }}>
           {browserOnly
             ? 'Open AskCloset in a browser to sign in and scan photos.'
-            : outfit
-              ? 'Crop out faces first. Our server analyzes the full photo. Save only the cutouts you choose.'
-              : 'Our server analyzes the photo. Choose the cutouts to save.'}
+            : single
+              ? 'Leave faces out. Our server analyzes the photo. Review the result before you save.'
+              : outfit
+                ? 'Crop out faces first. Our server analyzes the full photo. Save only the cutouts you choose.'
+                : 'Our server analyzes the photo. Choose the cutouts to save.'}
         </T>
       </View>
       <SheetFooter>
@@ -243,7 +262,7 @@ export function ScanStart({
           <View style={{ gap: 10, flexDirection: compact ? 'row' : 'column' }}>
             <Action
               icon={Camera}
-              label={outfit ? 'Take outfit photo' : 'Take group photo'}
+              label={single ? 'Take a photo' : outfit ? 'Take outfit photo' : 'Take group photo'}
               caption={compact ? 'Camera' : undefined}
               style={compact && button}
               on={() => pick(true)}
@@ -251,7 +270,7 @@ export function ScanStart({
             <Action
               icon={Images}
               secondary
-              label={outfit ? 'Choose outfit photo' : 'Choose group photo'}
+              label={single ? 'Choose photo' : outfit ? 'Choose outfit photo' : 'Choose group photo'}
               caption={compact ? 'Library' : undefined}
               style={compact && button}
               on={() => pick(false)}
