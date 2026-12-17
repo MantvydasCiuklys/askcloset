@@ -16,13 +16,21 @@ export type Tab = keyof typeof routes
 
 type Navigation = { tab: Tab; go: (tab: Tab) => void; mobile: boolean }
 export function TabBar({ tab, go, mobile }: Navigation) {
-  const { width: w } = useWindowDimensions()
+  const { width: w, height: h } = useWindowDimensions()
+  const across = mobile && w >= 550 && h < 510
   return (
     <View
+      role={Platform.OS === 'web' ? 'navigation' : undefined}
+      accessibilityLabel={Platform.OS === 'web' ? 'Main navigation' : undefined}
       style={[
         row,
         mobile
-          ? { justifyContent: 'space-evenly', height: 65, borderTopWidth: 1, borderTopColor: line }
+          ? {
+              justifyContent: 'space-evenly',
+              height: across ? 50 : w < 365 ? 60 : 65,
+              borderTopWidth: 1,
+              borderTopColor: line,
+            }
           : { gap: w < 980 ? 13 : w < 1100 ? 16 : 29, height: '100%' },
       ]}
     >
@@ -39,8 +47,8 @@ export function TabBar({ tab, go, mobile }: Navigation) {
             style={[
               center,
               {
-                flexDirection: mobile ? 'column' : 'row',
-                gap: mobile ? 4 : 8,
+                flexDirection: mobile && !across ? 'column' : 'row',
+                gap: across ? 6 : mobile ? 4 : 8,
                 flex: mobile ? 1 : undefined,
                 height: '100%',
                 paddingHorizontal: 2,
@@ -48,24 +56,24 @@ export function TabBar({ tab, go, mobile }: Navigation) {
             ]}
           >
             <I
-              size={mobile ? 21 : 19}
+              size={mobile && !across ? 21 : 19}
               color={c}
               strokeWidth={active ? 2 : 1.75}
               fill={active && t === 'Saved' ? accent : 'none'}
             />
-            <T color={c} size={mobile ? 11.5 : 15} f={active ? 's' : 'm'}>
+            <T color={c} size={across ? 13 : mobile ? (w < 365 ? 11.5 : 12) : 15} f={active ? 's' : 'm'}>
               {t}
             </T>
-            {active && !mobile && (
+            {active && (
               <View
                 style={{
                   position: 'absolute',
                   height: 2.5,
                   borderRadius: 2,
                   backgroundColor: accent,
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
+                  ...(mobile
+                    ? { top: -1, width: 32, alignSelf: 'center' }
+                    : { bottom: 0, left: 0, right: 0 }),
                 }}
               />
             )}
@@ -86,14 +94,14 @@ type HeaderProps = Navigation & {
 }
 
 export function Header({ mobile, frame, tab, go, name, account, home, profile, add }: HeaderProps) {
-  const { width: w } = useWindowDimensions()
+  const { width: w, height: h } = useWindowDimensions()
   const guest = account.kind === 'demo'
   const compact = w < 555
   const addIconOnly = guest && compact
   const wordmarkWidth = w < 600 ? Math.max(108, Math.min(156, w - 204)) : w < 1100 ? 160 : 184
   return (
     <View style={{ borderBottomWidth: 1, borderColor: line }}>
-      <View style={[frame, spread, { height: mobile ? 66 : 76 }]}>
+      <View style={[frame, spread, { height: h < 510 ? 54 : mobile ? 64 : 76 }]}>
         <View
           style={
             mobile
@@ -113,7 +121,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
               flexGrow: 1,
               flexBasis: 0,
               justifyContent: 'flex-end',
-              gap: w < 380 ? 7 : w < 1100 ? 12 : 22,
+              gap: w < 380 ? 7 : w < 1100 ? 11 : 18,
             },
           ]}
         >
@@ -132,7 +140,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             <Tap
               label="Add item"
               on={add}
-              style={[center, { backgroundColor: '#292134', width: 36, height: 36, borderRadius: 18 }]}
+              style={[center, { backgroundColor: '#292134', width: 40, height: 40, borderRadius: 20 }]}
             >
               <Plus size={19} color="white" />
             </Tap>
@@ -142,7 +150,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
               label="Add item"
               on={add}
               style={{
-                height: mobile ? 37 : 42,
+                height: mobile ? 40 : 44,
                 paddingHorizontal: w < 380 ? 9 : mobile ? 14 : 19,
                 borderRadius: 30,
                 gap: 6,
@@ -155,8 +163,8 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             style={[
               center,
               {
-                width: mobile ? 35 : 41,
-                height: mobile ? 35 : 41,
+                width: mobile ? 40 : 44,
+                height: mobile ? 40 : 44,
                 borderRadius: 50,
                 overflow: 'hidden',
                 backgroundColor: lilac,

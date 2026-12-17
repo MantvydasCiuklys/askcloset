@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Undo2 } from 'lucide-react-native'
 import { T, Tap, center, ink, row } from './ui'
 
@@ -28,10 +29,16 @@ export function useNotice(scope: string) {
 
 export function NoticeBar({ notice, mobile }: { notice: Notice; mobile: boolean }) {
   const { text, undo } = notice
+  const { bottom } = useSafeAreaInsets()
+  const { width, height } = useWindowDimensions()
+  const nav = !mobile ? 0 : width >= 550 && height < 510 ? 50 : width < 365 ? 60 : 65
   return (
     <View
       pointerEvents="box-none"
-      style={[center, { position: 'absolute', bottom: mobile ? 77 : 25, left: 12, right: 12 }]}
+      style={[
+        center,
+        { position: 'absolute', bottom: bottom + nav + (mobile ? 10 : 24), left: 12, right: 12 },
+      ]}
     >
       <View
         accessibilityLiveRegion="polite"

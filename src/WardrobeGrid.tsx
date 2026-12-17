@@ -52,6 +52,7 @@ export function WardrobeSearch({
     >
       <Search color={focus ? accent : muted} size={17} />
       <TextInput
+        {...(Platform.OS === 'web' && { dataSet: { focusBorder: 'true' } })}
         placeholder={label}
         accessibilityLabel={label}
         placeholderTextColor={muted}

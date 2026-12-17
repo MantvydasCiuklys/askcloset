@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View, ScrollView, Platform, type ViewStyle, useWindowDimensions } from 'react-native'
 import {
   ArrowRight,
@@ -31,7 +31,13 @@ import {
   lilac,
 } from './ui'
 import { basicColors } from './basicColors'
-import { browseWardrobe, searchWardrobe, wardrobeColors, type WardrobeFilters } from './wardrobeFilters'
+import {
+  afterWardrobeChange,
+  browseWardrobe,
+  searchWardrobe,
+  wardrobeColors,
+  type WardrobeFilters,
+} from './wardrobeFilters'
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import {
   Data,
@@ -370,6 +376,18 @@ export function Clothes({
   const dirtyCount = items.filter((p) => p.laundry).length
   const inLaundry = filters.availability === 'In laundry'
   const personal = !sample && !onAll
+  const previous = useRef(items)
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = items
+    if (!personal || !filtered || before === items) return
+    const next = afterWardrobeChange(before, items, category, query, filters, visible)
+    if (!next) return
+    if (next.category !== category) strip.current?.scrollTo({ x: 0, animated: false })
+    select(next.category)
+    setQuery(next.query)
+    setFilters(next.filters)
+  }, [items, personal, filtered, category, query, filters, visible])
   const stacked = personal && (w < 380 || (w < 414 && items.length >= 1000))
   const tiny = personal && items.length <= 5 && !filtered
   // Don't ask for another photo of a garment that's just in the wash.

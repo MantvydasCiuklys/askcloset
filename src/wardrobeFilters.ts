@@ -136,3 +136,43 @@ export function browseWardrobe(
 ) {
   return searchWardrobe(items, category, search, filters).visible
 }
+
+// Dismissing an import should reveal the new pieces. Keep every search
+// condition they match, including the owner's sort order. Changing a filter
+// manually (with no wardrobe change) can still intentionally show zero items.
+export function afterWardrobeChange(
+  before: Piece[],
+  items: Piece[],
+  category: Category | 'All',
+  query: string,
+  filters: WardrobeFilters,
+  visible: Piece[],
+) {
+  if (items.length > before.length) {
+    const known = new Set(before.map((p) => p.id))
+    const added = items.filter((p) => !known.has(p.id))
+    const showing = new Set(visible.map((p) => p.id))
+    if (added.every((p) => showing.has(p.id))) return
+    const next = { ...filters }
+    if (next.color && added.some((p) => normalize(p.color) !== normalize(next.color!))) delete next.color
+    if (next.style && added.some((p) => p.style !== next.style)) delete next.style
+    if (next.availability && added.some((p) => !!p.laundry !== (next.availability === 'In laundry')))
+      delete next.availability
+    const type = added.every((p) => p.category === category) ? category : 'All'
+    const match = searchWardrobe(added, type, query, next)
+    return {
+      category: type,
+      query: match.visible.length === added.length && !match.closeMatches ? query : '',
+      filters: next,
+    }
+  }
+  if (visible.length || !filters.availability) return
+  const previous = browseWardrobe(before, category, query, filters)
+  if (!previous.length) return
+  const wasVisible = new Set(previous.map((p) => p.id))
+  const { availability, ...rest } = filters
+  // Only release availability when a matching piece moved from dirty to
+  // clean (or vice versa). An unrelated rename should keep the search intact.
+  if (items.some((p) => wasVisible.has(p.id) && !!p.laundry !== (availability === 'In laundry')))
+    return { category, query, filters: rest }
+}
