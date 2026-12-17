@@ -103,3 +103,36 @@ test('a different crop of the same original is eligible and reviewed on its own 
   assert.equal(reviewBatch(photos, [])[1].included, true)
   assert.equal(reviewBatch(photos, [shirt('owned', [3, 4])])[1].included, false)
 })
+
+test('similarity alone keeps both photos selected and offers a comparison', () => {
+  const owned = { ...shirt('washed', [1, 2, 3]), photo: 'not-cached', laundry: true }
+  const photos = [row('close', [2, 4, 6])]
+  const [result] = reviewBatch(photos, [owned])
+  assert.equal(result.duplicate, undefined)
+  assert.equal(result.included, true)
+  assert.equal(result.similar?.piece, owned)
+  assert.equal(result.review, true)
+  const [kept] = reviewBatch(togglePhoto(photos, 0, result, true), [owned])
+  assert.equal(kept.included, true)
+  assert.equal(kept.review, false)
+})
+
+test('different detailed profiles, zero vectors and invalid values are never exact signatures', () => {
+  const a = row('a', [5, 1])
+  const b = row('b', [5, 1])
+  a.capture!.piece.appearance = 'first'
+  b.capture!.piece.appearance = 'second'
+  const other = [row('c', [0, 0]), row('d', [0, 0]), row('e', [Infinity]), row('f', [Infinity])]
+  const results = reviewBatch([a, b, ...other], [])
+  assert.ok(results.every((r) => r.included && !r.duplicate))
+})
+
+test('the first signature survives reloads without requesting or caching pictures', () => {
+  const owned = { ...shirt('old', [2, 3]), photo: 'private-photo', name: 'My shirt' }
+  const photos = [row('new', [2, 3])]
+  const [review] = reviewBatch(photos, [owned])
+  assert.equal(review.included, false)
+  assert.equal(review.duplicate, 'My shirt in your wardrobe')
+  const [accepted] = reviewBatch(togglePhoto(photos, 0, review), [owned])
+  assert.equal(accepted.included, true)
+})

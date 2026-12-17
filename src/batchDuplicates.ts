@@ -24,6 +24,15 @@ function content(uri?: string) {
 
 export type SimilarPhoto = { piece: Piece; index?: number }
 
+// After a restart a saved photo may only have a storage id. Compare the
+// complete, unscaled signature in that case, never a cosine threshold. Two
+// different cuts of a photo can be very close without being duplicates.
+function signature(piece: Piece) {
+  const vector = piece.visual
+  if (!piece.photo || !vector?.some(Boolean) || !vector.every(Number.isFinite)) return
+  return (piece.appearance ?? '') + ':' + vector.join(',')
+}
+
 // Selection changes rebuild the list of eligible photos but leave the pieces
 // intact. Reuse those comparisons until either photo is edited or released.
 const scores = new WeakMap<Piece, WeakMap<Piece, number>>()
@@ -61,15 +70,19 @@ export function reviewBatch(
   cachedPhoto?: (id: string) => string | undefined,
 ) {
   const images = new Map<string, string>()
+  const signatures = new Map<string, string>()
   const previous: SimilarPhoto[] = []
 
   function remember(piece: Piece, label: string, source?: string) {
     const image = content(piece.photo) ?? (piece.photo && content(cachedPhoto?.(piece.photo)))
     const input = content(source)
-    const prior = (image && images.get(image)) || (input && images.get(input))
-    // Only identical source or cutout contents start unchecked.
+    const key = signature(piece)
+    const prior =
+      (image && images.get(image)) || (input && images.get(input)) || (key && signatures.get(key))
+    // Keep the first occurrence and prefer exact pixels over a signature.
     if (image && !images.has(image)) images.set(image, label)
     if (input && !images.has(input)) images.set(input, label)
+    if (key && !signatures.has(key)) signatures.set(key, label)
     return prior
   }
 
