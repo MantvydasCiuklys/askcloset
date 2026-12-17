@@ -88,6 +88,7 @@ export function reviewWish(data: Data, entry: ShoppingEntry) {
   const { verdict, alternative } = decision
   if (
     verdict === 'Need more information' ||
+    close?.laundry ||
     (verdict === 'Think twice' && (close || !alternative || similar.some((s) => s.piece.laundry)))
   )
     return { verdict, reason: decision.explanation }

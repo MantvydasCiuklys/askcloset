@@ -1,7 +1,7 @@
 import { knownFabric } from './fabric.ts'
-import { photoShade } from './appearance.ts'
-import { hasButtons, wardrobeGap, type Category, type Piece } from './stylist.ts'
-import { sameColor, type Coverage, type Decision, type Focus } from './purchase.ts'
+import { namedPattern, shadeShift } from './appearance.ts'
+import { hasButtons, type Category, type Piece } from './stylist.ts'
+import { garment, sameColor, shoppingGap, type Coverage, type Decision, type Focus } from './purchase.ts'
 
 type Advice = Decision & { pick?: { category?: Category; label: string } }
 
@@ -19,25 +19,16 @@ const fabric = (piece: Piece) => knownFabric(piece).trim().toLowerCase()
 const color = (piece: Piece) => piece.color.trim().toLowerCase()
 const sweater = (piece: Piece) => /\b(sweater|pullover|jumper)\b/i.test(piece.name)
 
-// Two identical tags can hide a visible difference. Only describe what the
-// photos show, since exposure and store lighting can shift the apparent shade.
 function shadeNote(candidate: Piece, piece: Piece) {
   if (!sameColor(candidate, piece)) return
-  const a = photoShade(candidate)
-  const b = photoShade(piece)
-  if (!a || !b) return
-  const changes = a.map((channel, i) => channel - b[i])
-  const low = Math.min(...changes),
-    high = Math.max(...changes)
-  if (Math.max(-low, high) < 32) return
-  const difference = low >= -8 ? 'lighter' : high <= 8 ? 'darker' : 'different'
-  return 'The store photo looks ' + difference + '. Compare the shades in daylight.'
+  const difference = shadeShift(candidate, piece)
+  if (difference) return 'The store photo looks ' + difference + '. Compare the shades in daylight.'
 }
 
 // Only describe a swap once the outfit engine has verified it. A shared role
 // in an outfit doesn't tell us whether the details the shopper likes match.
 export function describeSwap(candidate: Piece, piece: Piece, sample: boolean, focus: Focus = 'both') {
-  const name = piece.name.toLowerCase()
+  const name = garment(piece)
   const intro = (sample ? 'Try the sample ' : 'Try your ') + name + '. '
   const hue = color(candidate)
   const other = color(piece)
@@ -48,7 +39,7 @@ export function describeSwap(candidate: Piece, piece: Piece, sample: boolean, fo
     note ||
     (same
       ? 'Both are ' + hue + '.'
-      : hue && other
+      : hue && other && hue !== other
         ? 'The color changes from ' + hue + ' to ' + other + '.'
         : 'Compare the colors in daylight.')
   const material = fabric(candidate)
@@ -74,6 +65,14 @@ export function describeSwap(candidate: Piece, piece: Piece, sample: boolean, fo
       : material === replacement
         ? 'Both are tagged as ' + material + '.'
         : 'The material changes from ' + material + ' to ' + replacement + '.'
+    return intro + (focus === 'both' ? shade + ' ' : '') + detail
+  }
+  const pattern = namedPattern(candidate)
+  if (pattern && pattern !== 'plain') {
+    const detail =
+      namedPattern(piece) === pattern
+        ? 'The prints are similar. Compare the scale in person.'
+        : 'Check how the print changes the look.'
     return intro + (focus === 'both' ? shade + ' ' : '') + detail
   }
   if (candidate.style === 'Any style' || piece.style === 'Any style') return intro + shade
@@ -103,29 +102,15 @@ export function findAdvice(
   const count = coverage.complete
   const { alternative, covered } = decision
   if (candidate.tagSuggestion) return decision
-  if (
-    !sample &&
-    focus === 'color' &&
-    alternative &&
-    covered &&
-    decision.verdict !== 'Need more information' &&
-    similar &&
-    similar.visual < 0.98
-  ) {
-    const note = shadeNote(candidate, alternative)
-    if (note)
-      return { ...decision, explanation: 'Try your ' + alternative.name.toLowerCase() + '. ' + note }
-  }
-  if (sample && similar && similar.visual >= 0.98 && !alternative)
+  if (sample && similar && similar.visual >= 0.98 && alternative?.id !== similar.piece.id)
     return {
       ...decision,
       headline: 'A close visual match.',
       explanation:
         'The photo resembles the sample ' +
-        similar.piece.name.toLowerCase() +
-        (similar.piece.laundry
-          ? '. It’s in the laundry.'
-          : '. Check the details. We couldn’t verify an outfit swap.'),
+        garment(similar.piece) +
+        (similar.piece.laundry ? '. It’s in the laundry.' : '. Check the details.') +
+        (alternative ? ' Try the sample ' + garment(alternative) + ' instead.' : ''),
     }
   // Keep personal recommendations, close-photo warnings and laundry notices
   // intact. Only clarify the generic fallback when the chosen detail differs.
@@ -146,7 +131,7 @@ export function findAdvice(
           headline: 'Each matches one detail.',
           explanation:
             (sample ? 'The sample ' : 'Your ') +
-            other.name.toLowerCase() +
+            garment(other) +
             ' matches the color. The ' +
             color(alternative) +
             ' ' +
@@ -203,8 +188,7 @@ export function findAdvice(
     return count === 1 && !similar ? { ...decision, pick: { label: 'Pick more basics' } } : decision
   // With a small closet, a good pair is already useful even when there
   // aren't enough categories to make a complete outfit or suggest a swap.
-  const pinned = topPair ? [candidate.id, topPair.id] : [candidate.id]
-  const gap = wardrobeGap([candidate, ...wardrobe], pinned)
+  const gap = shoppingGap(candidate, wardrobe, topPair)
   const pick = gap?.laundry
     ? undefined
     : gap?.category

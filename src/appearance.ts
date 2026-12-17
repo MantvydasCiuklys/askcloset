@@ -6,7 +6,16 @@ import { isPersonal, type Piece } from './stylist.ts'
 export function features(piece: Piece) {
   if (piece.template && !piece.photo) return
   const vector = piece.visual ?? (isPersonal(piece) ? undefined : references[piece.id])
-  return vector?.some(Boolean) && vector.every(Number.isFinite) ? vector : undefined
+  if (!vector?.length) return
+  // Outfit search checks hundreds of legacy 512-value vectors. Validate each
+  // in one pass, including missing entries in sparse arrays.
+  let nonzero = false
+  for (let i = 0; i < vector.length; i++) {
+    const value = vector[i]
+    if (!Number.isFinite(value)) return
+    if (value !== 0) nonzero = true
+  }
+  return nonzero ? vector : undefined
 }
 
 function cosine(a: ArrayLike<number>, b: ArrayLike<number>) {
@@ -18,7 +27,8 @@ function cosine(a: ArrayLike<number>, b: ArrayLike<number>) {
     xx += a[i] * a[i]
     yy += b[i] * b[i]
   }
-  return xy / (Math.sqrt(xx * yy) || 1)
+  const score = xy / (Math.sqrt(xx * yy) || 1)
+  return Number.isFinite(score) ? Math.min(1, Math.max(-1, score)) : 0
 }
 
 type Profile = { code: string; back: boolean; shape: Int8Array; palette: Uint8Array }
@@ -64,15 +74,25 @@ function viewsOf(piece: Piece) {
   return views
 }
 
+// Only compare explicitly named prints. A "shirt" has no known pattern.
+const patterns = [
+  ['plain', /\b(solid|plain|unpatterned)\b/i],
+  ['stripes', /\b((?:pin)?stripe[ds]?|breton)\b/i],
+  ['floral', /\b(floral|flowered)\b/i],
+  ['dots', /\b(polka[ ‐‑–—-]dots?|dotted)\b/i],
+  ['animal', /\b(animal[ ‐‑–—-]print|leopard|zebra|snake(?:skin)?)\b/i],
+  ['checks', /\b(plaid|gingham|checked|tartan|checkered)\b/i],
+] as const
+export function namedPattern(piece: Piece) {
+  return patterns.find(([, match]) => match.test(piece.name))?.[0]
+}
+
 // Use the current cutout's median RGB only. A separate scan angle can show
 // another color, and the channel medians of a print can invent a shade.
 export function photoShade(piece: Piece): [number, number, number] | undefined {
-  if (
-    !piece.photo ||
-    !piece.appearance ||
-    /\b(striped|floral|polka-dot|animal-print|plaid)\b/i.test(piece.name)
-  )
-    return
+  if (!piece.photo || !piece.appearance) return
+  const pattern = namedPattern(piece)
+  if (pattern && pattern !== 'plain') return
   const tones = viewsOf(piece).find((view) => view.code === piece.appearance)?.palette
   if (!tones) return
   // Skip high-contrast photos even when the pattern has no name.
@@ -80,6 +100,19 @@ export function photoShade(piece: Piece): [number, number, number] | undefined {
     if (tones[i + 6] - tones[i] > 110 || tones[i] > tones[i + 3] || tones[i + 3] > tones[i + 6]) return
   }
   return [tones[3], tones[4], tones[5]]
+}
+
+// Describe what the photos show, not a dye difference. Lighting and exposure
+// can change the apparent shade even when both labels have the same color.
+export function shadeShift(candidate: Piece, piece: Piece) {
+  const a = photoShade(candidate)
+  const b = photoShade(piece)
+  if (!a || !b) return
+  const changes = a.map((channel, i) => channel - b[i])
+  const low = Math.min(...changes),
+    high = Math.max(...changes)
+  if (Math.max(-low, high) < 32) return
+  return low >= -8 ? 'lighter' : high <= 8 ? 'darker' : 'different'
 }
 
 // Compare shadow, midtone and highlight RGB. A change in hue or print
