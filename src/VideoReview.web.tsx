@@ -33,6 +33,9 @@ import {
 import {
   Action,
   SheetFooter,
+  useSheetWidth,
+  useSheetDismiss,
+  useUnsavedSheet,
   T,
   Tap,
   accent,
@@ -65,9 +68,6 @@ export function VideoReview({ file, change, onFrames, resume, restore, canUseFra
   const compact = available < 635
   const [cropping, setCropping] = useState(resume?.edit === 'crop')
   const [dimensions, setDimensions] = useState({ ratio: 1, maximum: 3 })
-  const stageHeight = cropping
-    ? Math.max(104, Math.min(334, available - 455))
-    : Math.min(290, height * 0.275, Math.max(78, available - (compact ? 440 : 544)))
   const player = useRef<HTMLVideoElement>(null)
   const work = useRef<AbortController | null>(null)
   const [turn, setTurn] = useState<FullTurn>(resume?.turn ?? initial)
@@ -101,6 +101,16 @@ export function VideoReview({ file, change, onFrames, resume, restore, canUseFra
   const nearest = quarterStops.reduce((best, index) =>
     Math.abs(timeAt(turn, index) - time) < Math.abs(timeAt(turn, best) - time) ? index : best,
   )
+  // The player must stay mounted through edits and rotation. Removing it
+  // would discard the decoder, current time and sampled preview frames.
+  const split = !inspecting && width - safe.left - safe.right >= 540 && (height < 615 || width >= 935)
+  const tight = split && height < 510
+  useSheetWidth(split ? 895 : undefined)
+  const stageHeight = split
+    ? Math.max(100, Math.min(388, height - (tight ? 207 : 290) - (before ? 0 : 20)))
+    : cropping
+      ? Math.max(104, Math.min(334, available - 455))
+      : Math.min(310, height * 0.3, Math.max(84, available - (compact ? 422 : 500)))
   const adjusting = phase === 'timing'
   const pacing = turn.moments
     ? turn.moments.length
@@ -334,333 +344,373 @@ export function VideoReview({ file, change, onFrames, resume, restore, canUseFra
   }
 
   const Toggle = playing ? Pause : Play
-  return (
-    <>
-      <View style={{ gap: compact ? 4 : 8, display: inspecting ? 'none' : 'flex' }}>
-        <View style={[spread, { gap: 10, flexWrap: 'wrap' }]}>
+  const adjusted =
+    !!turn.crop || !!turn.quarterTurns || !!turn.moments || trimmed || reverse !== undefined
+  const confirmChange = useUnsavedSheet(ready && adjusted && !unchanged, 'your video adjustments')
+  useSheetDismiss(
+    inspecting
+      ? () => inspect(false)
+      : phase === 'timing' || phase === 'preparing'
+        ? stopPreparing
+        : before && ready
+          ? () => finishAdjust(false)
+          : undefined,
+  )
+  const timingOption = (
+    <Tap
+      selected={balance}
+      label="Balance uneven timing"
+      on={() => {
+        setBalance(!balance)
+        warn('')
+      }}
+      style={[row, { gap: 10, minHeight: tight ? 44 : 46 }]}
+    >
+      <View
+        style={[
+          center,
+          {
+            height: 22,
+            width: 22,
+            borderWidth: 1.5,
+            borderColor: balance ? accent : muted,
+            backgroundColor: balance ? accent : 'white',
+            borderRadius: 6,
+          },
+        ]}
+      >
+        {balance && <Check size={16} color="white" strokeWidth={2.5} />}
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T f="s" size={14}>
+          Balance uneven timing
+        </T>
+        {!tight && (
+          <T color={muted} size={13}>
+            Try this if you paused or changed speed.
+          </T>
+        )}
+      </View>
+    </Tap>
+  )
+  const toolbar = (
+    <View style={[spread, { gap: 10, flexWrap: 'wrap' }]}>
+      <Tap
+        label={before ? 'Cancel adjustments' : 'Change video'}
+        disabled={!!before && !ready}
+        on={() => (before ? finishAdjust(false) : confirmChange(() => change()))}
+        style={[row, { minHeight: 40, gap: 5 }]}
+      >
+        <ArrowLeft size={16} color={accent} />
+        <T size={14} color={accent} f="m">
+          {before ? 'Cancel' : 'Change video'}
+        </T>
+      </Tap>
+      {before ? (
+        <>
           <Tap
-            label={before ? 'Cancel adjustments' : 'Change video'}
-            disabled={!!before && !ready}
-            on={() => (before ? finishAdjust(false) : change())}
-            style={[row, { minHeight: 40, gap: 5 }]}
+            label="Rotate video"
+            on={() =>
+              setTurn({ ...turn, moments: undefined, quarterTurns: (turn.quarterTurns + 1) % 4 })
+            }
+            disabled={!ready}
+            style={[row, { gap: 5, minHeight: 40 }]}
           >
-            <ArrowLeft size={16} color={accent} />
-            <T size={14} color={accent} f="m">
-              {before ? 'Cancel' : 'Change video'}
+            <RotateCw size={16} color={accent} />
+            <T size={14} color={accent} f="s">
+              Rotate
             </T>
           </Tap>
-          {before ? (
-            <>
-              <Tap
-                label="Rotate video"
-                on={() =>
-                  setTurn({ ...turn, moments: undefined, quarterTurns: (turn.quarterTurns + 1) % 4 })
-                }
-                disabled={!ready}
-                style={[row, { gap: 5, minHeight: 40 }]}
-              >
-                <RotateCw size={16} color={accent} />
-                <T size={14} color={accent} f="s">
-                  Rotate
-                </T>
-              </Tap>
-              {dimensions.maximum > 1 && (
-                <Tap
-                  label={cropping ? 'Trim video' : 'Crop video'}
-                  on={() => {
-                    seek(time)
-                    setCropping(!cropping)
-                  }}
-                  disabled={!ready}
-                  style={[row, { gap: 5, minHeight: 40 }]}
-                >
-                  {cropping ? <Scissors size={16} color={accent} /> : <Crop size={16} color={accent} />}
-                  <T size={14} color={accent} f="s">
-                    {cropping ? 'Trim' : 'Crop'}
-                  </T>
-                </Tap>
-              )}
-            </>
-          ) : (
+          {dimensions.maximum > 1 && (
             <Tap
-              label="Adjust trim and direction"
-              on={adjust}
-              disabled={!ready}
-              style={[
-                row,
-                {
-                  gap: 6,
-                  paddingHorizontal: 13,
-                  minHeight: 40,
-                  borderRadius: 14,
-                  backgroundColor: lilac,
-                },
-              ]}
-            >
-              <Scissors size={15} color={accent} />
-              <T size={14} color={accent} f="s">
-                Adjust
-              </T>
-            </Tap>
-          )}
-        </View>
-
-        <View
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          style={{ height: stageHeight, borderRadius: 17, backgroundColor: tile, overflow: 'hidden' }}
-        >
-          <VideoWindow
-            width={stageWidth}
-            height={stageHeight}
-            ratio={dimensions.ratio}
-            crop={turn.crop}
-            turns={turn.quarterTurns}
-            editing={cropping && ready}
-            change={changeCrop}
-          >
-            <video
-              muted
-              playsInline
-              disablePictureInPicture
-              aria-label="Garment video"
-              preload="auto"
-              ref={player}
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onEnded={() => setTime(end)}
-              style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }}
-            />
-          </VideoWindow>
-          {ready ? (
-            cropping ? null : (
-              <Tap
-                label={playing ? 'Pause video' : 'Play video'}
-                on={play}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  justifyContent: 'flex-end',
-                  alignItems: 'flex-start',
-                  padding: 10,
-                }}
-              >
-                <View
-                  style={[
-                    center,
-                    { borderRadius: 22, height: 42, width: 42, backgroundColor: '#281f31dd' },
-                  ]}
-                >
-                  <Toggle size={17} color="white" fill="white" />
-                </View>
-              </Tap>
-            )
-          ) : (
-            <View style={[center, { flex: 1, backgroundColor: tile, gap: 10, paddingHorizontal: 10 }]}>
-              <ActivityIndicator color={accent} size="large" />
-              <T f="m" size={14} color={muted}>
-                {phase === 'opening'
-                  ? 'Opening video…'
-                  : adjusting
-                    ? 'Checking motion · ' + progress + '%'
-                    : phase === 'reading'
-                      ? 'Preparing previews…'
-                      : 'Preparing frame ' + Math.min(frameCount, progress + 1) + ' of ' + frameCount}
-              </T>
-            </View>
-          )}
-        </View>
-
-        <View style={[row, { gap: 10, minHeight: 35 }]}>
-          <input
-            type="range"
-            aria-label="Video position"
-            aria-valuetext={stamp(elapsed) + ' of ' + stamp(length)}
-            min={0}
-            max={length || 1}
-            step={0.01}
-            value={elapsed}
-            onChange={(e) => seek(offset + Number(e.currentTarget.value))}
-            onKeyDown={(e) => {
-              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-              e.preventDefault()
-              const delta = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 0.1)
-              seek(Math.max(offset, Math.min(time + delta, end)))
-            }}
-            disabled={!ready}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              margin: 0,
-              height: compact ? 36 : 44,
-              accentColor: accent,
-              cursor: 'pointer',
-            }}
-          />
-          <span
-            style={{
-              fontFamily: 'Medium',
-              fontSize: 13,
-              fontVariantNumeric: 'tabular-nums',
-              color: muted,
-            }}
-          >
-            {stamp(elapsed)} / {stamp(length)}
-          </span>
-        </View>
-        {adjusting ? (
-          <View accessibilityLiveRegion="polite">
-            <T size={14} color={muted}>
-              Looking for pauses on this device. Your trim stays the same.
-            </T>
-          </View>
-        ) : before && cropping ? (
-          <VideoCrop
-            crop={turn.crop}
-            turns={turn.quarterTurns}
-            change={changeCrop}
-            maximum={dimensions.maximum}
-          />
-        ) : before ? (
-          <View style={{ gap: 8 }}>
-            <View style={[spread, { gap: 8 }]}>
-              <T size={14} color={muted} style={{ lineHeight: 19, flex: 1 }}>
-                {trimmed ? 'Keep one full turn.' : 'Find the front, then set each end.'}
-              </T>
-              {trimmed && (
-                <Tap
-                  label="Reset trim"
-                  disabled={!ready}
-                  on={() => trim(0, duration)}
-                  style={[center, { minHeight: 34 }]}
-                >
-                  <T size={14} color={accent} f="s">
-                    Reset trim
-                  </T>
-                </Tap>
-              )}
-            </View>
-            <View style={[row, { gap: 8 }]}>
-              {(['start', 'end'] as const).map((edge) => (
-                <Tap
-                  key={edge}
-                  label={'Set ' + edge}
-                  disabled={!ready}
-                  on={() => (edge === 'start' ? trim(time, turn.end) : trim(turn.start, time))}
-                  style={[
-                    center,
-                    {
-                      flex: 1,
-                      borderWidth: 1,
-                      borderColor: line,
-                      minHeight: 56,
-                      borderRadius: 14,
-                      gap: 2,
-                    },
-                  ]}
-                >
-                  <T size={14} f="s" color={ink}>
-                    Set {edge}
-                  </T>
-                  <T size={13} color={muted}>
-                    {stamp(turn[edge])}
-                  </T>
-                </Tap>
-              ))}
-            </View>
-            <TurnDirection reverse={!!reverse} change={setReverse} />
-            <Tap
-              selected={balance}
-              label="Balance uneven timing"
+              label={cropping ? 'Trim video' : 'Crop video'}
               on={() => {
-                setBalance(!balance)
-                warn('')
+                seek(time)
+                setCropping(!cropping)
               }}
-              style={[row, { gap: 10, minHeight: 46 }]}
+              disabled={!ready}
+              style={[row, { gap: 5, minHeight: 40 }]}
             >
-              <View
-                style={[
-                  center,
-                  {
-                    height: 22,
-                    width: 22,
-                    borderWidth: 1.5,
-                    borderColor: balance ? accent : muted,
-                    backgroundColor: balance ? accent : 'white',
-                    borderRadius: 6,
-                  },
-                ]}
-              >
-                {balance && <Check size={16} color="white" strokeWidth={2.5} />}
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T f="s" size={14}>
-                  Balance uneven timing
-                </T>
-                <T color={muted} size={13}>
-                  Try this if you paused or changed speed.
-                </T>
-              </View>
-            </Tap>
-          </View>
-        ) : missingPreviews ? (
-          <View accessibilityRole="alert">
-            <T size={14} color={muted} style={{ lineHeight: 20 }}>
-              Couldn’t read every preview. Try again or tap Adjust to trim the clip.
-            </T>
-          </View>
-        ) : (
-          <>
-            {(!compact || pacing) && (
-              <T size={13} f="m" color={muted}>
-                {pacing ?? 'Check both sides and the back'}
+              {cropping ? <Scissors size={16} color={accent} /> : <Crop size={16} color={accent} />}
+              <T size={14} color={accent} f="s">
+                {cropping ? 'Trim' : 'Crop'}
               </T>
-            )}
-            <View style={[row, { gap: 6 }]}>
-              {quarterStops.map((index, i) => {
-                const active = ready && index === nearest
-                return (
-                  <Tap
-                    key={index}
-                    label={'Jump to ' + jumps[i]}
-                    selected={active}
-                    disabled={!ready}
-                    on={() => seek(timeAt(turn, index))}
-                    style={{ flex: 1, gap: 4 }}
+            </Tap>
+          )}
+        </>
+      ) : (
+        <Tap
+          label="Adjust trim and direction"
+          on={adjust}
+          disabled={!ready}
+          style={[
+            row,
+            {
+              gap: 6,
+              paddingHorizontal: 13,
+              minHeight: 40,
+              borderRadius: 14,
+              backgroundColor: lilac,
+            },
+          ]}
+        >
+          <Scissors size={15} color={accent} />
+          <T size={14} color={accent} f="s">
+            Adjust
+          </T>
+        </Tap>
+      )}
+    </View>
+  )
+  return (
+    <>
+      <View
+        style={{
+          gap: split ? 18 : compact ? 4 : 8,
+          display: inspecting ? 'none' : 'flex',
+          flexDirection: split ? 'row' : 'column',
+        }}
+      >
+        {!split && toolbar}
+        <View style={[{ gap: compact ? 4 : 8 }, split && { flex: 1 }]}>
+          <View
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+            style={{ height: stageHeight, borderRadius: 17, backgroundColor: tile, overflow: 'hidden' }}
+          >
+            <VideoWindow
+              width={stageWidth}
+              height={stageHeight}
+              ratio={dimensions.ratio}
+              crop={turn.crop}
+              turns={turn.quarterTurns}
+              editing={cropping && ready}
+              change={changeCrop}
+            >
+              <video
+                muted
+                playsInline
+                disablePictureInPicture
+                aria-label="Garment video"
+                preload="auto"
+                ref={player}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => setTime(end)}
+                style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }}
+              />
+            </VideoWindow>
+            {ready ? (
+              cropping ? null : (
+                <Tap
+                  label={playing ? 'Pause video' : 'Play video'}
+                  on={play}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    justifyContent: 'flex-end',
+                    alignItems: 'flex-start',
+                    padding: 10,
+                  }}
+                >
+                  <View
+                    style={[
+                      center,
+                      { borderRadius: 22, height: 42, width: 42, backgroundColor: '#281f31dd' },
+                    ]}
                   >
-                    <View
-                      style={{
-                        height: compact ? 40 : width < 375 ? 54 : 67,
-                        borderRadius: 11,
-                        backgroundColor: tile,
-                        overflow: 'hidden',
-                        borderWidth: 2,
-                        borderColor: active ? accent : 'transparent',
-                      }}
-                    >
-                      {strip[i] && (
-                        <Image
-                          source={{ uri: strip[i] }}
-                          resizeMode="contain"
-                          style={{ width: '100%', height: '100%' }}
-                        />
-                      )}
-                    </View>
-                    <T
-                      f={active ? 's' : 'm'}
-                      size={12}
-                      color={active ? accent : muted}
-                      style={{ textAlign: 'center' }}
-                    >
-                      {labels[i]}
+                    <Toggle size={17} color="white" fill="white" />
+                  </View>
+                </Tap>
+              )
+            ) : (
+              <View style={[center, { flex: 1, backgroundColor: tile, gap: 10, paddingHorizontal: 10 }]}>
+                <ActivityIndicator color={accent} size="large" />
+                <T f="m" size={14} color={muted}>
+                  {phase === 'opening'
+                    ? 'Opening video…'
+                    : adjusting
+                      ? 'Checking motion · ' + progress + '%'
+                      : phase === 'reading'
+                        ? 'Preparing previews…'
+                        : 'Preparing frame ' + Math.min(frameCount, progress + 1) + ' of ' + frameCount}
+                </T>
+              </View>
+            )}
+          </View>
+
+          <View style={[row, { gap: 10, minHeight: 35 }]}>
+            <input
+              type="range"
+              aria-label="Video position"
+              aria-valuetext={stamp(elapsed) + ' of ' + stamp(length)}
+              min={0}
+              max={length || 1}
+              step={0.01}
+              value={elapsed}
+              onChange={(e) => seek(offset + Number(e.currentTarget.value))}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                e.preventDefault()
+                const delta = (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 1 : 0.1)
+                seek(Math.max(offset, Math.min(time + delta, end)))
+              }}
+              disabled={!ready}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                margin: 0,
+                height: compact ? 36 : 44,
+                accentColor: accent,
+                cursor: 'pointer',
+              }}
+            />
+            <span
+              style={{
+                fontFamily: 'Medium',
+                fontSize: 13,
+                fontVariantNumeric: 'tabular-nums',
+                color: muted,
+              }}
+            >
+              {stamp(elapsed)} / {stamp(length)}
+            </span>
+          </View>
+        </View>
+        <View
+          style={{
+            width: split ? (width < 720 ? 268 : 332) : undefined,
+            gap: tight ? 3 : compact ? 6 : 11,
+            justifyContent: 'center',
+          }}
+        >
+          {split && toolbar}
+          {adjusting ? (
+            <View accessibilityLiveRegion="polite">
+              <T size={14} color={muted}>
+                Looking for pauses on this device. Your trim stays the same.
+              </T>
+            </View>
+          ) : before && cropping ? (
+            <VideoCrop
+              crop={turn.crop}
+              turns={turn.quarterTurns}
+              change={changeCrop}
+              maximum={dimensions.maximum}
+            />
+          ) : before ? (
+            <View style={{ gap: tight ? 3 : 8 }}>
+              <View style={[spread, { gap: 8 }]}>
+                <T size={14} color={muted} style={{ lineHeight: 19, flex: 1 }}>
+                  {trimmed
+                    ? 'Keep one full turn.'
+                    : tight
+                      ? 'Set the start and end at the front.'
+                      : 'Find the front, then set each end.'}
+                </T>
+                {trimmed && (
+                  <Tap
+                    label="Reset trim"
+                    disabled={!ready}
+                    on={() => trim(0, duration)}
+                    style={[center, { minHeight: 34 }]}
+                  >
+                    <T size={14} color={accent} f="s">
+                      Reset trim
                     </T>
                   </Tap>
-                )
-              })}
+                )}
+              </View>
+              <View style={[row, { gap: 8 }]}>
+                {(['start', 'end'] as const).map((edge) => (
+                  <Tap
+                    key={edge}
+                    label={'Set ' + edge}
+                    disabled={!ready}
+                    on={() => (edge === 'start' ? trim(time, turn.end) : trim(turn.start, time))}
+                    style={[
+                      center,
+                      {
+                        flex: 1,
+                        borderWidth: 1,
+                        borderColor: line,
+                        minHeight: tight ? 48 : 56,
+                        borderRadius: 14,
+                        gap: 2,
+                      },
+                    ]}
+                  >
+                    <T size={14} f="s" color={ink}>
+                      Set {edge}
+                    </T>
+                    <T size={13} color={muted}>
+                      {stamp(turn[edge])}
+                    </T>
+                  </Tap>
+                ))}
+              </View>
+              <TurnDirection reverse={!!reverse} change={setReverse} />
+              {!tight && timingOption}
             </View>
+          ) : missingPreviews ? (
+            <View accessibilityRole="alert">
+              <T size={14} color={muted} style={{ lineHeight: 20 }}>
+                Couldn’t read every preview. Try again or tap Adjust to trim the clip.
+              </T>
+            </View>
+          ) : (
+            <>
+              {(!compact || pacing) && (
+                <T size={13} f="m" color={muted}>
+                  {pacing ?? 'Check both sides and the back'}
+                </T>
+              )}
+              <View style={[row, { gap: 6 }]}>
+                {quarterStops.map((index, i) => {
+                  const active = ready && index === nearest
+                  return (
+                    <Tap
+                      key={index}
+                      label={'Jump to ' + jumps[i]}
+                      selected={active}
+                      disabled={!ready}
+                      on={() => seek(timeAt(turn, index))}
+                      style={{ flex: 1, gap: 4 }}
+                    >
+                      <View
+                        style={{
+                          height: compact ? 40 : width < 375 ? 54 : 67,
+                          borderRadius: 11,
+                          backgroundColor: tile,
+                          overflow: 'hidden',
+                          borderWidth: 2,
+                          borderColor: active ? accent : 'transparent',
+                        }}
+                      >
+                        {strip[i] && (
+                          <Image
+                            source={{ uri: strip[i] }}
+                            resizeMode="contain"
+                            style={{ width: '100%', height: '100%' }}
+                          />
+                        )}
+                      </View>
+                      <T
+                        f={active ? 's' : 'm'}
+                        size={12}
+                        color={active ? accent : muted}
+                        style={{ textAlign: 'center' }}
+                      >
+                        {labels[i]}
+                      </T>
+                    </Tap>
+                  )
+                })}
+              </View>
 
-            <TurnDirection reverse={!!reverse} change={setReverse} disabled={!ready} />
-          </>
-        )}
+              <TurnDirection reverse={!!reverse} change={setReverse} disabled={!ready} />
+            </>
+          )}
+        </View>
       </View>
       {inspecting && frames ? (
         <ScanFrames
@@ -685,35 +735,66 @@ export function VideoReview({ file, change, onFrames, resume, restore, canUseFra
                 </T>
               </View>
             )}
-            {!before && !missingPreviews && phase !== 'preparing' && (
-              <VideoPrivacy
-                canUseFrame={canUseFrame}
-                review={() => prepare(true)}
-                disabled={!ready}
-                unchanged={unchanged}
-              />
-            )}
-            {adjusting ? (
-              <Action secondary label="Cancel timing check" on={stopPreparing} />
-            ) : before ? (
-              <Action
-                label="Apply adjustments"
-                on={() => finishAdjust(true)}
-                icon={Check}
-                disabled={!ready}
-              />
-            ) : missingPreviews ? (
-              <Action label="Retry previews" on={() => review(turn, time)} icon={RefreshCw} />
-            ) : phase === 'preparing' ? (
-              <Action secondary label="Cancel preparation" on={stopPreparing} />
-            ) : (
-              <Action
-                icon={Box}
-                label={unchanged ? 'Back to 3D model' : 'Create 3D model'}
-                on={() => prepare(false)}
-                disabled={!ready}
-              />
-            )}
+            <View
+              style={{
+                gap: 10,
+                flexDirection: split ? 'row' : 'column',
+                alignItems: split ? 'center' : 'stretch',
+              }}
+            >
+              {!before && !missingPreviews && phase !== 'preparing' && (
+                <View style={split && { flex: 1 }}>
+                  <VideoPrivacy
+                    canUseFrame={canUseFrame}
+                    review={() => prepare(true)}
+                    disabled={!ready}
+                    unchanged={unchanged}
+                  />
+                </View>
+              )}
+              {tight && before && !cropping && !adjusting && (
+                <View style={{ flex: 1 }}>{timingOption}</View>
+              )}
+              {adjusting ? (
+                <Action
+                  style={split && { flex: 1 }}
+                  secondary
+                  label="Cancel timing check"
+                  on={stopPreparing}
+                />
+              ) : before ? (
+                <Action
+                  label="Apply adjustments"
+                  caption={tight && width < 680 ? 'Apply' : undefined}
+                  style={split && { flex: 1, height: tight ? 44 : 50 }}
+                  on={() => finishAdjust(true)}
+                  icon={Check}
+                  disabled={!ready}
+                />
+              ) : missingPreviews ? (
+                <Action
+                  style={split && { flex: 1 }}
+                  label="Retry previews"
+                  on={() => review(turn, time)}
+                  icon={RefreshCw}
+                />
+              ) : phase === 'preparing' ? (
+                <Action
+                  style={split && { flex: 1 }}
+                  secondary
+                  label="Cancel preparation"
+                  on={stopPreparing}
+                />
+              ) : (
+                <Action
+                  icon={Box}
+                  style={split && { width: width < 700 ? 202 : 248, paddingHorizontal: 6 }}
+                  label={unchanged ? 'Back to 3D model' : 'Create 3D model'}
+                  on={() => prepare(false)}
+                  disabled={!ready}
+                />
+              )}
+            </View>
           </View>
         </SheetFooter>
       )}

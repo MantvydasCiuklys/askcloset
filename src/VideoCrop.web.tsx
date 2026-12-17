@@ -1,5 +1,5 @@
 import React, { useRef } from 'react'
-import { View } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react-native'
 import { Tap, T, accent, center, muted, row, spread, tile } from './ui'
 import type { ClipCrop } from './videoFrames'
@@ -123,8 +123,10 @@ const directions = [
 
 export function VideoCrop({ crop = whole, turns, change, maximum }: Props & { maximum: number }) {
   const reset = crop.zoom === 1
+  const { height, width } = useWindowDimensions()
+  const short = width >= 540 && height < 510
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: short ? 3 : 7 }}>
       <View style={spread}>
         <T size={15} f="s">
           Zoom · {Math.round(crop.zoom * 100)}%
@@ -168,8 +170,12 @@ export function VideoCrop({ crop = whole, turns, change, maximum }: Props & { ma
         })}
       </View>
       <T size={14} color={muted} style={{ lineHeight: 19 }}>
-        {reset ? 'Zoom in, then drag to center one piece.' : 'Drag to center the piece.'} Check the whole
-        turn with the timeline. The crop stays fixed.
+        {short
+          ? height < 356
+            ? 'Zoom and drag to center one item.'
+            : 'Zoom and drag to center the item. Check that the full turn fits.'
+          : (reset ? 'Zoom in, then drag to center one piece. ' : 'Drag to center the piece. ') +
+            'Use the timeline to check the full turn. The crop stays fixed.'}
       </T>
     </View>
   )

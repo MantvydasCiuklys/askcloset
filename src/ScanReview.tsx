@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { Camera, Check, ChevronUp, Pencil, Scissors, Video } from 'lucide-react-native'
+import { Camera, Check, ChevronUp, Download, Pencil, Scissors, Video } from 'lucide-react-native'
+import { frameCount } from './videoFrames'
 import { fabricLabel } from './fabric'
 import { GarmentViewer } from './GarmentViewer'
 import { ExportModel } from './ModelPreview'
@@ -15,6 +16,7 @@ import {
   Photo,
   Sheet,
   SheetFooter,
+  useUnsavedSheet,
   T,
   Tap,
   accent,
@@ -41,11 +43,26 @@ type ReviewProps = {
   guided: boolean
   photoIndex?: number
 }
-export function ScanReview({
+export function ScanReview(props: ReviewProps) {
+  const busy = useRef(false)
+  return (
+    <Sheet
+      title={props.scan.model ? 'Review 3D scan' : 'Review photo'}
+      width={562}
+      close={() => {
+        if (!busy.current) props.close()
+      }}
+    >
+      <ReviewContent {...props} busy={busy} />
+    </Sheet>
+  )
+}
+
+function ReviewContent({
   scan,
   target,
   owned,
-  close,
+  busy,
   start,
   adjust,
   guided,
@@ -53,13 +70,13 @@ export function ScanReview({
   changes,
   save,
   shopping,
-}: ReviewProps) {
+}: ReviewProps & { busy: React.RefObject<boolean> }) {
   const [editing, edit] = useState(scan.needsDetails)
   const [draft, set] = useState(changes?.draft ?? scan.piece)
   const [attach, choose] = useState<string | undefined>(changes?.attach)
   const [saving, setSaving] = useState(false)
   const [failed, fail] = useState(false)
-  const busy = useRef(false)
+  const [exporting, showExport] = useState(false)
   const bytes = useMemo(() => (scan.model ? modelBytes(scan.model) : undefined), [scan.model])
   const basic = !bytes && !shopping && !target ? matchingBasic(draft, owned) : undefined
   const similar =
@@ -73,6 +90,11 @@ export function ScanReview({
   const existing = target ?? similar.find((p) => p.id === attach)
   const { width, height } = useWindowDimensions()
   const short = !bytes && photoIndex !== undefined && width >= 520 && height < 510
+  const compact = !!bytes && width < 500 && height < 770
+  const confirmExit = useUnsavedSheet(
+    !saving && (!!bytes || draft !== scan.piece || !!attach),
+    bytes ? 'your unsaved 3D scan and its details' : 'the changes to this photo',
+  )
   const photo = (
     <View
       style={[
@@ -221,30 +243,32 @@ export function ScanReview({
       >
         {single || guided ? <Camera size={17} color={accent} /> : <Scissors size={17} color={accent} />}
         <T size={14} f="s" color={accent}>
-          {single ? 'Change frame' : guided ? 'Review views' : 'Adjust video'}
+          {single ? 'Change frame' : guided ? 'Review views' : compact ? 'Adjust' : 'Adjust video'}
         </T>
       </Tap>
       <Tap
         disabled={saving}
         label="Scan again"
         style={[row, center, { gap: 6, minHeight: 44 }]}
-        on={start}
+        on={() => confirmExit(start)}
       >
         <Video size={17} color={accent} />
         <T size={14} f="s" color={accent}>
-          Scan again
+          {compact ? 'Rescan' : 'Scan again'}
         </T>
       </Tap>
+      {compact && (
+        <Tap label="Export 3D scan" on={() => showExport(true)} style={[row, { gap: 6, minHeight: 44 }]}>
+          <Download size={17} color={accent} />
+          <T f="s" size={14} color={accent}>
+            Export
+          </T>
+        </Tap>
+      )}
     </View>
   )
   return (
-    <Sheet
-      title={bytes ? 'Review 3D scan' : 'Review photo'}
-      width={562}
-      close={() => {
-        if (!busy.current) close()
-      }}
-    >
+    <>
       {bytes ? (
         <GarmentViewer
           compact
@@ -354,10 +378,14 @@ export function ScanReview({
         <View style={{ gap: 4 }}>
           <T size={14} color={muted} style={{ lineHeight: 20 }}>
             {bytes
-              ? scan.views +
-                (scan.piece.scanAppearance?.back
-                  ? ' views · Both sides help find matches. This preview can’t predict fit.'
-                  : ' views · This preview can’t predict fit.')
+              ? (scan.views === frameCount - 1
+                  ? scan.views +
+                    ' angles from ' +
+                    frameCount +
+                    ' frames. The last frame closes the turn.'
+                  : scan.views + ' views.') +
+                (scan.piece.scanAppearance?.back ? ' Both sides help find matches.' : '') +
+                ' This preview can’t predict fit.'
               : single
                 ? 'Using frame ' +
                   (photoIndex + 1) +
@@ -376,7 +404,15 @@ export function ScanReview({
           {changeSource}
         </View>
       )}
-      {bytes && <ExportModel bytes={bytes} name={existing?.name || draft.name} />}
+      {bytes && !compact && <ExportModel bytes={bytes} name={existing?.name || draft.name} />}
+      {bytes && exporting && (
+        <Sheet title="Export 3D scan" close={() => showExport(false)}>
+          <T color={muted} style={{ lineHeight: 21 }}>
+            Save a rotating video or download the 3D file. Exporting won’t add the scan to your wardrobe.
+          </T>
+          <ExportModel bytes={bytes} name={existing?.name || draft.name} />
+        </Sheet>
+      )}
       <SheetFooter>
         <View style={{ gap: 8 }}>
           {shopping && bytes && (
@@ -398,6 +434,6 @@ export function ScanReview({
           />
         </View>
       </SheetFooter>
-    </Sheet>
+    </>
   )
 }
