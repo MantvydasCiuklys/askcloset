@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { capture, captureFile, type Capture } from './capture'
+import { capture, captureFile, correctOrientation, type Capture } from './capture'
 
 type Handlers = {
   onStart: () => void
@@ -11,18 +11,21 @@ type Handlers = {
 // The previous check stays in place until the new selection is ready.
 export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
   const request = useRef<AbortController | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [task, setTask] = useState<'photo' | 'turn'>()
   const [preview, setPreview] = useState<string>()
   useEffect(() => () => request.current?.abort(), [])
 
   function cancel() {
     request.current?.abort()
     request.current = null
-    setBusy(false)
+    setTask(undefined)
     setPreview(undefined)
   }
 
-  async function pick(input: boolean | File, url?: string) {
+  async function run(
+    input: boolean | File | { source: Capture; done: (photo: Capture, refreshed: boolean) => void },
+    url?: string,
+  ) {
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -32,11 +35,21 @@ export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
     }
     function start() {
       if (!active()) return
-      setBusy(true)
+      setTask('photo')
       setPreview(undefined)
       onStart()
     }
     try {
+      if (typeof input === 'object' && 'source' in input) {
+        setTask('turn')
+        setPreview(input.source.cutout)
+        onStart()
+        const result = await correctOrientation(input.source, controller.signal, show, {
+          background: input.source.piece.photo !== input.source.cutout,
+        })
+        if (active()) input.done(result.shot, result.refreshed)
+        return
+      }
       let shot: Capture | undefined
       if (typeof input === 'boolean') {
         shot = await capture(input, start, show, true, active, controller.signal)
@@ -48,19 +61,28 @@ export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
     } catch (error) {
       if (active()) {
         onError(
-          error instanceof Error && error.message.startsWith('Allow camera')
-            ? error.message
-            : 'Couldn’t open that photo. Try a JPEG or PNG.',
+          typeof input === 'object' && 'source' in input
+            ? 'Couldn’t turn that photo. Try the rotation control in Crop.'
+            : error instanceof Error && error.message.startsWith('Allow camera')
+              ? error.message
+              : 'Couldn’t open that photo. Try a JPEG or PNG.',
         )
       }
     } finally {
       if (request.current === controller) {
         request.current = null
-        setBusy(false)
+        setTask(undefined)
         setPreview(undefined)
       }
     }
   }
 
-  return { busy, preview, pick, cancel }
+  return {
+    busy: !!task,
+    rotating: task === 'turn',
+    preview,
+    pick: (input: boolean | File, url?: string) => run(input, url),
+    turn: (source: Capture, done: (photo: Capture, refreshed: boolean) => void) => run({ source, done }),
+    cancel,
+  }
 }

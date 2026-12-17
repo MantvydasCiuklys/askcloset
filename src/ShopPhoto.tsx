@@ -1,6 +1,18 @@
 import React from 'react'
 import { View, useWindowDimensions, Image } from 'react-native'
-import { Box, ChevronRight, Crop, Layers, Pencil, Plus, X, ScanLine } from 'lucide-react-native'
+import {
+  Box,
+  ChevronRight,
+  Crop,
+  Layers,
+  Pencil,
+  Plus,
+  X,
+  ScanLine,
+  RotateCw,
+  RotateCcw,
+  Undo2,
+} from 'lucide-react-native'
 import type { Capture } from './capture'
 import { canCrop } from './capture'
 import { basicColors } from './basicColors'
@@ -376,6 +388,61 @@ export function PhotoDetail({ shot, candidate }: { shot?: Capture; candidate: Pi
           </T>
         )}
       </View>
+    </View>
+  )
+}
+
+type RotationProps = {
+  direction?: Capture['upright']
+  undo?: () => void
+  rechecked: boolean
+  turn: () => void
+  dismiss: () => void
+}
+
+export function RotationHint({ direction, undo, rechecked, turn, dismiss }: RotationProps) {
+  if (!direction && !undo) return null
+  const Icon = undo ? Undo2 : direction === 3 ? RotateCcw : RotateCw
+  const action = undo ? 'Undo rotation' : 'Rotate and recheck'
+  const label = undo
+    ? rechecked
+      ? 'Photo rotated'
+      : 'Rotated. Kept the original labels.'
+    : direction === 2
+      ? 'Upside down?'
+      : 'Sideways photo?'
+  return (
+    <View
+      style={[
+        row,
+        {
+          gap: 5,
+          marginBottom: 12,
+          borderRadius: 14,
+          paddingLeft: 12,
+          paddingRight: 4,
+          backgroundColor: lilac,
+        },
+      ]}
+      accessibilityLiveRegion="polite"
+    >
+      <T f="m" size={14} style={{ flex: 1, paddingVertical: 8 }}>
+        {label}
+      </T>
+      <Tap label={action} on={undo ?? turn} style={[row, { gap: 5, minHeight: 44 }]}>
+        <Icon size={16} color={accent} />
+        <T size={14} f="s" color={accent}>
+          {undo ? 'Undo' : 'Rotate'}
+        </T>
+      </Tap>
+      <Round
+        icon={X}
+        size={38}
+        glyph={18}
+        plain
+        label={undo ? 'Keep rotation' : 'Keep this orientation'}
+        on={dismiss}
+      />
     </View>
   )
 }

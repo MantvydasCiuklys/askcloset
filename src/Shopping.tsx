@@ -1,5 +1,5 @@
 import { fabricLabel } from './fabric'
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { View, Platform, Modal, ActivityIndicator, useWindowDimensions } from 'react-native'
 import {
   ArrowRight,
@@ -74,7 +74,7 @@ import {
   type Session,
 } from './checks'
 import * as Crypto from 'expo-crypto'
-import { ChooseGarment, CheckedPhoto, QuickMatches, PhotoDetail } from './ShopPhoto'
+import { ChooseGarment, CheckedPhoto, QuickMatches, PhotoDetail, RotationHint } from './ShopPhoto'
 import { PhotoDrop } from './PhotoDrop'
 import { RecentChecks } from './ShoppingHeader'
 import { ShoppingStart } from './ShoppingStart'
@@ -226,6 +226,12 @@ export function Shopping({
     data.shopping?.filter((e) => e.status === 'wish' && e.piece.id !== candidate.id) ?? []
   const [panel, setPanel] = useState<Panel>()
   const [draft, setDraft] = useState<Capture>()
+  const [rotation, setRotation] = useState<{ before: Capture; after: Capture; refreshed: boolean }>()
+  // Keep at most one reversible step. A switch, crop or save releases its
+  // source image immediately and must not let Undo replace a different check.
+  useEffect(() => {
+    if (rotation && check !== rotation.after) setRotation(undefined)
+  }, [rotation, check])
   const [buying, setBuying] = useState(false)
   const [bookmarking, setBookmarking] = useState(false)
   const [error, warn] = useState('')
@@ -329,6 +335,8 @@ export function Shopping({
     pick,
     preview,
     busy: checking,
+    turn,
+    rotating,
     cancel: cancelPhoto,
   } = useFindPhoto({
     onStart: () => {
@@ -767,7 +775,13 @@ export function Shopping({
       ) : checking ? (
         <View style={{ backgroundColor: lilac, paddingHorizontal: small ? 16 : 32, borderRadius: 24 }}>
           <PhotoProgress
-            status={own.length ? 'Checking your wardrobe…' : 'Identifying this piece…'}
+            status={
+              rotating
+                ? 'Turning and rechecking the cutout…'
+                : own.length
+                  ? 'Checking your wardrobe…'
+                  : 'Identifying this piece…'
+            }
             preview={preview}
             cancel={cancelPhoto}
           />
@@ -827,6 +841,38 @@ export function Shopping({
                 (!check || !stack) && source
               )}
             </View>
+          )}
+          {check && (check.upright || rotation?.after === check) && (
+            <RotationHint
+              direction={check.upright}
+              rechecked={rotation?.refreshed ?? false}
+              turn={() =>
+                turn(check, (after, refreshed) => {
+                  setRotation({ before: check, after, refreshed })
+                  setSession((s) => (s.check === check ? { ...s, check: after, page: undefined } : s))
+                })
+              }
+              undo={
+                rotation?.after === check
+                  ? () => {
+                      setSession({
+                        ...session,
+                        check: { ...rotation.before, upright: undefined, orientationSet: true },
+                        page: undefined,
+                      })
+                      setRotation(undefined)
+                    }
+                  : undefined
+              }
+              dismiss={() => {
+                if (rotation) setRotation(undefined)
+                else
+                  setSession({
+                    ...session,
+                    check: { ...check, upright: undefined, orientationSet: true },
+                  })
+              }}
+            />
           )}
           {check && suggested ? (
             <IdentifyFind

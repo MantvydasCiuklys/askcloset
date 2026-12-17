@@ -224,7 +224,7 @@ export function canCrop(shot?: Capture): shot is Capture & { size: Size } {
 
 // Rotate the exact pixels the user has reviewed, including any brush edits.
 // Crop bounds stay on the scan map. Isolation refers to the rotated crop.
-export async function uprightLayers(source: Capture) {
+async function uprightLayers(source: Capture) {
   const { upright, cutout, crop, isolation } = source
   if (!upright || !cutout) throw new Error('Missing rotation or cutout')
   const rotate = async (uri: string) => (await encodePhoto(uri, { turns: upright })).uri
@@ -242,6 +242,38 @@ export async function uprightLayers(source: Capture) {
     upright: undefined,
     orientationSet: true,
   }
+}
+
+// A rotation may change which garment the model recognizes. Recheck only
+// the corrected cutout, keep hand-edited labels and retain the original mask.
+// A lost connection should never undo the turn or re-use stale visual data.
+export async function correctOrientation(
+  source: Capture,
+  signal: AbortSignal,
+  onPreview: (image: string) => void,
+  {
+    draft = source.piece,
+    background = false,
+    replacing = false,
+  }: { draft?: Piece; background?: boolean; replacing?: boolean } = {},
+) {
+  const layers = await uprightLayers(source)
+  if (signal.aborted) throw new Error('Rotation cancelled')
+  onPreview(layers.cutout)
+  const result = await analyzePhoto(layers.cutout, signal).catch(() => undefined)
+  if (signal.aborted) throw new Error('Rotation cancelled')
+  const fresh = result?.piece.name?.trim() ? result.piece : undefined
+  const piece = {
+    ...(fresh && !replacing ? fresh : draft),
+    ...source.edits,
+    id: draft.id,
+    photo: background ? layers.crop.image : layers.cutout,
+    visual: fresh?.visual,
+    appearance: fresh?.appearance,
+  }
+  const suggestions = fresh?.category === piece.category ? result?.suggestions : undefined
+  const shot: Capture = { ...source, ...layers, piece: replacing && fresh ? fresh : piece, suggestions }
+  return { shot, piece, refreshed: !!fresh }
 }
 
 export async function reanalyzeCrop(

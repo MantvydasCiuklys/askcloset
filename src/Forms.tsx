@@ -6,7 +6,7 @@ import {
   capture,
   captureMany,
   identifyPhoto,
-  uprightLayers,
+  correctOrientation,
   type BatchPhoto,
   type Capture,
 } from './capture'
@@ -61,7 +61,7 @@ import {
   spread,
 } from './ui'
 import { Piece, Data, isPersonal, styles } from './stylist'
-import { analyze, analyzePhoto, deletePhoto, lookup, requirePhotoAccount, upload } from './service'
+import { analyze, deletePhoto, lookup, requirePhotoAccount, upload } from './service'
 import { Retouch } from './Retouch'
 import { prepareEdges, trimEdges, type EdgeEditor } from './edgeEditor'
 
@@ -255,28 +255,22 @@ export function Editor(props: EditorProps) {
     const { current, signal } = begin()
     working('Turning your photo upright…')
     try {
-      const layers = await uprightLayers(source)
+      const { shot, piece, refreshed } = await correctOrientation(
+        source,
+        signal,
+        (cutout) => {
+          if (!current()) return
+          setPreview(cutout)
+          working('Rechecking item details…')
+        },
+        { draft, background, replacing: !!replace },
+      )
       if (!current()) return
-      setPreview(layers.cutout)
-      working('Rechecking item details…')
-      // Only the cutout goes back for classification. Its existing outline
-      // and alignment must survive both a new segmentation and a failed one.
-      const result = await analyzePhoto(layers.cutout, signal).catch(() => undefined)
-      if (!current()) return
-      const fresh = result?.piece.name?.trim() ? result.piece : undefined
-      const piece = {
-        ...(fresh && !replace ? fresh : draft),
-        ...source.edits,
-        id: draft.id,
-        photo: background ? layers.crop.image : layers.cutout,
-        visual: fresh?.visual,
-        appearance: fresh?.appearance,
-      }
       setUndo({ source, draft, kind: 'rotation' })
-      const suggestions = fresh?.category === piece.category ? result?.suggestions : undefined
-      setSource({ ...source, ...layers, piece: replace && fresh ? fresh : piece, suggestions })
+      setSource(shot)
       setDraft(piece)
-      if (!fresh) warn('Photo rotated. We couldn’t recheck the details, so your labels are unchanged.')
+      if (!refreshed)
+        warn('Photo rotated. We couldn’t recheck the details, so your labels are unchanged.')
     } catch {
       if (current()) warn('Couldn’t turn this photo. Try rotating it in Crop.')
     } finally {
