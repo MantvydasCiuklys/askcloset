@@ -86,3 +86,14 @@ export function describedPiece(basic: Basic, color: string, id: string, material
     material: material ?? reference.material,
   }
 }
+
+// Resolve synonyms before counting colors in a store link. Two spelling
+// variants of the same shade need no extra choice from the shopper.
+export function findShades(text: string) {
+  const names =
+    text
+      .toLowerCase()
+      .replace(/[-‐‑–—\s]+/g, ' ')
+      .match(new RegExp(shades.source, 'gi')) ?? []
+  return [...new Set(names.map((name) => aliases[name] ?? colors.get(name)))]
+}

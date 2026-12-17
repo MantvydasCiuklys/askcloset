@@ -1,6 +1,6 @@
 import { fabricLabel } from './fabric'
 import React, { useMemo, useState } from 'react'
-import { View, Platform, Modal, ActivityIndicator, useWindowDimensions, TextInput } from 'react-native'
+import { View, Platform, Modal, ActivityIndicator, useWindowDimensions } from 'react-native'
 import {
   ArrowRight,
   ArrowLeft,
@@ -38,7 +38,8 @@ import { WishlistComparison } from './WishlistComparison'
 import { OutfitBreakdown } from './OutfitBreakdown'
 import { Comparison } from './Comparison'
 import { RecordSheet } from './ShoppingLog'
-import { productLink, type ShoppingEntry } from './journal'
+import type { ShoppingEntry } from './journal'
+import { LinkFind } from './LinkFind'
 import {
   T,
   Tap,
@@ -56,7 +57,6 @@ import {
   center,
   row,
   spread,
-  font,
 } from './ui'
 
 import {
@@ -229,7 +229,6 @@ export function Shopping({
   const [idea, view] = useState<Idea>()
   const [alternative, swap] = useState<Piece>()
   const [usingOwned, setOwned] = useState(false)
-  const [link, setLink] = useState('')
   const [draftUrl, setDraftUrl] = useState<string>()
   const own = data.items.filter(isPersonal)
   const samples = data.items.filter((p) => !isPersonal(p))
@@ -497,8 +496,10 @@ export function Shopping({
         : 'Your find stays here while you add clothes.'
       : 'Add your own pieces to try this look.'
     : decision.explanation
-  const sharedLink = session.shared ?? link
-  const url = productLink(sharedLink)
+  const openLink = () => {
+    setDraftUrl(undefined)
+    setPanel('link')
+  }
   const otherPieces = check?.outfit?.length
     ? () => {
         setDraft(check)
@@ -612,10 +613,7 @@ export function Shopping({
         glyph={19}
         size={small ? 43 : 48}
         style={{ borderRadius: 14 }}
-        on={() => {
-          setLink('')
-          setPanel('link')
-        }}
+        on={openLink}
       />
     </View>
   )
@@ -656,10 +654,7 @@ export function Shopping({
         glyph={19}
         size={small ? 43 : 48}
         style={{ borderRadius: 14 }}
-        on={() => {
-          setLink('')
-          setPanel('link')
-        }}
+        on={openLink}
       />
     </View>
   )
@@ -771,10 +766,7 @@ export function Shopping({
           photo={pick}
           video={Platform.OS === 'web' ? () => setPanel('scanFind') : undefined}
           example={example}
-          link={() => {
-            setLink('')
-            setPanel('link')
-          }}
+          link={openLink}
           describe={() => setPanel('describe')}
           help={() => setPanel('help')}
           add={add}
@@ -1306,7 +1298,8 @@ export function Shopping({
       )}
       {(panel === 'describe' || panel === 'describeEdit') && (
         <DescribeFind
-          close={close}
+          close={draftUrl && panel === 'describe' ? () => setPanel('link') : close}
+          productUrl={panel === 'describe' ? draftUrl : undefined}
           initial={panel === 'describeEdit' ? check?.piece : undefined}
           initialPrice={panel === 'describeEdit' ? checkPrice(session, existing) : undefined}
           onCheck={(piece, priceCents) => {
@@ -1323,57 +1316,21 @@ export function Shopping({
         />
       )}
       {(panel === 'link' || session.shared !== undefined) && (
-        <Sheet title="Check a product link" close={close}>
-          <T color={muted} style={{ lineHeight: 22 }}>
-            Paste the store link, then choose a screenshot or describe the item. We keep the link if you
-            save the find.
-          </T>
-          <TextInput
-            value={sharedLink}
-            onChangeText={(value) => {
-              if (session.shared !== undefined) setSession({ ...session, shared: value })
-              else setLink(value)
-            }}
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="Product link"
-            placeholder="https://…"
-            placeholderTextColor={muted}
-            style={{
-              borderRadius: 13,
-              borderColor: line,
-              borderWidth: 1,
-              height: 49,
-              paddingHorizontal: 14,
-              fontFamily: font.r,
-              fontSize: 16,
-              color: ink,
-            }}
-          />
-          {!!sharedLink && !url && (
-            <T color="#904530" size={14}>
-              Enter a full link starting with https:// or http://.
-            </T>
-          )}
-          <Action
-            label="Choose product screenshot"
-            icon={Upload}
-            disabled={!url}
-            on={() => pick(false, url)}
-          />
-          <Action
-            label="Describe linked item"
-            icon={Pencil}
-            secondary
-            disabled={!url}
-            on={() => {
-              close()
-              setDraftUrl(url)
-              setPanel('describe')
-            }}
-          />
-        </Sheet>
+        <LinkFind
+          guest={guest}
+          close={close}
+          initial={session.shared ?? draftUrl}
+          onPhoto={(url) => pick(false, url)}
+          onCheck={(piece, url) => {
+            change(openCheck(session, { check: { piece, original: '' }, url }))
+            backToTop()
+          }}
+          onDescribe={(url) => {
+            close()
+            setDraftUrl(url)
+            setPanel('describe')
+          }}
+        />
       )}
       {(panel === 'wish' || panel === 'skipped') && (
         <RecordSheet

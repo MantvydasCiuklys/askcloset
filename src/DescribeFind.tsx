@@ -5,6 +5,7 @@ import { ArrowRight, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-rea
 import { basicCatalog, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
 import { describeFind, describedPiece, setFindColor } from './describeFind.ts'
+import { productHint } from './productHint'
 import { euroCents } from './journal.ts'
 import type { Piece } from './stylist'
 import {
@@ -13,6 +14,7 @@ import {
   Round,
   Sheet,
   SheetFooter,
+  useUnsavedSheet,
   Tap,
   T,
   accent,
@@ -30,6 +32,7 @@ import {
 
 type Props = {
   initial?: Piece
+  productUrl?: string
   initialPrice?: number
   onCheck: (piece: Piece, priceCents?: number) => void
   close: () => void
@@ -64,7 +67,7 @@ function phrase(basic?: Basic, color?: string, material?: string) {
 function Expand({ text, open, on }: { text: string; open: boolean; on: () => void }) {
   const Icon = open ? ChevronUp : ChevronDown
   return (
-    <Tap label={text} on={on} style={[row, { gap: 3, minHeight: 34 }]}>
+    <Tap label={text} on={on} style={[row, { gap: 3, minHeight: 40 }]}>
       <T size={14} color={accent} f="s">
         {text}
       </T>
@@ -73,14 +76,39 @@ function Expand({ text, open, on }: { text: string; open: boolean; on: () => voi
   )
 }
 
-export function DescribeFind({ initial, initialPrice, onCheck, close }: Props) {
+export function DescribeFind(props: Props) {
+  const title = props.initial
+    ? 'Edit your find'
+    : props.productUrl
+      ? 'Review linked item'
+      : 'Describe your find'
+  return (
+    <Sheet title={title} close={props.close} width={510}>
+      <DescriptionForm {...props} />
+    </Sheet>
+  )
+}
+
+function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) {
   const { width } = useWindowDimensions()
   const tiny = width < 375
-  const [text, setText] = useState(() => {
+  const [originalText] = useState(() => {
     const source = basicCatalog.find((b) => b.template === initial?.template)
-    return source ? phrase(source, initial?.color, initial?.material) : (initial?.name ?? '')
+    if (source) return phrase(source, initial?.color, initial?.material)
+    if (productUrl) {
+      const hint = productHint(productUrl)
+      if (hint?.approximate) return phrase(undefined, hint.color, hint.material)
+      return hint?.text ?? ''
+    }
+    return initial?.name ?? ''
   })
-  const [price, setPrice] = useState(initialPrice === undefined ? '' : (initialPrice / 100).toFixed(2))
+  const originalPrice = initialPrice === undefined ? '' : (initialPrice / 100).toFixed(2)
+  const [text, setText] = useState(originalText)
+  const [price, setPrice] = useState(originalPrice)
+  useUnsavedSheet(
+    text.trim() !== originalText || price.trim() !== originalPrice,
+    'your unsaved item details',
+  )
   const [focus, setFocus] = useState<'item' | 'price'>()
   const [more, showMore] = useState(false)
   const [allColors, showColors] = useState(false)
@@ -92,6 +120,15 @@ export function DescribeFind({ initial, initialPrice, onCheck, close }: Props) {
   if (color && !colors.includes(color)) colors[colors.length - 1] = color
   const preview = basic && describedPiece(basic, color ?? basic.color, 'preview', material)
   const canCheck = !!(basic && color && !approximate && !invalid)
+  const action = approximate
+    ? 'Confirm type'
+    : !basic
+      ? 'Pick a type'
+      : !color
+        ? 'Pick a color'
+        : tiny
+          ? 'Check closet'
+          : 'Check my closet'
 
   function check() {
     if (!basic || !color || !canCheck) return
@@ -104,7 +141,7 @@ export function DescribeFind({ initial, initialPrice, onCheck, close }: Props) {
   }
 
   return (
-    <Sheet title={initial ? 'Edit your find' : 'Describe your find'} close={close} width={510}>
+    <>
       <View style={[field, { paddingRight: 8 }, focus === 'item' && { borderColor: accent }]}>
         <Search size={19} color={muted} />
         <TextInput
@@ -124,7 +161,7 @@ export function DescribeFind({ initial, initialPrice, onCheck, close }: Props) {
           onSubmitEditing={check}
         />
         {!!text && (
-          <Round icon={X} size={32} glyph={16} plain label="Clear description" on={() => setText('')} />
+          <Round icon={X} size={38} glyph={16} plain label="Clear description" on={() => setText('')} />
         )}
       </View>
       <View style={{ gap: 6 }}>
@@ -290,15 +327,15 @@ export function DescribeFind({ initial, initialPrice, onCheck, close }: Props) {
             </View>
             <Action
               label="Check against wardrobe"
-              caption={tiny ? 'Check closet' : 'Check my closet'}
+              caption={action}
               on={check}
               disabled={!canCheck}
-              icon={ArrowRight}
+              icon={canCheck ? ArrowRight : undefined}
               style={{ flex: 1, flexDirection: 'row-reverse', paddingHorizontal: 9 }}
             />
           </View>
         </View>
       </SheetFooter>
-    </Sheet>
+    </>
   )
 }

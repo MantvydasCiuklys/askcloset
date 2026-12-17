@@ -19,6 +19,8 @@ import {
   Photo,
   Round,
   Sheet,
+  SheetFooter,
+  useUnsavedSheet,
   T,
   Tags,
   Tap,
@@ -71,6 +73,11 @@ function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
   )
 }
 
+function ProtectDetails({ dirty }: { dirty: boolean }) {
+  useUnsavedSheet(dirty, 'the price or product link you edited')
+  return null
+}
+
 export function RecordSheet({
   piece,
   pendingModel,
@@ -99,14 +106,17 @@ export function RecordSheet({
   save: (entry: ShoppingEntry) => void
 }) {
   const amount = initialPrice === null ? undefined : (initialPrice ?? existing?.priceCents)
-  const [price, setPrice] = useState(amount === undefined ? '' : (amount / 100).toFixed(2))
-  const [link, setLink] = useState(initialUrl ?? existing?.url ?? '')
+  const startPrice = amount === undefined ? '' : (amount / 100).toFixed(2)
+  const startLink = initialUrl ?? existing?.url ?? ''
+  const [price, setPrice] = useState(startPrice)
+  const [link, setLink] = useState(startLink)
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
   const wish = status === 'wish'
   const editing = existing?.status === status
   const label = editing ? 'Save changes' : wish ? 'Save to wishlist' : 'Log skip'
   async function submit() {
+    if (busy) return
     const priceCents = euroCents(price),
       url = productLink(link)
     if (price.trim() && priceCents === undefined)
@@ -149,6 +159,7 @@ export function RecordSheet({
         if (!busy) close()
       }}
     >
+      <ProtectDetails dirty={!busy && (price.trim() !== startPrice || link.trim() !== startLink)} />
       <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
         {changed && editing
@@ -180,7 +191,7 @@ export function RecordSheet({
           autoCorrect={false}
           autoCapitalize="none"
           placeholder="https://…"
-          placeholderTextColor="#97949b"
+          placeholderTextColor={muted}
           style={{
             fontFamily: font.r,
             fontSize: 16,
@@ -193,17 +204,21 @@ export function RecordSheet({
           }}
         />
       </View>
-      {!!error && (
-        <T color="#904530" size={14}>
-          {error}
-        </T>
-      )}
-      <Action
-        on={submit}
-        disabled={busy}
-        icon={wish ? Bookmark : Check}
-        label={busy ? 'Saving…' : label}
-      />
+      <SheetFooter>
+        <View style={{ gap: 9 }}>
+          {!!error && (
+            <T color="#904530" size={14}>
+              {error}
+            </T>
+          )}
+          <Action
+            on={submit}
+            disabled={busy}
+            icon={wish ? Bookmark : Check}
+            label={busy ? 'Saving…' : label}
+          />
+        </View>
+      </SheetFooter>
     </Sheet>
   )
 }
