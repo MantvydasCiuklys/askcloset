@@ -68,3 +68,41 @@ test('short, order-independent suggestions use a range of titles across a wardro
   }
   assert.ok(titles.size >= groups.length)
 })
+
+test('rain advice distinguishes the clothes under the same coat and works in snow', () => {
+  const rain = { temp: 4, condition: 'Rainy' as const }
+  const groups = [
+    pick('shirt', 'pants'),
+    pick('knit', 'pants'),
+    pick('butter', 'jeans'),
+    pick('knit', 'jeans'),
+    pick('dress'),
+  ]
+  const notes = groups.map((group) => styleNotes([...group, ...pick('trench', 'loafers')], 'Work', rain))
+  assert.equal(new Set(notes.map((n) => n.title)).size, 5)
+  assert.equal(new Set(notes.map((n) => n.story)).size, 5)
+  for (const n of notes) {
+    assert.ok(n.title.length <= 26)
+    assert.ok(n.story.length <= 120)
+  }
+  const snow = styleNotes(pick('shirt', 'jeans', 'sneakers'), 'Everyday', {
+    condition: 'Snowy',
+    temp: -4,
+  })
+  assert.match(snow.story, /snow|slush/)
+  assert.doesNotMatch(snow.story, /puddles/)
+})
+
+test('compromises forced by a sparse wardrobe are clear without treating a guess as fact', () => {
+  const rain = { temp: 4, condition: 'Rainy' as const }
+  const [shoes] = pick('loafers')
+  const sandals = { ...shoes, name: 'Tan sandals', color: 'Tan' }
+  const look = [...pick('shirt', 'jeans'), sandals]
+  assert.match(styleNotes(look, 'Everyday', rain).story, /sandals.*indoors/)
+  const guessed = { ...shoes, material: 'Suede', materialEstimated: true }
+  assert.doesNotMatch(styleNotes([...pick('jeans'), guessed], 'Work', rain).story, /suede/i)
+  assert.match(
+    styleNotes([...pick('jeans'), { ...guessed, materialEstimated: false }], 'Work', rain).story,
+    /suede/i,
+  )
+})

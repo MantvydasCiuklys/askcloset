@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { basicCatalog, basicPiece } from '../src/basics.ts'
+import { planWeek } from '../src/weekPlan.ts'
 import {
   freshData,
   keyFor,
@@ -187,4 +188,142 @@ test('disliking a look excludes cosmetic variations unless the wardrobe has no o
   const fallback = pickLooks()
   assert.ok(fallback.length)
   assert.ok(fallback.every((l) => keyFor(l) !== keyFor(first)))
+})
+
+test('a disliked outfit cannot return through a second upload of the same top', () => {
+  const first: Piece = {
+    ...pick('tee')[0],
+    id: 'one',
+    template: undefined,
+    photo: 'one.png',
+    visual: [1, 2, 3],
+  }
+  const copy = { ...first, id: 'two', photo: 'two.png' }
+  const data = wardrobe([...pick('jeans', 'sneakers', 'shirt', 'blackbag', 'tote'), first, copy])
+  const suggest = () => recommend(data, 'Any style', undefined, 0, day)
+  const disliked = suggest().find((l) => !l.ids.includes('my-shirt'))!
+  assert.ok(disliked)
+  data.ratings[keyFor(disliked)] = -1
+  const alternatives = suggest()
+  assert.ok(alternatives.length && alternatives.every((l) => l.ids.includes('my-shirt')))
+  // A different confirmed shade is a different garment, even for the same image.
+  const other = disliked.ids.includes(first.id) ? copy : first
+  other.color = 'Navy'
+  assert.ok(suggest().some((l) => l.ids.includes(other.id)))
+})
+
+test('different photos with identical labels stay available without dominating a large closet', () => {
+  const photos = Array.from({ length: 55 }, (_, i) => ({
+    ...basics[i % basics.length],
+    id: 'p' + i,
+    photo: 'p' + i,
+    template: undefined,
+    visual: [5, i],
+  }))
+  const data = wardrobe(photos)
+  const looks = recommend(data, 'Any style', undefined, 0, day)
+  const outfits = looks.map((look) =>
+    partOf(data.items, look)
+      .filter((p) => ['Tops', 'Bottoms', 'Dresses'].includes(p.category))
+      .map((p) => p.name)
+      .join('|'),
+  )
+  assert.ok(new Set(outfits).size >= 4)
+  const shirts = photos.filter((p) => p.name === 'White T-shirt')
+  const pin = shirts[1].id
+  assert.ok(recommend(data, 'Any style', pin, 0, day).every((look) => look.ids.includes(pin)))
+  const small = wardrobe([...shirts, ...pick('jeans', 'sneakers')])
+  const options = recommend(small, 'Any style', undefined, 0, day)
+  assert.ok(shirts.every((shirt) => options.some((look) => look.ids.includes(shirt.id))))
+})
+
+test('a lock is considered before capping a large pool of otherwise good matches', () => {
+  const red = basicPiece('tee', 'Red', 'red')
+  const greens = Array.from({ length: 60 }, (_, i) => ({
+    ...basicPiece('satin', 'Green', 'green' + i),
+    template: undefined,
+    photo: 'skirt' + i,
+  }))
+  const data: Data = {
+    ...wardrobe([red, ...greens, ...pick('sneakers', 'pants')]),
+    occasion: 'Evening',
+  }
+  const looks = recommend(data, 'Elegant', red.id, 0, day)
+  assert.ok(looks.length && looks[0].ids.includes('my-pants'))
+  const both = recommend(data, 'Elegant', red.id, 0, day, [greens[59].id])
+  assert.ok(both.length && both.every((l) => l.ids.includes(red.id) && l.ids.includes(greens[59].id)))
+})
+
+test('a travel wardrobe favors walkable shoes unless heels are kept or are the only option', () => {
+  const data: Data = {
+    ...wardrobe(pick('shirt', 'knit', 'tee', 'dress', 'pants', 'sneakers', 'heels')),
+    occasion: 'Travel',
+  }
+  const suggest = (fixed?: string) => recommend(data, 'Elegant', fixed, 0, day)
+  const travel = suggest()
+  assert.ok(travel.length && travel.every((l) => l.ids.includes('my-sneakers')))
+  assert.ok(suggest('my-heels')[0].ids.includes('my-heels'))
+  data.items.find((p) => p.id === 'my-sneakers')!.laundry = true
+  assert.ok(suggest()[0].ids.includes('my-heels'))
+})
+
+test('recently worn tops rotate without penalizing a lock or a future entry', () => {
+  const tops = ['White', 'Black'].map((color) => basicPiece('tee', color, color))
+  const data = wardrobe([...pick('jeans', 'sneakers'), ...tops])
+  const lead = (pin?: string) => recommend(data, 'Any style', pin, 0, day)[0]
+  const first = lead()
+  const id = first.ids.find((id) => tops.some((p) => p.id === id))!
+  const worn = { ids: first.ids, occasion: first.occasion, date: '2026-03-18' }
+  data.worn = [worn]
+  assert.ok(!lead().ids.includes(id))
+  assert.ok(lead(id).ids.includes(id))
+  data.worn = [{ ...worn, date: '2026-03-20' }]
+  assert.deepEqual(lead(), first)
+})
+
+test('a duplicate photo cannot reset the last day a shirt was worn', () => {
+  const white = {
+    ...pick('tee')[0],
+    id: 'white',
+    template: undefined,
+    photo: 'a.png',
+    visual: [1, 2, 3],
+  }
+  const other = { ...white, id: 'white-copy', photo: 'b.png' }
+  const top = basicPiece('tee', 'Black', 'black')
+  const data = wardrobe([...pick('jeans', 'sneakers'), white, other, top])
+  data.worn = [{ date: '2026-03-10', ids: [white.id], occasion: 'Everyday' }]
+  const lead = (pin?: string) => recommend(data, 'Any style', pin, 0, '2026-03-11')[0]
+  assert.ok(lead().ids.includes(top.id))
+  assert.ok(lead(other.id).ids.includes(other.id))
+})
+
+test('a travel week respects booked days, laundry and day-specific weather', () => {
+  const data = wardrobe()
+  const booked = {
+    ids: ['my-shirt', 'my-pants', 'my-loafers'],
+    occasion: 'Work' as const,
+    title: 'Meeting',
+    story: 'Already planned',
+  }
+  data.plan[day] = booked
+  data.items.find((p) => p.id === 'my-heels')!.laundry = true
+  const before = structuredClone(data)
+  const week = planWeek(
+    data,
+    [
+      { date: day, occasion: 'Weekend' },
+      { date: '2026-03-20', occasion: 'Travel', weather: { temp: 2, condition: 'Rainy' } },
+      { date: '2026-03-21', occasion: 'Evening', weather: { temp: 29, condition: 'Sunny' } },
+    ],
+    { reuse: true },
+  )
+  const [work, travel, evening] = week.days
+  assert.deepEqual(work.look, booked)
+  assert.equal(work.existing, true)
+  assert.ok(travel.look?.ids.includes('my-boots') && travel.look.ids.includes('my-trench'))
+  assert.ok(!travel.look.ids.includes('my-shirt'))
+  assert.ok(evening.look && !evening.pieces.some((p) => p.category === 'Outerwear'))
+  assert.ok(!week.packed.some((p) => p.laundry))
+  assert.deepEqual(data, before)
 })

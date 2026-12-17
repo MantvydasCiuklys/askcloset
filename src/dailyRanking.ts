@@ -44,6 +44,7 @@ function taste(data: Data, available: Map<string, Piece>) {
   }
   for (const saved of data.saved) learn(saved.ids, 0.6)
   for (const [ids, rating] of Object.entries(data.ratings)) learn(ids.split('|'), rating)
+  if (!values.size) return () => 0
   // Learn color/material by role. Liking red shoes should have a larger
   // influence on the next shoe choice than on the color of a dress.
   const bias = (key: string) => Math.tanh((values.get(key) ?? 0) / 2)
@@ -150,8 +151,24 @@ function harmony(a: Traits, b: Traits) {
   return 0
 }
 
-type Option = { item: Piece; traits: Traits; value: number; weather: number }
-type Candidate = { parts: Option[]; score: number; weather: number; preset?: Look; starter?: boolean }
+// Options belong to a single request. All combinations sharing the same garment
+// also share its repetition cost, without changing the saved Piece.
+type Option = {
+  item: Piece
+  traits: Traits
+  value: number
+  weather: number
+  repeat: number
+  similar?: { repeat: number }
+}
+type Candidate = {
+  parts: Option[]
+  score: number
+  weather: number
+  core?: string
+  preset?: Look
+  starter?: boolean
+}
 export type Preset = { look: Look; bonus: number; starter: boolean }
 const bundled = (p: Piece) => p.id === 'suede' && !p.photo && !p.template
 const accessory = (p: Piece) => p.category === 'Bags' || p.category === 'Accessories'
@@ -159,6 +176,53 @@ const descending = (a: Candidate, b: Candidate) => b.weather - a.weather || b.sc
 const windowSize = 5
 const beamWidth = 72
 const roleLimit = 12
+
+// Use an exact match, never a similar-looking piece. A different color of
+// the same basic or the same photo recategorized by its owner stays distinct.
+function visualKey(p: Piece) {
+  const image = p.visual?.some(Boolean)
+    ? 'visual:' + p.visual.join(',')
+    : p.template
+      ? 'basic:' + p.template
+      : p.photo && 'photo:' + p.photo
+  return image && [p.category, p.color.trim().toLowerCase(), image].join('|')
+}
+
+function combination(parts: Option[]) {
+  return parts
+    .map((o) => o.item.id)
+    .sort()
+    .join('|')
+}
+
+// Two photos called "Black shirt" may show genuinely different shirts.
+// Keep both available, but give other cuts and colors room in the search.
+function variedChoices(choices: Option[]) {
+  const first = new Map<string, Option>()
+  const rest: Option[] = []
+  for (const o of choices) {
+    const p = o.item
+    const key = [
+      p.name.trim().toLowerCase(),
+      o.traits.color,
+      knownFabric(p),
+      p.style,
+      p.buttonFront,
+    ].join('|')
+    const peer = first.get(key)
+    if (!peer) {
+      first.set(key, o)
+      continue
+    }
+    // Let the strongest example lead. Others can still appear in a small
+    // wardrobe, where two black shirts may be the only available choices.
+    peer.similar ??= { repeat: 0 }
+    o.similar = peer.similar
+    o.value -= 1
+    rest.push(o)
+  }
+  return rest.length ? [...first.values(), ...rest] : choices
+}
 
 // On a large wardrobe we keep only the best partial sets after each role.
 // This bounds the search by roles × beamWidth × roleLimit rather than
@@ -188,24 +252,38 @@ export function dailyPicks(
     const weather = weatherFit(p, data.weather, data.occasion)
     const value =
       context(p, data, style) + prefer(p) + rotationBias(p, wears.get(p.id)) + noise(day + p.id) * 0.75
-    options.set(p.id, { item: p, traits: traits(p), value, weather })
+    options.set(p.id, { item: p, traits: traits(p), value, weather, repeat: 0 })
   }
+  const representatives = new Map<string, Piece>()
+  const locked = [...fixed.values()].map(traits)
   const pool = (role: Category) => {
     const all = [...options.values()]
       .filter((o) => o.item.category === role && !bundled(o.item))
       .sort((a, b) => b.weather - a.weather || b.value - a.value)
     const suitable = all.filter((o) => o.weather >= 0)
+    const available = suitable.length ? suitable : all
+    // Account for the user's locks before the category limit. Otherwise a run
+    // of high-scoring but clashing pieces can hide the only compatible option.
+    // Keep an explicit lock, the most protective footwear or a sparse fallback.
+    const travelShoes = role === 'Shoes' && data.occasion === 'Travel'
+    let choices = available
+    if (!fixed.has(role) && (locked.length || travelShoes)) {
+      const compatible = available.filter(
+        (o) =>
+          !(travelShoes && /\b(heels|high[ -]heel(?:ed)?|stilettos?|pumps)\b/i.test(o.item.name)) &&
+          !locked.some((other) => harmony(o.traits, other) < 0),
+      )
+      if (compatible.length && compatible[0].weather === available[0].weather) choices = compatible
+    }
     // Multiple copies of the same photo should never count as different looks.
     // The pinned copy already won when we filtered by role above.
     const distinct: Option[] = []
-    const seen = new Set<string>()
-    for (const option of suitable.length ? suitable : all) {
+    for (const option of variedChoices(choices)) {
       const p = option.item
-      const visual = p.visual?.length ? p.visual.join(',') : p.template || p.photo
-      if (visual) {
-        const key = option.traits.color + '|' + visual
-        if (seen.has(key)) continue
-        seen.add(key)
+      const key = visualKey(p)
+      if (key) {
+        if (representatives.has(key)) continue
+        representatives.set(key, p)
       }
       distinct.push(option)
       if (distinct.length === roleLimit) break
@@ -219,6 +297,22 @@ export function dailyPicks(
   const outer = pool('Outerwear')
   const bags = pool('Bags'),
     accessories = pool('Accessories')
+  const representative = (p: Piece) => {
+    const key = visualKey(p)
+    return (key && representatives.get(key)) || p
+  }
+  // The fresher duplicate may have won its slot. Carry the original's
+  // recency across before ranking outfits, without merging the wear logs.
+  for (const [id, stats] of wears) {
+    const p = byId.get(id)
+    if (!p || stats.gap > 2) continue
+    const copy = representative(p)
+    if (copy === p) continue
+    const prior = wears.get(copy.id)
+    if (prior && prior.latest >= stats.latest) continue
+    options.get(copy.id)!.value += rotationBias(copy, stats) - rotationBias(copy, prior)
+    wears.set(copy.id, stats)
+  }
   const bundle = options.get('suede')
   const needsLayer = data.weather.temp < 14 || ['Rainy', 'Snowy'].includes(data.weather.condition)
   function layerOptions() {
@@ -234,7 +328,12 @@ export function dailyPicks(
   function extend(prev: Candidate, opt: Option, scale = 1): Candidate {
     let gain = (opt.value - (opt.weather < 0 ? 5 : 0)) * scale
     for (const prior of prev.parts) gain += harmony(opt.traits, prior.traits)
-    return { parts: [...prev.parts, opt], score: prev.score + gain, weather: prev.weather + opt.weather }
+    return {
+      parts: [...prev.parts, opt],
+      score: prev.score + gain,
+      weather: prev.weather + opt.weather,
+      core: prev.core,
+    }
   }
   const empty: Candidate = { parts: [], score: 0, weather: 0 }
   const candidates: Candidate[] = []
@@ -257,6 +356,10 @@ export function dailyPicks(
     // mechanically beat a two-piece outfit with a dress.
     for (const slot of slots) expand(slot, 3 / slots.length)
     if (!integrated) expand(slots.length ? layerOptions() : outer, 1)
+    // Cache the shared identity before multiplying each base by its possible
+    // bags and accessories. With every garment locked the extras still matter.
+    for (const c of frontier)
+      if (c.parts.some((o) => !required.has(o.item.id))) c.core = combination(c.parts)
     expand(extras('Bags', bags, bare), 0.45, true)
     expand(extras('Accessories', accessories, bare), 0.45, true)
     for (const candidate of frontier) {
@@ -283,10 +386,14 @@ export function dailyPicks(
   if (useBundle && (bottoms.length || mustBundle || (!canDress && !tops.length)))
     search([[bundle], bottoms], true)
 
+  const eligible = presets.length
+    ? new Set([...tops, ...bottoms, ...dresses, ...shoes, ...outer, ...bags, ...accessories, bundle])
+    : undefined
   for (const { look, bonus, starter } of presets) {
     if (!locks.every((id) => look.ids.includes(id))) continue
     const pieces = look.ids.flatMap((id) => options.get(id) ?? [])
-    if (pieces.length !== look.ids.length || pieces.some((o) => o.weather < 0)) continue
+    if (pieces.length !== look.ids.length || pieces.some((o) => o.weather < 0 || !eligible?.has(o)))
+      continue
     if (needsLayer && outer.length && !pieces.some((o) => o.item.category === 'Outerwear')) continue
     const count = pieces.filter(
       (o) => !accessory(o.item) && (o.item.category !== 'Outerwear' || bundled(o.item)),
@@ -303,7 +410,7 @@ export function dailyPicks(
     candidates.push({ ...candidate, preset: look, starter, score: candidate.score + bonus })
   }
 
-  return selectPage(candidates, required, data, style, round)
+  return selectPage(candidates, required, data, style, round, representative)
 }
 
 // When the whole base outfit is locked, changing a bag or accessory can be
@@ -317,31 +424,70 @@ export function outfitSignature(pieces: Piece[], required: ReadonlySet<string>):
     .join('|')
 }
 
+// A vote can change which copy of a garment is selected. Index the vote
+// under the selected ID so a second upload cannot revive a rejected look.
+function outfitFeedback(
+  data: Data,
+  required: ReadonlySet<string>,
+  representative: (piece: Piece) => Piece,
+) {
+  const disliked = new Set<string>()
+  const ratings = new Map<string, Map<string, number>>()
+  const feedback = Object.entries(data.ratings)
+  if (!feedback.length) return { disliked, ratings }
+  const byId = new Map(data.items.map((p) => [p.id, p]))
+  const aliases = new Map<string, Piece>()
+  function resolve(id: string) {
+    const p = byId.get(id)
+    if (!p) return []
+    if (!aliases.has(id)) aliases.set(id, representative(p))
+    return aliases.get(id)!
+  }
+  for (const [key, rating] of feedback) {
+    const ids = key.split('|')
+    const pieces = ids.flatMap(resolve)
+    if (pieces.length !== ids.length) continue
+    const signature = outfitSignature(pieces, required)
+    const current = pieces
+      .map((p) => p.id)
+      .sort()
+      .join('|')
+    const votes = ratings.get(signature) ?? new Map<string, number>()
+    votes.set(current, data.ratings[current] ?? rating)
+    ratings.set(signature, votes)
+    if (rating < 0) disliked.add(signature)
+  }
+  return { disliked, ratings }
+}
+
 function selectPage(
   candidates: Candidate[],
   required: ReadonlySet<string>,
   data: Data,
   style: Style,
   round: number,
+  representative: (piece: Piece) => Piece,
 ) {
-  const disliked = new Set<string>()
-  const byId = new Map(data.items.map((p) => [p.id, p]))
-  for (const [key, rating] of Object.entries(data.ratings)) {
-    if (rating >= 0) continue
-    const pieces = key.split('|').flatMap((id) => byId.get(id) ?? [])
-    disliked.add(outfitSignature(pieces, required))
-  }
+  const { disliked, ratings } = outfitFeedback(data, required, representative)
   const matches = candidates.map((c) => {
-    const pieces = c.parts.map((o) => o.item)
-    const key = pieces
-      .map((p) => p.id)
-      .sort()
-      .join('|')
-    const signature = outfitSignature(pieces, required)
-    const rating = data.ratings[key] ?? 0
-    const requested = style !== 'Any style' && pieces.some((p) => p.style === style)
+    const signature =
+      c.core ??
+      outfitSignature(
+        c.parts.map((o) => o.item),
+        required,
+      )
+    const rating = ratings.get(signature)?.get(combination(c.parts)) ?? 0
+    const requested = style !== 'Any style' && c.parts.some((o) => o.item.style === style)
     const score = c.score + (rating > 0 ? 2 : 0) + (requested ? 4 : 0)
-    return { ...c, score, signature, rating }
+    return {
+      parts: c.parts,
+      weather: c.weather,
+      starter: c.starter,
+      preset: c.preset,
+      score,
+      signature,
+      rating,
+    }
   })
   // Do not surface a rejected look wearing a different bag. For sparse
   // wardrobes we still show an alternative with the same base if needed.
@@ -356,7 +502,6 @@ function selectPage(
 
   // Maximum marginal relevance balances a strong match against the pieces
   // already selected. Repeated accessories have less cost than repeated clothes.
-  const wear = new Map<string, number>()
   const used = new Set<string>()
   const deck: Candidate[] = []
   const floor = shortlist[0].score - 8
@@ -372,7 +517,10 @@ function selectPage(
         break
       }
       if (c.score < floor && (next || deck.length >= windowSize)) break
-      const overlap = c.parts.reduce((sum, o) => sum + (wear.get(o.item.id) ?? 0), 0)
+      // The list is sorted and repetition can only lower a score.
+      if (c.score <= best) break
+      let overlap = 0
+      for (const o of c.parts) overlap += o.repeat + (o.similar?.repeat ?? 0)
       const score = c.score - overlap
       if (score > best) {
         best = score
@@ -380,9 +528,13 @@ function selectPage(
       }
     }
     if (!next) break
-    for (const { item } of next.parts) {
-      if (!required.has(item.id))
-        wear.set(item.id, (wear.get(item.id) ?? 0) + (accessory(item) ? 0.55 : 1.8))
+    for (const o of next.parts) {
+      if (required.has(o.item.id)) continue
+      const cost = accessory(o.item) ? 0.55 : 1.8
+      // Share most of the cost with identically described pieces. Reusing
+      // the actual garment is still a little less desirable than a new one.
+      if (o.similar) o.similar.repeat += cost * 0.75
+      o.repeat += o.similar ? cost * 0.25 : cost
     }
     used.add(next.signature)
     deck.push(next)
