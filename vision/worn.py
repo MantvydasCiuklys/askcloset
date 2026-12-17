@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageFilter
 
-from scan import components, scan_pieces
+from scan import components, contrast_matte, scan_pieces
 from predict import (ROOT, analyze, cutout, describe, encode_cutout, has_cutout,
                      kind, pixels, read_photo, session, visual_features, vocabulary)
 
@@ -95,7 +95,7 @@ def segments(image, logits):
     labels = logits.argmax(axis=0)
     if not is_worn(labels, logits):
         return
-    body = np.isin(labels, BODY)
+    body = Image.fromarray(np.isin(labels, BODY)).resize(image.size, Image.Resampling.NEAREST)
     for indices, categories, default in GROUPS:
         binary = np.isin(labels, indices)
         if binary.mean() < .003:
@@ -127,19 +127,27 @@ def segments(image, logits):
         fraction = .18 if default == 'shoes' else .04
         keep = [i for i, area in enumerate(sizes, 1) if area >= max(4, max(sizes) * fraction)]
         margin[(margin > 0) & ~np.isin(islands, keep)] = -10
+        # Retain exact full-frame interpolation, then run the expensive
+        # median filter only around this piece. A one-pixel border keeps
+        # the 3×3 filter identical at the edges of the original mask.
         alpha = np.asarray(Image.fromarray(margin.astype('float32')).resize(
             image.size, Image.Resampling.BILINEAR))
         mask = Image.fromarray((np.clip(alpha * 3, 0, 1) * 255).astype('uint8'))
-        mask = mask.filter(ImageFilter.MedianFilter(3))
-        # Never copy pixels for model-predicted face, hair or exposed skin.
-        mask.paste(0, mask=Image.fromarray(body).resize(image.size, Image.Resampling.NEAREST))
         box = mask.getbbox()
         if not box:
             continue
-        left, top, right, bottom = box
+        x, y = max(0, box[0] - 1), max(0, box[1] - 1)
+        region = (x, y, min(image.width, box[2] + 1), min(image.height, box[3] + 1))
+        mask = mask.crop(region).filter(ImageFilter.MedianFilter(3))
+        # Never copy pixels for model-predicted face, hair or exposed skin.
+        mask.paste(0, mask=body.crop(region))
+        box = mask.getbbox()
+        if not box:
+            continue
+        left, top, right, bottom = x + box[0], y + box[1], x + box[2], y + box[3]
         if min(right-left, bottom-top) < 14:
             continue
-        crop = image.crop(box)
+        crop = image.crop((left, top, right, bottom))
         crop.putalpha(Image.fromarray(np.minimum(np.asarray(crop.getchannel('A')),
                                                np.asarray(mask.crop(box)))))
         crop.thumbnail((560, 560), Image.Resampling.LANCZOS)
@@ -175,8 +183,9 @@ def _subject_box(labels, width, height):
     return None
 
 
-def extract(image, automatic=False):
-    logits = parse(image)
+def extract(image, automatic=False, *, logits=None):
+    if logits is None:
+        logits = parse(image)
     labels = logits.argmax(axis=0)
     confident = is_worn(labels, logits)
     if confident:
@@ -236,22 +245,38 @@ def outfit(file):
     return extract(image) or []
 
 
+def product_cutout(image, logits):
+    if has_cutout(image):
+        return image
+    clean = image.copy()
+    labels = logits.argmax(axis=0)
+    if image.getchannel('A').getextrema()[0] == 255 and not np.isin(labels, BODY).any():
+        # On an opaque, plain product photo, use the clothing outline we
+        # already computed when its edges agree with the surface colors.
+        region = Image.fromarray((labels != 0).astype('uint8') * 255)
+        matte = contrast_matte(image, region)
+        if matte is not None:
+            clean.putalpha(matte)
+            return clean
+    return cutout(clean)
+
+
 def auto_detect(file):
     image = read_photo(file, 1200)
     if image is None:
         raise ValueError('No subject')
     # A transparent background is not evidence that a person is absent.
-    pieces = extract(image, automatic=True)
+    logits = parse(image)
+    pieces = extract(image, automatic=True, logits=logits)
     if pieces is not None:
         return dict(outfit=pieces)
-    clean = image
-    if not has_cutout(image):
-        # Share the decoded frame and one full-image foreground prediction
-        # between the group check and the common single-product path.
-        clean = cutout(image.copy())
-        laid_out = scan_pieces(image, auto=True, saliency=clean.getchannel('A'))
-        if len(laid_out) >= 2:
-            return dict(outfit=laid_out)
-        if laid_out:  # A single storefront product isolated from page controls.
-            return laid_out[0]['piece']
+    # A transparent outfit board can still contain several products. Use
+    # the supplied alpha as the group mask, preserving the original pixels.
+    # Other photos share one full-image prediction with the single-item path.
+    clean = product_cutout(image, logits)
+    laid_out = scan_pieces(image, auto=True, saliency=clean.getchannel('A'))
+    if len(laid_out) >= 2:
+        return dict(outfit=laid_out)
+    if laid_out:  # A single storefront product isolated from page controls.
+        return laid_out[0]['piece']
     return analyze(image, prepared=clean)

@@ -20,6 +20,8 @@ TYPES = {
     'Accessories': 'sunglasses|watch|hat|earrings|necklace|scarf|baseball cap|belt'
 }
 kind = {label: cat for cat, labels in TYPES.items() for label in labels.split('|')}
+CLOTHING = ('Tops', 'Outerwear', 'Bottoms', 'Dresses')
+SUGGESTION_MARGIN = .022
 # A second set of text cues disambiguates similar shapes without adding
 # new categories to the wardrobe or loading another model.
 outerwear = {
@@ -111,6 +113,21 @@ def has_cutout(image):
     return sum(alpha.histogram()[:30]) > image.width * image.height * .02
 
 
+def visible_box(image):
+    """Keep cutout coordinates and the editor's original aligned."""
+    return image.getchannel('A').point(lambda alpha: 255 if alpha > 60 else 0).getbbox()
+
+
+def border_pixels(rgb, width):
+    return np.concatenate([edge.reshape(-1, 3) for edge in
+                           (rgb[:width], rgb[-width:], rgb[:, :width], rgb[:, -width:])])
+
+
+def solid_color(rgb):
+    # Ignore a few stray pixels, for example along a cutout boundary.
+    return np.ptp(np.percentile(rgb, (5, 95), axis=0), axis=0).max() < 6
+
+
 def refine_edges(image, matte):
     """Align the low-resolution mask to the photo's edges using local luminance."""
     smooth = ImageFilter.BoxBlur(max(2, max(image.size) / 180))
@@ -159,6 +176,9 @@ def encode_cutout(image):
     # Transparent PNG pixels still carry RGB data. Remove hidden background
     # content and faint halos left by resampling the alpha channel.
     clean = image.copy()
+    # Copies also inherit metadata. A PNG encoder can copy the source's
+    # private profile into an otherwise anonymous crop.
+    clean.info.clear()
     clean.paste((0, 0, 0, 0), mask=image.getchannel('A').point(lambda alpha: 255 if alpha < 12 else 0))
     out = io.BytesIO()
     clean.save(out, format='PNG', optimize=False)
@@ -177,8 +197,7 @@ def surface_light(image):
     if has_cutout(image):
         return None
     rgb = np.asarray(image.resize((80, 80)), dtype='float32')[:, :, :3]
-    rim = np.concatenate((rgb[:4].reshape(-1, 3), rgb[-4:].reshape(-1, 3),
-                          rgb[:, :4].reshape(-1, 3), rgb[:, -4:].reshape(-1, 3)))
+    rim = border_pixels(rgb, 4)
     surface = np.median(rim, axis=0)
     r, g, b = surface
     cast = np.ptp(surface)
@@ -266,7 +285,7 @@ def _scan_scores(front, rear):
     return scores, (first, other)
 
 
-def describe(img, model, light=None, *, match=True, rear_features=None):
+def describe(img, model, light=None, *, match=True, rear_features=None, suggest_turn=False):
     image = visual_features(img, model)
     labels = vocabulary(ROOT/'labels.npz')
     general = labels['kind'] @ image
@@ -276,6 +295,9 @@ def describe(img, model, light=None, *, match=True, rear_features=None):
             (labels['background'] @ image).max() > general.max()):
         raise ValueError('No clear garment. Crop the photo or check the item manually.')
     opposite = ()
+    details = {}
+    names = list(kind)
+    view = img
     specialist = (ROOT/'fashion.onnx').is_file()
     if specialist:
         features = fashion_features(img)
@@ -283,22 +305,43 @@ def describe(img, model, light=None, *, match=True, rear_features=None):
         scores = terms['kind'] @ features
         if rear_features is not None:
             scores, opposite = _scan_scores(scores, terms['kind'] @ rear_features)
+        if match and (ROOT/'dino.onnx').is_file():
+            # A dress upside down can look like boots. Consider a close
+            # clothing alternative, but require the upright view to agree.
+            best = scores.max()
+            candidate = any(kind[names[i]] in CLOTHING and best - scores[i] < SUGGESTION_MARGIN
+                            for i in scores.argsort()[-3:])
+            orient = image if suggest_turn and candidate and rear_features is None else None
+            details = appearance(img, features, session, orient=orient,
+                                 check_view=lambda rotated: visual_features(rotated, model))
+            if turn := details.get('upright'):
+                # Sideways trousers can resemble a skirt. Read labels on
+                # a temporary upright view. The cutout, placement and both
+                # visual signatures still describe the user's actual photo.
+                upright = img.rotate(-90 * turn, expand=True)
+                fresh = fashion_features(upright)
+                corrected = terms['kind'] @ fresh
+                winner, alternative = corrected.argsort()[-2:][::-1]
+                convincing = corrected[winner] - corrected[alternative] >= SUGGESTION_MARGIN
+                if (kind[names[winner]] in CLOTHING and
+                        (kind[names[scores.argmax()]] in CLOTHING or convincing)):
+                    view, features, scores = upright, fresh, corrected
+                else:
+                    details.pop('upright')
     else:
         features, terms, scores = image, labels, general
 
     top, second, third = scores.argsort()[-3:][::-1]
-    names = list(kind)
     label, runner_up = names[top], names[second]
-    details = {}
     if not specialist:
         label = legacy_kind(label, scores, top, second, image, labels)
     if label == 'cardigan' and 'knit' in labels:
-        buttoned, pullover = labels['knit'] @ image
+        buttoned, pullover = labels['knit'] @ (image if view is img else visual_features(view, model))
         if buttoned - pullover > .02:
             details['buttonFront'] = True
     style = styles[np.argmax(terms['style'] @ features)]
     material = fabrics[np.argmax(terms['fabric'] @ features)]
-    rgba = np.array(img.resize((96,96)))
+    rgba = np.array(view.resize((96,96)))
     fg = rgba[rgba[:,:,3]>150,:3]
     if len(fg) < 10:
         raise ValueError('No garment detected')
@@ -332,20 +375,20 @@ def describe(img, model, light=None, *, match=True, rear_features=None):
         label, shade = 'jeans', 'Blue'
     pattern = ''
     if specialist:
-        if match and (ROOT/'dino.onnx').is_file():
-            orient = image if kind[label] in ('Tops', 'Outerwear', 'Bottoms', 'Dresses') else None
-            details.update(appearance(img, features, session, orient=orient))
         # Trust the visible foreground median on close color calls. Larger
         # discrepancies can come from directional shadows, prints or lighting.
         votes = terms['color'] @ features
         votes[list(palette).index(shade)] += .008
         chosen = list(palette)[np.argmax(votes)]
-        if not (label in ('jeans', 'denim jacket') and shade == 'Blue' and chosen == 'Light blue'):
+        # A flat reference cutout can have just one actual swatch. Keep
+        # that measured shade when there are no folds or lighting cues.
+        denim = label in ('jeans', 'denim jacket') and shade == 'Blue' and chosen == 'Light blue'
+        if chosen != shade and not denim and not solid_color(fg):
             shade = chosen
-        if kind[label] in ('Tops', 'Outerwear', 'Dresses', 'Bottoms'):
+        if kind[label] in CLOTHING:
             pattern = print_name(features, terms)
         alternatives = [names[i] for i in (second, third)
-                        if kind[names[i]] == kind[label] and scores[top] - scores[i] < .022
+                        if kind[names[i]] == kind[label] and scores[top] - scores[i] < SUGGESTION_MARGIN
                         and names[i] != label]
         if alternatives:
             details['suggestions'] = [label, *alternatives]
@@ -369,6 +412,9 @@ def read_photo(file, max_side):
         if source.format == 'JPEG':
             source.thumbnail((max_side, max_side))
         img = ImageOps.exif_transpose(source).convert('RGBA')
+    # Apply orientation before discarding the camera's metadata. A raw
+    # review crop should never inherit it either.
+    img.info.clear()
     img.thumbnail((max_side, max_side))
     # Reject blank or near-empty frames before loading an ONNX session.
     # Alpha counts as an edge so uniformly colored garment cutouts still work.
@@ -395,11 +441,12 @@ def analyze(file, model=None, *, prepared=None):
     clean = cutout(img) if prepared is None else prepared
     if not has_cutout(clean):
         raise ValueError('No clear garment. Crop the photo or check the item manually.')
-    box = clean.getchannel('A').point(lambda p: 255 if p>60 else 0).getbbox()
+    box = visible_box(clean)
     if not box: raise ValueError('No subject')
     clean = clean.crop(box)
     clean.thumbnail((850,850),Image.Resampling.LANCZOS)
-    return {**describe(clean,model or session('vision.onnx'), light), 'photo':encode_cutout(clean),
+    return {**describe(clean, model or session('vision.onnx'), light, suggest_turn=True),
+            'photo': encode_cutout(clean),
             'isolation': placement(box, img)}
 
 if __name__ == '__main__':

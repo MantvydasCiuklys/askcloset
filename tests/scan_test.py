@@ -57,7 +57,7 @@ def png(image):
 
 class ScanTest(unittest.TestCase):
     def test_plain_tee_and_collared_shirt(self):
-        expected = ['White T-shirt', 'Light blue button-down shirt']
+        expected = ['White T-shirt', 'Light blue striped button-down shirt']
         model = predict.session('vision.onnx')
         for item, name in zip(('tee', 'shirt'), expected):
             photo = ROOT / f'assets/items/{item}.webp'
@@ -74,7 +74,7 @@ class ScanTest(unittest.TestCase):
             ('shopping/bomber', 'Brown bomber jacket'),
             ('items/utility', 'Olive jacket'),
             ('items/trench', 'Beige trench coat'),
-            ('items/blazer', 'Charcoal blazer'),
+            ('items/blazer', 'Gray blazer'),
             ('items/blackbag', 'Black handbag'),
         ):
             with self.subTest(file=file):

@@ -40,20 +40,35 @@ def _parts(cutout, model):
     return np.concatenate((_unit(tokens[0]), _unit(patch)))
 
 
-def _orientation(parts, general, weights, bias):
-    cues = _unit(np.concatenate((parts, .5 * _unit(np.rint(general * 512)))))
-    scores = weights @ cues + bias
+def _orientation(parts, general, weights, bias, clockwise=None):
+    def probabilities(shape, scene):
+        cues = _unit(np.concatenate((shape, .5 * _unit(np.rint(scene * 512)))))
+        logits = weights @ cues + bias
+        scores = np.exp(logits - logits.max())
+        return scores / scores.sum()
+
+    scores = probabilities(parts, general)
     turn = int(scores.argmax())
-    if turn and np.exp(scores - scores[turn]).sum() <= 1 / .99:
-        return turn
+    if scores[turn] >= .99:
+        return turn or None
+    # A sideways top may be obvious even when the neck and hem look
+    # similar. Verify a temporary quarter-turn, keeping the original
+    # signature and the user's photo untouched. No extra pass on uprights.
+    if clockwise is not None and scores[1] + scores[3] >= .97:
+        check = probabilities(*clockwise())
+        if check[0] >= .99:
+            return 1
+        if check[2] >= .99:
+            return 3
 
 
-def appearance(cutout, fashion, session, *, orient=None):
+def appearance(cutout, fashion, session, *, orient=None, check_view=None):
     projection = _projection()
     if projection is None:
         return {}
     mean, matrix, rotation, bias = projection
-    parts = _parts(cutout, session('dino.onnx'))
+    model = session('dino.onnx')
+    parts = _parts(cutout, model)
     z = (np.concatenate((parts, fashion)) - mean) @ matrix
     shape = np.clip(np.rint(_unit(z) * 256), -127, 127).astype('int8')
 
@@ -66,7 +81,10 @@ def appearance(cutout, fashion, session, *, orient=None):
     code = base64.b64encode(shape.tobytes() + colors.tobytes()).decode('ascii')
     details = {'appearance': 'v1.' + code}
     if orient is not None:
-        turn = _orientation(parts, orient, rotation, bias)
+        def clockwise():
+            view = cutout.transpose(Image.Transpose.ROTATE_270)
+            return _parts(view, model), check_view(view)
+        turn = _orientation(parts, orient, rotation, bias, clockwise if check_view else None)
         if turn:
             details['upright'] = turn
     return details

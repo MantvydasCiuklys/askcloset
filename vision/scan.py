@@ -6,9 +6,11 @@ import sys
 from typing import NamedTuple
 
 import numpy as np
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from predict import cutout, describe, encode_cutout, has_cutout, placement, read_photo, session, surface_light, unit
+from predict import (border_pixels, cutout, describe, encode_cutout, has_cutout,
+                     placement, read_photo, refine_edges, session, solid_color,
+                     surface_light, unit, visible_box)
 
 MAX_ITEMS = 6
 MAX_SIDE = 560
@@ -129,9 +131,25 @@ def product_sized(preview, box):
 
 def plain_border(image):
     small = np.asarray(image.convert('RGB').resize((96, 96)))
-    rim = np.concatenate((small[:2].reshape(-1, 3), small[-2:].reshape(-1, 3),
-                          small[:, :2].reshape(-1, 3), small[:, -2:].reshape(-1, 3)))
+    rim = border_pixels(small, 2)
     return np.ptp(np.percentile(rim, (5, 95), axis=0), axis=0).max() <= 36
+
+
+def supported_group(objects, saliency):
+    """Require two distinct, substantial foreground shapes on a busy surface."""
+    matches = 0
+    for (x0, y0, x1, y1), labels, index in objects:
+        if min(x1 - x0, y1 - y0) < min(saliency.size) * .16:
+            continue
+        mask = saliency.crop((x0, y0, x1, y1)).resize((labels.shape[1], labels.shape[0]))
+        foreground = np.asarray(mask) > 96
+        region = labels == index
+        # A stray edge crossing a large area cannot justify a split.
+        if region.mean() > .2 and (foreground & region).sum() > .8 * (foreground | region).sum():
+            matches += 1
+            if matches == 2:
+                return True
+    return False
 
 
 def proposals(image, segmenter, saliency=None, *, auto=False):
@@ -140,31 +158,45 @@ def proposals(image, segmenter, saliency=None, *, auto=False):
     preview.thumbnail((416, 416))
     mask = product_panels(preview)
     page = mask is not None
+    textured = auto and not page and not has_cutout(preview) and not plain_border(image)
     if not page:
-        if auto and not plain_border(image):
+        if textured and (saliency is None or not has_cutout(saliency)):
             return [], False
         mask = foreground(preview, segmenter, saliency)
-    return list(_regions(image, preview, mask, page)), page
+    objects = list(_regions(image, preview, mask, page))
+    # A shadow or a wood grain can reach the frame edges on a flat lay.
+    # Keep the one-product path unless independently supported shapes agree.
+    if textured and not supported_group(objects, saliency):
+        return [], False
+    return objects, page
 
 
 def _regions(image, preview, mask, page):
     labels = np.zeros(mask.shape, dtype='uint8')
-    objects = components(mask, labels, smooth=not has_cutout(preview))
+    transparent = has_cutout(preview)
+    objects = components(mask, labels, smooth=not transparent)
     boxes = sorted(((area, box, i) for i, (area, box) in enumerate(objects, 1)
                     if not page or product_sized(preview, box)), reverse=True)[:MAX_ITEMS]
     # Present in approximate reading order, independent of relative piece size.
     def order(item):
         x0, y0, _, y1 = item[1]
         # Products of different heights are often centered in the same row.
-        y = (y0 + y1) / 2 if page else y0
+        y = (y0 + y1) / 2 if page or transparent else y0
         return int(y * 5 / preview.height), x0
     boxes.sort(key=order)
-    for _, (x0, y0, x1, y1), index in boxes:
+    for area, (x0, y0, x1, y1), index in boxes:
         horizontal = max(3, (x1 - x0) * .075)
         vertical = max(3, (y1 - y0) * .075)
         if page:
             # Keep nearby captions and page controls out of the model input.
             horizontal, vertical = min(6, horizontal), min(6, vertical)
+        elif not transparent and area < .45 * (x1 - x0) * (y1 - y0):
+            # A pale shoe on a textured rug may show up as little more
+            # than laces and a sole. Let the second pass see its full height.
+            if x1 - x0 > 1.6 * (y1 - y0):
+                vertical = (x1 - x0) * .28
+            elif y1 - y0 > 1.6 * (x1 - x0):
+                horizontal = (y1 - y0) * .28
         sx = image.width / preview.width
         sy = image.height / preview.height
         x0, x1 = max(0, round(x0 - horizontal)), min(preview.width, round(x1 + horizontal))
@@ -190,10 +222,10 @@ def identify(clean, model, light=None):
     # shapes unselected so they can be labeled manually or discarded.
     sample = np.asarray(clean.resize((96, 96)))
     pixels = sample[sample[:, :, 3] > 200, :3]
-    if len(pixels) < 10 or np.ptp(np.percentile(pixels, [5, 95], axis=0), axis=0).max() < 6:
+    if len(pixels) < 10 or solid_color(pixels):
         return None
     try:
-        return {**describe(clean, model, light), 'photo': encode_cutout(clean)}
+        return {**describe(clean, model, light, suggest_turn=True), 'photo': encode_cutout(clean)}
     except ValueError:
         # One uncertain item should not cause the other pieces to disappear.
         return None
@@ -225,6 +257,53 @@ def reconcile(clean, proposal):
     return Image.composite(estimate, matte, blend).filter(ImageFilter.MedianFilter(3))
 
 
+def contrast_matte(crop, region):
+    """Avoid a second model pass when the surface and outline agree closely."""
+    # Work out whether the crop has a uniform backdrop at preview scale.
+    # A sleeve can reach the rim, so allow a small number of outliers.
+    rgb = crop.convert('RGB')
+    small = np.asarray(rgb.resize((96, 96)), dtype='float32')
+    rim = border_pixels(small, 3)
+    surface = np.median(rim, axis=0)
+    if np.percentile(abs(rim - surface).max(axis=1), 88) >= 15:
+        return None
+
+    shape = region.resize((96, 96))
+    expected = np.asarray(shape) > 150
+    distance = abs(small - surface).max(axis=2)
+    if expected.mean() < .08:
+        return None
+    faint, typical = np.percentile(distance[expected], (12, 50))
+    if faint < 60:
+        return None
+    threshold = np.clip(typical * .45, 30, 95)
+    seen = distance > threshold
+    uncertain = (distance > threshold * .6) & (distance < threshold * 1.4)
+    if uncertain.mean() > .055 or (seen & expected).sum() < .93 * (seen | expected).sum():
+        return None
+    # A white logo, a neighboring item or a handle enclosing part of the
+    # backdrop can disagree away from the boundary. Use the model there.
+    interior = np.asarray(shape.filter(ImageFilter.MinFilter(5))) > 150
+    exterior = np.asarray(shape.filter(ImageFilter.MaxFilter(5))) < 100
+    if (exterior & seen).any():
+        return None
+    if (interior & ~seen).any():
+        # A narrow, open gap between legs or sleeves can disappear in a
+        # low-resolution outline. It should connect to the outer surface.
+        blocked = Image.fromarray(np.pad(seen.astype('uint8'), 1)).copy()
+        ImageDraw.floodfill(blocked, (0, 0), 2)
+        if (interior & (np.asarray(blocked)[1:-1, 1:-1] == 0)).any():
+            return None
+
+    # Fit the edge directly at the resolution used for the wardrobe image.
+    plate = Image.new('RGB', rgb.size, tuple(map(int, surface)))
+    r, g, b = ImageChops.difference(rgb, plate).split()
+    contrast = ImageChops.lighter(r, ImageChops.lighter(g, b))
+    gain = 255 / (.6 * threshold)
+    alpha = contrast.point(lambda v: 127 + (v - threshold) * gain)
+    return refine_edges(crop, alpha)
+
+
 def isolate(crop, labels, index, segmenter):
     region = Image.fromarray((labels == index).astype('uint8') * 255)
     if has_cutout(crop):
@@ -235,14 +314,14 @@ def isolate(crop, labels, index, segmenter):
         clean.putalpha(ImageChops.darker(limit, crop.getchannel('A')))
         return clean
 
-    clean = cutout(crop.copy(), segmenter)
-    proposal = region.resize(crop.size)
-    if not has_cutout(clean):
-        # If the refinement fails, the original high-contrast region may
-        # still be usable. Never treat a fully opaque rectangle as a cutout.
-        matte = proposal
-    else:
-        matte = reconcile(clean, proposal)
+    clean = crop.copy()
+    matte = contrast_matte(crop, region)
+    if matte is None:
+        clean = cutout(clean, segmenter)
+        proposal = region.resize(crop.size)
+        # If refinement fails, only use the original region, never the
+        # fully opaque rectangle.
+        matte = reconcile(clean, proposal) if has_cutout(clean) else proposal
     clean.putalpha(ImageChops.darker(matte, crop.getchannel('A')))
     # Padded rectangles can overlap even when the garments don't. Remove
     # other islands, including their soft edges, while preserving ours.
@@ -255,11 +334,11 @@ def isolate(crop, labels, index, segmenter):
 
 
 def tag(clean, model, light=None):
-    box = clean.getchannel('A').point(lambda p: 255 if p > 60 else 0).getbbox()
+    box = visible_box(clean)
     return identify(clean.crop(box), model, light) if box and has_cutout(clean) else None
 
 
-def shoe_pair(left, right, model, light=None):
+def shoe_pair(left, right, model, light=None, *, limit=MAX_SIDE):
     """Only join nearby, similarly sized shoes or earrings with matching visual features."""
     a, b = left.piece, right.piece
     if not a or not b or a['category'] != b['category'] or a['name'] != b['name']:
@@ -282,7 +361,7 @@ def shoe_pair(left, right, model, light=None):
     x1, y1 = boxes[:, 2:].max(axis=0).tolist()
     # Compose the two isolated cutouts at their original relative positions.
     # Running segmentation again could discard one shoe or include neighbors.
-    scale = min(1, MAX_SIDE / max(x1 - x0, y1 - y0))
+    scale = min(1, limit / max(x1 - x0, y1 - y0))
     clean = Image.new('RGBA', (round((x1 - x0) * scale), round((y1 - y0) * scale)))
     for item in (left, right):
         x, y, right_edge, bottom = item.bounds
@@ -296,20 +375,44 @@ def shoe_pair(left, right, model, light=None):
     return None
 
 
+def original_placement(item, image):
+    """Map the final cutout through its padded proposal back to the full photo."""
+    box = visible_box(item.clean)
+    if not box:
+        return None
+    left, top, right, bottom = item.bounds
+    width, height = right - left, bottom - top
+    local = placement(box, item.clean)
+    return placement((left + width * local['left'], top + height * local['top'],
+                      left + width * local['right'], top + height * local['bottom']), image)
+
+
 def review(item, image, cutout_only=False):
     left, top, right, bottom = item.bounds
     bounds = dict(left=left / image.width, top=top / image.height,
                   right=right / image.width, bottom=bottom / image.height)
+    result = dict(piece=item.piece, bounds=bounds)
+    if item.piece and not has_cutout(image):
+        # A long run of foreground touching an *internal* crop edge is a
+        # sign that a low-contrast piece may have been clipped. Let the
+        # owner inspect it before bulk saving. Tight source crops are OK.
+        alpha = np.asarray(item.clean.getchannel('A'))
+        if any(inside and (edge > 127).mean() > .15 for inside, edge in (
+                (left > 0, alpha[:, 0]), (right < image.width, alpha[:, -1]),
+                (top > 0, alpha[0]), (bottom < image.height, alpha[-1]))):
+            result['reviewCrop'] = True
     if cutout_only:
-        return dict(piece=item.piece, bounds=bounds)
+        return result
     crop = image.crop(item.bounds)
     crop.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
     if crop.getchannel('A').getextrema()[0] < 255:
-        raw = 'data:image/png;base64,' + encode(crop, 'PNG')
+        # A transparent source may have unmasked RGB behind alpha zero.
+        # Remove it for the optional review crop as well as the cutout.
+        raw = 'data:image/png;base64,' + encode_cutout(crop)
     else:
         raw = 'data:image/jpeg;base64,' + encode(crop.convert('RGB'), 'JPEG')
-    box = item.clean.getchannel('A').point(lambda p: 255 if p > 60 else 0).getbbox()
-    return dict(piece=item.piece, bounds=bounds, image=raw,
+    box = visible_box(item.clean)
+    return dict(**result, image=raw,
                 isolation=placement(box, item.clean) if box and item.piece else None)
 
 
@@ -362,7 +465,9 @@ def includes_page_controls(bounds, saliency):
 
 
 def scan_pieces(image, auto=False, saliency=None):
-    segmenter = session('u2netp.onnx')
+    # For a supplied full-frame mask, only load the foreground model if
+    # a particular crop actually needs refinement.
+    segmenter = None if saliency is not None or has_cutout(image) else session('u2netp.onnx')
     objects, page = proposals(image, segmenter, saliency, auto=auto)
     if not objects:
         return []
@@ -386,15 +491,23 @@ def scan_pieces(image, auto=False, saliency=None):
     while items:
         item = items.pop(0)
         for i, other in enumerate(items):
-            pair = shoe_pair(item, other, model, light)
+            lone_pair = auto and len(objects) == 2
+            pair = shoe_pair(item, other, model, light, limit=850 if lone_pair else MAX_SIDE)
             if pair:
                 item = pair
                 items.pop(i)
+                # The combined pair is already classified. Running the
+                # whole photo again may drop one shoe or include store UI.
+                reframe = lone_pair
                 break
         if not auto or item.piece:
+            if reframe:
+                # A single check still needs the original alignment for
+                # lifting or restoring edges in the editor.
+                item.piece['isolation'] = original_placement(item, image)
             results.append(review(item, image, cutout_only=auto))
-    # A pair of shoes or a single confident tag in a group should still
-    # use the usual whole-photo analysis in automatic mode.
+    # A single confident tag in an uncertain group still needs a check
+    # against the whole photo.
     if auto and len(results) == 1 and not reframe:
         return []
     return results

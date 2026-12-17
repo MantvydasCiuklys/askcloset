@@ -31,10 +31,12 @@ class WorkerTest(unittest.TestCase):
                                   frame(second, scan=True) + frame(first))
         output = io.BytesIO()
         predict.session.cache_clear()
+        # All three images already have an alpha channel. Only the CLIP,
+        # FashionSigLIP and DINO encoders should be needed, once each.
         for _ in range(4):
             self.assertTrue(worker.handle(input_stream, output))
+            self.assertEqual(predict.session.cache_info().misses, 3)
         self.assertFalse(worker.handle(input_stream, output))
-        self.assertEqual(predict.session.cache_info().misses, 2)
         output.seek(0)
         tee = response(output)
         self.assertEqual(tee['name'], 'White T-shirt')

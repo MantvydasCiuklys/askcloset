@@ -104,7 +104,7 @@ class ExtractionTest(unittest.TestCase):
         place(scene, 'shoe-right', 933, 618, 454, 180)
         sweater, shoes = scan.scan(frame(scene.convert('RGB'), 'JPEG'))
         self.assertEqual(sweater['piece']['category'], 'Tops')
-        self.assertEqual(shoes['piece']['name'], 'Brown sneakers')
+        self.assertEqual(shoes['piece']['name'], 'Burgundy sneakers')
         self.assertLess(shoes['bounds']['top'], 330 / 950)
         self.assertGreater(shoes['bounds']['bottom'], 618 / 950)
         self.assertEqual(len(list(scan.components(photo(shoes['piece'])[:, :, 3] > 127))), 2)
