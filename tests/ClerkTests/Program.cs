@@ -236,11 +236,39 @@ try {
     await Expect(fresh.PutAsJsonAsync("state", Closet("first")), 204);
     await Expect(fresh.PutAsJsonAsync("state", Closet("later")), 412);
     var upload = await Expect(fresh.PostAsJsonAsync("photos", new { image = Convert.ToBase64String(new byte[]{255,216,255,1}) }), 200);
-    var stored = "photos/" + (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+    var fileId = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    var stored = "photos/" + fileId;
     await Expect(stranger.GetAsync(stored), 404);
+    await Expect(stranger.DeleteAsync(stored), 204);
     await Expect(fresh.GetAsync(stored), 200);
+    // A delayed cleanup from an older tab must see current references, even
+    // when an item was moved out of the wardrobe and into shopping history.
+    fresh.DefaultRequestHeaders.Remove("If-None-Match");
+    async Task Save(object data) {
+        fresh.DefaultRequestHeaders.IfMatch.Clear();
+        fresh.DefaultRequestHeaders.IfMatch.Add((await fresh.GetAsync("state")).Headers.ETag!);
+        await Expect(fresh.PutAsJsonAsync("state", data), 204);
+    }
+    await Save(new { items = new[] { new { photo = fileId } } });
+    await Expect(fresh.DeleteAsync(stored), 409);
+    await Save(new { items = Array.Empty<string>(), shopping = new[] { new { piece = new { modelId = fileId.ToString().ToUpperInvariant() } } } });
+    await Expect(fresh.DeleteAsync(stored), 409);
+    await Expect(fresh.GetAsync(stored), 200);
+    await Save(Closet("unlinked"));
+    // An unavailable blob store must leave the ownership row for a later retry.
+    var offlineBlob = Guid.NewGuid();
+    await using (var seed = db.CreateCommand("insert into photos(id,owner) select $1,owner from photos where id=$2")) {
+        seed.Parameters.AddWithValue(offlineBlob);
+        seed.Parameters.AddWithValue(fileId);
+        await seed.ExecuteNonQueryAsync();
+    }
+    var before = await Count("photos");
+    await Expect(fresh.DeleteAsync("photos/" + offlineBlob), 503);
+    Check(await Count("photos") == before, "Lost blob owner on failure.");
+    await Expect(fresh.DeleteAsync(stored), 204);
     await Expect(fresh.DeleteAsync(stored), 204);
     await Expect(fresh.GetAsync(stored), 404);
+    Console.WriteLine("Passed referenced media, unavailable blob storage and idempotent cleanup.");
     await Sql("delete from wardrobe_auth"); // Explicit rollback within this disposable schema.
     await WardrobeApi.Initialize(db, null);
     await Expect(old.GetAsync("state"), 401);

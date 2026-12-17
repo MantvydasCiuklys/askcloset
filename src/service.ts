@@ -6,7 +6,8 @@ import { initializeAccount, type Account } from './account'
 import { createWardrobeSync, SaveError } from './wardrobeSync'
 import { createPhotoCache } from './photoCache'
 import { decodeGuestCatalog } from './guestChoices'
-import { restoreGuestState } from './guestState'
+import { restoreWardrobe } from './wardrobeState'
+import { MEDIA_REMOVALS } from './mediaCleanup'
 import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
 
@@ -49,13 +50,16 @@ export function prepareAccount() {
       const pendingEdit = member && (await AsyncStorage.getItem(prefix + 'forma-sync-pending'))
       wardrobe = createWardrobeSync(
         {
-          getItem: async (key) => {
+          getItem: async (key, compareOnly) => {
             const saved = await AsyncStorage.getItem(prefix + key)
-            if (account.kind === 'demo' && key === 'forma-state' && saved !== null)
-              return restoreGuestState(saved)
-            if (key !== 'forma-state' || !pendingEdit || saved === null) return saved
+            if (key !== 'forma-state' || (!pendingEdit && !compareOnly) || saved === null) return saved
             const edit = JSON.parse(saved)
-            revision = edit.revision
+            if (
+              typeof edit?.snapshot !== 'string' ||
+              (edit.revision !== null && (typeof edit.revision !== 'string' || !edit.revision))
+            )
+              throw new Error('Invalid pending wardrobe data.')
+            if (!compareOnly) revision = edit.revision
             return edit.snapshot
           },
           setItem: (key, value) =>
@@ -82,10 +86,12 @@ export function prepareAccount() {
             else condition['If-None-Match'] = '*'
           }
           const response = await api('/state', 'PUT', snapshot, condition)
-          revision = response.headers.get('etag')
-          if (member && !revision) throw new Error('Missing saved wardrobe revision.')
+          const acknowledged = response.headers.get('etag')
+          if (member && !acknowledged) throw new Error('Missing saved wardrobe revision.')
+          revision = acknowledged
         },
         member,
+        { guest: account.kind === 'demo', deleteFile: deletePhoto },
       )
       return account
     })
@@ -96,7 +102,7 @@ export function prepareAccount() {
 }
 
 export const load = () => wardrobe.load()
-export const persist = (data: Data) => wardrobe.persist(data)
+export const persist = (data: Data, removedPhotos?: string[]) => wardrobe.persist(data, removedPhotos)
 export const retrySync = (data: Data) => wardrobe.retrySync(data)
 export const hasPendingSync = () => wardrobe.hasPendingSync()
 
@@ -122,7 +128,7 @@ export async function transferDevice(device: string) {
     headers: { ...(await access.headers()), 'Content-Type': 'application/json', 'X-Wardrobe': proof },
     body: JSON.stringify({
       consent: true,
-      local: local === null ? null : JSON.parse(local),
+      local: local === null ? null : restoreWardrobe(JSON.parse(local)),
       pending: !!marker,
     }),
   })
@@ -133,7 +139,7 @@ export async function transferDevice(device: string) {
   if (response.status !== 204) throw new Error('Transfer could not be confirmed. Please retry.')
   if ((await AsyncStorage.getItem('forma-device')) === device) {
     // Retire the credential last so interrupted cleanup can safely retry.
-    await AsyncStorage.multiRemove(['forma-state', 'forma-sync-pending'])
+    await AsyncStorage.multiRemove(['forma-state', 'forma-sync-pending', MEDIA_REMOVALS])
     await AsyncStorage.removeItem('forma-device')
   }
 }
@@ -144,7 +150,11 @@ export async function reloadCloud() {
     !window.confirm('Discard pending edits on this device and load the saved account wardrobe?')
   )
     return
-  await AsyncStorage.multiRemove([access.scope + ':forma-sync-pending', access.scope + ':forma-state'])
+  await AsyncStorage.multiRemove([
+    access.scope + ':forma-sync-pending',
+    access.scope + ':forma-state',
+    access.scope + ':' + MEDIA_REMOVALS,
+  ])
   location.reload()
 }
 
@@ -196,6 +206,9 @@ export async function api(
       signal: controller.signal,
     })
     if (r.status === 412) throw new SaveError('conflict')
+    // Another session retained the file. The server protected it and this
+    // stale removal should not retry once the new reference disappears.
+    if (r.status === 409 && method === 'DELETE' && url.startsWith('/photos/')) return r
     if (!r.ok || r.headers.get('content-type')?.includes('html'))
       throw new Error('Request failed (' + r.status + ')')
     return r

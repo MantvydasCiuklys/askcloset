@@ -113,7 +113,9 @@ export async function saveScan(piece: Piece, model?: string) {
       photo = await upload(photo)
       created.push(photo)
     }
-    return { ...piece, photo, modelId }
+    // Guest descriptions are plain catalog choices. Keep absent media fields
+    // absent so signing in can offer to resume the check without any private data.
+    return { ...piece, ...(photo && { photo }), ...(modelId && { modelId }) }
   } catch (error) {
     await Promise.allSettled(created.map((id) => deletePhoto(id)))
     throw error

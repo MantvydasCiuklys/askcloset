@@ -228,3 +228,130 @@ test('members cannot silently use a stale clean copy on account read failure', a
   await assert.rejects(member.persist(freshData()), isFailure('local'))
   assert.equal(sent.length, 0)
 })
+
+test('a later account edit retries from the acknowledged revision after an offline restart', async () => {
+  const disk = new Map<string, string>()
+  const firstStarted = Promise.withResolvers<void>()
+  const secondOnDisk = Promise.withResolvers<void>()
+  const acknowledge = Promise.withResolvers<void>()
+  let cloud = freshData()
+  let version = 0
+  let offline = false
+  const writes: [string, number][] = []
+  function open() {
+    // The account adapter keeps the current ETag alongside each pending edit.
+    let revision = -1
+    return createWardrobeSync(
+      {
+        async getItem(key, compareOnly) {
+          const value = disk.get(key) ?? null
+          if (key !== STATE || value === null) return value
+          const edit = JSON.parse(value)
+          if (!compareOnly) revision = edit.revision
+          return edit.snapshot
+        },
+        async setItem(key, snapshot) {
+          if (key !== STATE) return void disk.set(key, snapshot)
+          disk.set(STATE, JSON.stringify({ revision, snapshot }))
+          if (JSON.parse(snapshot).name === 'Second') secondOnDisk.resolve()
+        },
+        async removeItem(key) {
+          disk.delete(key)
+        },
+      },
+      () => 'member-device',
+      async () => {
+        revision = version
+        return cloud
+      },
+      async (snapshot) => {
+        const edit = JSON.parse(snapshot)
+        writes.push([edit.name, revision])
+        if (offline) throw new Error('Connection interrupted')
+        if (revision !== version) throw new SaveError('conflict')
+        if (edit.name === 'First') {
+          firstStarted.resolve()
+          await acknowledge.promise
+        }
+        cloud = edit
+        revision = ++version
+      },
+      true,
+    )
+  }
+  const member = open()
+  const initial = await member.load()
+  const first = member.persist({ ...initial, name: 'First' })
+  await firstStarted.promise
+  const changed = { ...initial, name: 'Second' }
+  const second = assert.rejects(member.persist(changed), isFailure('sync'))
+  await secondOnDisk.promise
+  offline = true
+  acknowledge.resolve()
+  await Promise.all([first, second])
+  assert.equal(cloud.name, 'First')
+  assert.equal(member.hasPendingSync(), true)
+
+  offline = false
+  const reopened = open()
+  assert.deepEqual(await reopened.load(), changed)
+  await reopened.retrySync(changed)
+  assert.deepEqual(writes, [
+    ['First', 0],
+    ['Second', 1],
+    ['Second', 1],
+  ])
+  assert.deepEqual(cloud, changed)
+  assert.equal(disk.has(PENDING), false)
+  assert.equal(disk.has(STATE), false)
+})
+
+test('a late acknowledgment in one tab preserves a pending edit from another tab', async () => {
+  const { open, disk, driver } = fixture(true)
+  let cloud = freshData()
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  driver.read = async () => structuredClone(cloud)
+  driver.put = async (data) => {
+    if (data.name === 'Second tab') throw new SaveError('conflict')
+    cloud = data
+    started.resolve()
+    await finish.promise
+  }
+  const first = open()
+  const initial = await first.load()
+  const second = open()
+  await second.load()
+  const pending = first.persist({ ...initial, name: 'First tab' })
+  await started.promise
+  const unsynced = { ...initial, name: 'Second tab' }
+  await assert.rejects(second.persist(unsynced), isFailure('conflict'))
+  finish.resolve()
+  await pending
+  assert.equal(first.hasPendingSync(), false)
+  assert.equal(disk.get(PENDING), second.device())
+  const reopened = open()
+  assert.deepEqual(await reopened.load(), unsynced)
+  assert.ok(reopened.hasPendingSync())
+})
+
+test('normalizing older snapshots never silently rewrites a clean device or strands a member edit', async () => {
+  const older = JSON.stringify({ items: [{ id: 'tee' }], name: 'Taylor' })
+  for (const account of [false, true]) {
+    const { disk, writes, sent, open } = fixture(account)
+    disk.set(DEVICE, 'device')
+    disk.set(STATE, older)
+    if (account) disk.set(PENDING, 'device')
+    const client = open()
+    const restored = await client.load()
+    assert.equal(restored.items[0].name, 'White crew tee')
+    assert.deepEqual(restored.saved, [])
+    assert.deepEqual(writes, [])
+    assert.equal(disk.get(STATE), older)
+    await client.retrySync(restored)
+    assert.deepEqual(sent, account ? [restored] : [])
+    assert.equal(client.hasPendingSync(), false)
+    assert.equal(disk.has(STATE), !account)
+    assert.equal(disk.has(PENDING), false)
+  }
+})

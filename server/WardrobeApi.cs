@@ -133,14 +133,40 @@ static class WardrobeApi
         app.MapGet("/api/photos/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, false));
         app.MapGet("/api/models/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, true));
 
-        // Both types are private wardrobe media, scoped and removed by the same key.
-        app.MapDelete("/api/photos/{id:guid}",async (HttpContext ctx,Guid id)=>{
-            await using var q=db.CreateCommand("delete from photos where id=$1 and owner=$2");
-            q.Parameters.AddWithValue(id);
-            q.Parameters.AddWithValue(Owner(ctx));
-            if(await q.ExecuteNonQueryAsync()==1 && container!=null) await container.GetBlobClient(id.ToString()).DeleteIfExistsAsync();
-            return Results.NoContent();
-        });
+        app.MapDelete("/api/photos/{id:guid}", (HttpContext ctx, Guid id) =>
+            RemoveMedia(db, container, Owner(ctx), id, ctx.RequestAborted));
+    }
+
+    // Both photos and models use this route. A delayed cleanup request from
+    // another session must never remove a file that's back in the wardrobe.
+    static async Task<IResult> RemoveMedia(NpgsqlDataSource db, BlobContainerClient? container,
+                                            string owner, Guid id, CancellationToken stop)
+    {
+        await using var connection = await db.OpenConnectionAsync(stop);
+        await using var transaction = await connection.BeginTransactionAsync(stop);
+        // Serialize against state changes. Conservatively check the whole
+        // snapshot, including shopping history and older media references.
+        await using var check = new NpgsqlCommand("""
+            select strpos(lower(content::text), $2) > 0
+              from wardrobes where owner=$1 for update
+            """, connection, transaction);
+        check.Parameters.AddWithValue(owner);
+        check.Parameters.AddWithValue(id.ToString());
+        if (await check.ExecuteScalarAsync(stop) is true) return Results.Conflict();
+
+        await using var remove = new NpgsqlCommand("""
+            delete from photos where id=$1 and owner=$2 returning content is null
+            """, connection, transaction);
+        remove.Parameters.AddWithValue(id);
+        remove.Parameters.AddWithValue(owner);
+        if (await remove.ExecuteScalarAsync(stop) is true) {
+            // Keep the ownership row on failure so a later retry can finish
+            // deleting the blob. Repeating an acknowledged delete is harmless.
+            if (container is null) return Results.StatusCode(503);
+            await container.GetBlobClient(id.ToString()).DeleteIfExistsAsync(cancellationToken: stop);
+        }
+        await transaction.CommitAsync(stop);
+        return Results.NoContent();
     }
 
     // Only a matching revision can overwrite a snapshot. Equal retries are safe
