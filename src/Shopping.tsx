@@ -473,7 +473,8 @@ export function Shopping({
     compatibleRows.find((row) => row.complete) ??
     compatibleRows[0]
   const useMyClothes = () => {
-    add()
+    if (guest) pickBasics()
+    else add()
   }
   const basics = () => pickBasics()
   const suggestedPick = decision.pick && {
@@ -596,7 +597,31 @@ export function Shopping({
       )}
     </View>
   )
-  const header = (
+  const guestTools = (
+    <View style={[row, { gap: 8 }]}>
+      <Action
+        icon={Pencil}
+        label="Describe an item"
+        caption={small ? 'New item' : 'Describe an item'}
+        on={() => setPanel('describe')}
+        style={{ height: small ? 43 : 48, gap: 6, paddingHorizontal: small ? 12 : 18 }}
+      />
+      <Round
+        icon={Link2}
+        label="Check a product link"
+        glyph={19}
+        size={small ? 43 : 48}
+        style={{ borderRadius: 14 }}
+        on={() => {
+          setLink('')
+          setPanel('link')
+        }}
+      />
+    </View>
+  )
+  const header = guest ? (
+    guestTools
+  ) : (
     <View style={[row, { gap: small ? 7 : 10 }]}>
       <Action
         label="Take a photo"
@@ -672,7 +697,7 @@ export function Shopping({
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             {focusedExample ? (
               source
-            ) : !small ? (
+            ) : !small || guest ? (
               header
             ) : (
               <View style={[row, { gap: 6 }]}>
@@ -742,7 +767,7 @@ export function Shopping({
       ) : start ? (
         <ShoppingStart
           own={own}
-          demo={guest}
+          guest={guest}
           photo={pick}
           video={Platform.OS === 'web' ? () => setPanel('scanFind') : undefined}
           example={example}

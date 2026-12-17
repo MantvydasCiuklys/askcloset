@@ -10,11 +10,12 @@ import {
   CircleHelp,
   ImagePlus,
   Link2,
-  LockKeyhole,
+  Sparkles,
   PencilLine,
   ShoppingBag,
   Shirt,
 } from 'lucide-react-native'
+import { closetGuide } from './closetGuide'
 import { examples } from './purchase'
 import { freshData, type Piece } from './stylist'
 import { type ShoppingEntry, euro } from './journal'
@@ -43,9 +44,22 @@ const colors = ['#F8F1EF', '#F3EFE9', '#EFF2EA', '#EEEDF4']
 
 // Compose actual garment assets at their own aspect ratios. The corner marks
 // point to the piece being considered and keep the rest of the outfit visible.
-function Illustration({ small, press }: { small: boolean; press: () => void }) {
-  const { width: w } = useWindowDimensions()
-  const scale = small ? Math.min(0.6, (w - 72) / 900) : Math.min(1.13, (w - 122) / 1100)
+function Illustration({
+  small,
+  press,
+  showCaption,
+}: {
+  small: boolean
+  press: () => void
+  showCaption: boolean
+}) {
+  const { width: w, height: h } = useWindowDimensions()
+  const compact = h < 510 && w > 545
+  const scale = compact
+    ? Math.min(0.61, (w - 155) / 1100)
+    : small
+      ? Math.min(0.6, (w - 72) / 900)
+      : Math.min(1.13, (w - 122) / 1100)
   return (
     <Tap
       label="See a cardigan example"
@@ -89,7 +103,7 @@ function Illustration({ small, press }: { small: boolean; press: () => void }) {
         <View style={{ position: 'absolute', right: 6 * scale, top: 24 * scale }}>
           <Stars color="#9867db" size={40 * scale} />
         </View>
-        {!small && (
+        {showCaption && !small && !compact && (
           <View
             style={[
               row,
@@ -120,7 +134,7 @@ type Props = {
   own: Piece[]
   wishlist: ShoppingEntry[]
   recent?: ReactNode
-  demo: boolean
+  guest: boolean
   example: (n: number) => void
   photo: (camera: boolean) => void
   link: () => void
@@ -142,7 +156,7 @@ function ExampleRack({ example, own }: Pick<Props, 'example' | 'own'>) {
     <View style={{ gap: small ? 13 : 18 }}>
       <View style={[spread, { gap: 10 }]}>
         <T size={small ? 24 : 31} f="h">
-          Try an example
+          Sample finds
         </T>
         {!small && (
           <T color={muted} size={15}>
@@ -209,20 +223,26 @@ function ExampleRack({ example, own }: Pick<Props, 'example' | 'own'>) {
   )
 }
 
-function ClosetStep({ own, add, basics, wardrobe }: Pick<Props, 'own' | 'add' | 'basics' | 'wardrobe'>) {
+function ClosetStep({
+  own,
+  guest,
+  add,
+  basics,
+  wardrobe,
+}: Pick<Props, 'own' | 'guest' | 'add' | 'basics' | 'wardrobe'>) {
   const { width: w } = useWindowDimensions()
   const compact = w < 720
   const newCloset = !own.length
-  const first = own.length < 3
+  const { building, hint } = closetGuide(own)
   const pieces = newCloset ? ['jeans', 'cherry', 'sneakers'].map(get) : own.slice(0, 3)
-  const title = newCloset ? 'Make it personal' : 'My wardrobe'
+  const title = newCloset ? 'Your wardrobe' : 'My wardrobe'
   return (
     <View
       style={{
         borderRadius: compact ? 19 : 24,
         borderColor: line,
         borderWidth: 1,
-        padding: compact ? 17 : 23,
+        padding: compact ? (w < 365 ? 12 : 16) : 22,
         gap: compact ? 14 : 22,
         flexDirection: compact ? 'column' : 'row',
         alignItems: compact ? 'stretch' : 'center',
@@ -265,21 +285,17 @@ function ClosetStep({ own, add, basics, wardrobe }: Pick<Props, 'own' | 'add' | 
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={[row, { gap: 6 }]}>
-            <T f="s" size={compact ? 16 : 19}>
+            <T f="s" size={compact ? 16 : 19} style={{ flexShrink: 1 }}>
               {title}
             </T>
             {!newCloset && <ChevronRight size={16} color={muted} />}
           </View>
           <T color={muted} style={{ lineHeight: compact ? 19 : 22 }} size={compact ? 14 : 15}>
-            {newCloset
-              ? 'Add clothes you own to see what matches.'
-              : own.length +
-                (own.length === 1 ? ' piece' : ' pieces') +
-                (first ? ' · Add a few favorites for more looks.' : ' to check against when you shop.')}
+            {newCloset && !guest ? 'Add clothes you own to see what matches.' : hint}
           </T>
         </View>
       </Tap>
-      {first ? (
+      {building ? (
         <View style={[row, { gap: compact ? 9 : 12 }]}>
           <Action
             icon={Shirt}
@@ -295,107 +311,141 @@ function ClosetStep({ own, add, basics, wardrobe }: Pick<Props, 'own' | 'add' | 
               gap: 6,
             }}
           />
-          <Action
-            icon={ImagePlus}
-            label="Add photos"
-            caption={w < 360 ? 'Photos' : undefined}
-            secondary
-            on={add}
-            style={{
-              flex: compact ? 1 : undefined,
-              height: 44,
-              paddingHorizontal: compact ? 6 : 15,
-              gap: 6,
-            }}
-          />
+          {!guest && (
+            <Action
+              icon={ImagePlus}
+              label="Add photos"
+              caption={w < 360 ? 'Photos' : undefined}
+              secondary
+              on={add}
+              style={{
+                flex: compact ? 1 : undefined,
+                height: 44,
+                paddingHorizontal: compact ? 6 : 15,
+                gap: 6,
+              }}
+            />
+          )}
         </View>
       ) : (
-        !compact && <Action label="Add clothes" icon={Shirt} secondary on={add} style={{ height: 44 }} />
+        !compact && (
+          <Action
+            label={guest ? 'Pick basics' : 'Add clothes'}
+            icon={Shirt}
+            secondary
+            on={guest ? basics : add}
+            style={{ height: 44 }}
+          />
+        )
       )}
     </View>
   )
 }
 
 export function ShoppingStart(props: Props) {
-  const { own, demo, example, photo, link, describe, help, recent, wishlist, journal, openWish } = props
-  const { width: w } = useWindowDimensions()
-  const small = w < 780,
+  const { own, guest, example, photo, link, describe, help, recent, wishlist, journal, openWish } = props
+  const { width: w, height: h } = useWindowDimensions()
+  const landscape = h < 510 && w > 545
+  const small = w < 780 && !landscape,
     tiny = w < 370
-  const pad = small ? (tiny ? 16 : 21) : w < 1100 ? 30 : 47
-  const size = small ? Math.min(49, w * 0.093) : Math.min(64, w * 0.05)
+  const pad = small ? (tiny ? 16 : 21) : landscape ? 18 : w < 1100 ? 30 : 47
+  const size = small ? Math.min(49, w * 0.093) : Math.min(landscape ? 36 : 64, w * 0.05)
   const grad = 'shop' + useId().replace(/[^a-z0-9]/gi, '')
-  const short = !!props.video && (w < 460 || (w >= 780 && w < 950))
+  const short = !!props.video && (w < 490 || (!small && w < 1060))
+  const compact = landscape && w < 860
+  const sampleAction = {
+    label: 'Try a sample',
+    caption: tiny ? 'Try it' : 'Try a sample',
+    icon: Sparkles,
+    on: () => example(0),
+  }
+  const describeAction = {
+    label: 'Describe an item',
+    caption: tiny || compact ? 'Describe' : 'Describe item',
+    icon: PencilLine,
+    on: describe,
+  }
+  const cameraAction = {
+    label: 'Take a photo',
+    caption: tiny || compact ? 'Camera' : undefined,
+    icon: Camera,
+    on: () => photo(true),
+  }
+  const uploadAction = {
+    label: 'Upload photo',
+    caption: w < 438 || compact ? 'Upload' : undefined,
+    icon: ImagePlus,
+    on: () => photo(false),
+  }
+  const buttons = !guest
+    ? [cameraAction, uploadAction]
+    : own.length
+      ? [describeAction, sampleAction]
+      : [sampleAction, describeAction]
   const actions = (
-    <View style={{ gap: small ? 7 : 10 }}>
-      {demo && (
-        <View
-          style={[row, { gap: 6, justifyContent: small ? 'center' : 'flex-start', paddingBottom: 3 }]}
-        >
-          <LockKeyhole color={muted} size={14} />
-          <T color={muted} f="m" size={tiny ? 12 : 13} style={{ flexShrink: 1 }}>
-            {Platform.OS === 'web'
-              ? 'Sign in for photos or describe it below.'
-              : 'Use a browser for photo checks.'}
-          </T>
-        </View>
-      )}
-      <View style={[row, { gap: small ? 9 : 13 }]}>
-        <Action
-          label="Take a photo"
-          caption={tiny ? 'Camera' : undefined}
-          icon={Camera}
-          on={() => photo(true)}
-          style={{
-            flex: small ? 1 : undefined,
-            height: small ? 48 : 52,
-            paddingHorizontal: small ? 5 : 20,
-            gap: 6,
-          }}
-        />
-        <Action
-          label="Upload photo"
-          caption={w < 438 ? 'Upload' : undefined}
-          icon={ImagePlus}
-          secondary
-          on={() => photo(false)}
-          style={{
-            flex: small ? 1 : undefined,
-            height: small ? 48 : 52,
-            paddingHorizontal: small ? 5 : 20,
-            gap: 6,
-            borderColor: '#e6dfeb',
-          }}
-        />
+    <View style={{ gap: small || landscape ? 4 : 10 }}>
+      <View style={[row, { gap: tiny || compact ? 7 : small ? 9 : 13 }]}>
+        {buttons.map((button, index) => (
+          <Action
+            key={button.label}
+            {...button}
+            secondary={index === 1}
+            style={{
+              flex: small || w < 930 ? 1 : undefined,
+              height: landscape ? 44 : small ? 48 : 52,
+              paddingHorizontal: small || w < 930 ? 4 : 20,
+              gap: 6,
+              ...(index === 1 && { borderColor: '#e6dfeb' }),
+            }}
+          />
+        ))}
       </View>
       <View
         style={[
           row,
           {
-            gap: tiny ? 8 : short ? 12 : 16,
+            gap: w < 355 ? 5 : tiny || compact ? 7 : short ? 10 : 16,
             flexWrap: 'wrap',
             justifyContent: small ? 'center' : 'flex-start',
           },
         ]}
       >
-        <Tap label="Describe an item" on={describe} style={[row, { minHeight: 39, gap: 6 }]}>
-          <PencilLine color={accent} size={16} />
-          <T f="s" color={accent} size={small ? 13 : 14}>
-            {short ? 'Describe' : 'Describe an item'}
-          </T>
-        </Tap>
+        {guest ? (
+          <Tap
+            label={Platform.OS === 'web' ? 'Sign in for photos' : 'How to check photos'}
+            on={() => photo(true)}
+            style={[row, { minHeight: 44, gap: 5 }]}
+          >
+            {w >= 355 && <Camera size={17} color={accent} />}
+            <T f="s" color={accent} size={small || compact ? 13 : 14}>
+              {Platform.OS === 'web' ? 'Sign in for photos' : 'Photo help'}
+            </T>
+          </Tap>
+        ) : (
+          <Tap
+            label="Describe an item"
+            on={describe}
+            style={[row, { minHeight: 44, gap: tiny ? 4 : 6 }]}
+          >
+            <PencilLine color={accent} size={16} />
+            <T f="s" color={accent} size={small || compact ? 13 : 14}>
+              {short ? 'Describe' : 'Describe an item'}
+            </T>
+          </Tap>
+        )}
         <View style={{ height: 15, width: 1, backgroundColor: '#dbd2e8' }} />
-        <Tap label="Check a product link" on={link} style={[row, { minHeight: 39, gap: 6 }]}>
+        <Tap label="Check a product link" on={link} style={[row, { minHeight: 44, gap: tiny ? 4 : 6 }]}>
           <Link2 color={accent} size={17} />
-          <T f="s" color={accent} size={small ? 13 : 14}>
+          <T f="s" color={accent} size={small || compact ? 13 : 14}>
             {short ? 'Link' : 'Product link'}
           </T>
         </Tap>
         {props.video && (
           <>
             <View style={{ height: 15, width: 1, backgroundColor: '#dbd2e8' }} />
-            <Tap label="Check a 3D scan" on={props.video} style={[row, { minHeight: 39, gap: 5 }]}>
+            <Tap label="Check a 3D scan" on={props.video} style={[row, { minHeight: 44, gap: 5 }]}>
               <Box color={accent} size={16} />
-              <T f="s" color={accent} size={small ? 13 : 14}>
+              <T f="s" color={accent} size={small || compact ? 13 : 14}>
                 3D scan
               </T>
             </Tap>
@@ -413,8 +463,8 @@ export function ShoppingStart(props: Props) {
           backgroundColor: '#F3EFF9',
           paddingLeft: pad,
           paddingRight: small ? pad : pad * 0.7,
-          paddingTop: small ? 23 : 20,
-          paddingBottom: small ? 9 : 21,
+          paddingTop: landscape ? 14 : small ? 22 : 20,
+          paddingBottom: landscape ? 4 : small ? 6 : 21,
         }}
       >
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -429,8 +479,14 @@ export function ShoppingStart(props: Props) {
             <Rect width="100%" height="100%" fill={'url(#' + grad + ')'} />
           </Svg>
         </View>
-        <View style={[spread, { gap: small ? 2 : 24, marginBottom: small ? 18 : 0 }]}>
-          <View style={{ flex: 1, gap: small ? 11 : 20, paddingVertical: small ? 0 : 20 }}>
+        <View style={[spread, { gap: small ? 2 : landscape ? 10 : 24, marginBottom: small ? 16 : 0 }]}>
+          <View
+            style={{
+              flex: 1,
+              gap: landscape ? 9 : small ? 10 : 19,
+              paddingVertical: small || landscape ? 0 : 18,
+            }}
+          >
             <Text
               accessibilityRole="header"
               style={{
@@ -445,17 +501,20 @@ export function ShoppingStart(props: Props) {
               <Text style={{ fontFamily: font.i, color: accent }}>wear it?</Text>
             </Text>
             <T
-              size={small ? (tiny ? 13 : 15) : w < 980 ? 16 : 19}
+              size={landscape ? 14 : small ? (tiny ? 13 : 15) : w < 980 ? 16 : 19}
               color="#544d5b"
-              style={{ maxWidth: 470, lineHeight: small ? (tiny ? 18 : 21) : w < 980 ? 23 : 28 }}
+              style={{
+                maxWidth: 470,
+                lineHeight: landscape ? 19 : small ? (tiny ? 18 : 21) : w < 980 ? 23 : 28,
+              }}
             >
-              {small
-                ? 'Find lookalikes and outfits in your wardrobe.'
+              {small || landscape
+                ? 'Find similar pieces and outfits in your closet.'
                 : 'Snap a photo before you buy. See similar pieces you own and outfits you could wear.'}
             </T>
             {!small && actions}
           </View>
-          <Illustration small={small} press={() => example(0)} />
+          <Illustration small={small} showCaption={!guest} press={() => example(0)} />
         </View>
         {small && actions}
       </View>
@@ -539,7 +598,7 @@ export function ShoppingStart(props: Props) {
         )}
         {!small && (
           <T color={muted} size={14}>
-            {demo
+            {guest
               ? 'Guest items stay in this browser.'
               : Platform.OS === 'web'
                 ? 'You can also drop a photo or paste a screenshot.'

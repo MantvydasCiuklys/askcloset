@@ -31,7 +31,7 @@ export function TabBar({ tab, go, mobile }: Navigation) {
               borderTopWidth: 1,
               borderTopColor: line,
             }
-          : { gap: w < 980 ? 13 : w < 1100 ? 16 : 29, height: '100%' },
+          : { gap: w < 980 ? 13 : w < 1100 ? 16 : w < 1190 ? 20 : 29, height: '100%' },
       ]}
     >
       {(Object.keys(routes) as Tab[]).map((t) => {
@@ -106,7 +106,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
           style={
             mobile
               ? {}
-              : { flexGrow: 1, flexBasis: 0, minWidth: wordmarkWidth, alignItems: 'flex-start' }
+              : { flexGrow: 1, flexBasis: 'auto', minWidth: wordmarkWidth, alignItems: 'flex-start' }
           }
         >
           <Tap label="AskCloset home" on={home} style={[center, { minHeight: 44 }]}>
@@ -119,7 +119,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             row,
             {
               flexGrow: 1,
-              flexBasis: 0,
+              flexBasis: mobile ? 0 : 'auto',
               justifyContent: 'flex-end',
               gap: w < 380 ? 7 : w < 1100 ? 11 : 18,
             },
@@ -136,7 +136,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
               </T>
             </Tap>
           )}
-          {addIconOnly && tab === 'Shopping' ? null : addIconOnly || (!mobile && w < 1080 && guest) ? (
+          {addIconOnly && tab === 'Shopping' ? null : addIconOnly || (!mobile && w < 1190 && guest) ? (
             <Tap
               label="Add item"
               on={add}
