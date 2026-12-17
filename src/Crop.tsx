@@ -51,10 +51,12 @@ export function Crop({ source, done, cancel }: Props) {
   const [pending, setPending] = useState(false)
   const [error, warn] = useState('')
   const active = useRef(true)
+  const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
     active.current = true
     return () => {
       active.current = false
+      request.current?.abort()
     }
   }, [])
   const size = turns % 2 ? { width: source.size.height, height: source.size.width } : source.size
@@ -90,21 +92,31 @@ export function Crop({ source, done, cancel }: Props) {
   }
   const full = bounds.left === 0 && bounds.top === 0 && bounds.right === 1 && bounds.bottom === 1
   async function submit(manual = false) {
-    if (pending) return
+    if (request.current || pending) return
     if (source.cutoutOnly && full) {
       warn('Frame a single garment first. Keep faces outside the crop.')
       return
     }
+    const controller = new AbortController()
+    request.current = controller
     setPending(true)
     warn('')
     try {
-      const result = await reanalyzeCrop(source, rotateBounds(bounds, -turns), manual, turns)
+      const result = await reanalyzeCrop(
+        source,
+        rotateBounds(bounds, -turns),
+        manual,
+        turns,
+        controller.signal,
+      )
       if (active.current) done(result)
     } catch {
       if (active.current) {
         warn('We couldn’t identify that area. Adjust the frame or cancel to go back.')
         setPending(false)
       }
+    } finally {
+      request.current = undefined
     }
   }
   function nudge(x: number, y: number) {
@@ -316,6 +328,7 @@ export function Crop({ source, done, cancel }: Props) {
             }
             on={() => {
               active.current = false
+              request.current?.abort()
               cancel()
             }}
           />

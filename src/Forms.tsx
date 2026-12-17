@@ -153,7 +153,6 @@ export function Editor(props: EditorProps) {
       setSource({ ...source, edits })
     }
   }
-  const operation = useRef(0)
   const [manual, setManual] = useState(false)
   const [undo, setUndo] = useState<{
     source: Capture
@@ -174,8 +173,8 @@ export function Editor(props: EditorProps) {
           ? 'Keep & next'
           : 'Keep piece'
   const [edges, setEdges] = useState<EdgeEditor>()
-  const recheck = useRef<AbortController | undefined>(undefined)
-  useEffect(() => () => recheck.current?.abort(), [])
+  const request = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => request.current?.abort(), [])
   const [saving, setSaving] = useState(false)
   const page = manual
     ? 'manual'
@@ -231,26 +230,29 @@ export function Editor(props: EditorProps) {
   // and stop a large library selection before the next image leaves the device.
   function begin() {
     warn('')
-    const task = ++operation.current
-    return () => active.current && operation.current === task
+    request.current?.abort()
+    const task = new AbortController()
+    request.current = task
+    return {
+      signal: task.signal,
+      current: () => active.current && request.current === task && !task.signal.aborted,
+    }
   }
   function finish() {
+    request.current = undefined
     setProgress(undefined)
     setPreview(undefined)
     working('')
   }
   function stop() {
-    operation.current++
-    recheck.current?.abort()
+    request.current?.abort()
     batchCheck.cancel()
     if (progress?.completed.length) accept(progress.completed, true)
     finish()
   }
   async function rotatePhoto() {
     if (!source?.upright || !source.cutout || !draft) return
-    const current = begin()
-    const controller = new AbortController()
-    recheck.current = controller
+    const { current, signal } = begin()
     working('Turning your photo upright…')
     try {
       const layers = await uprightLayers(source)
@@ -259,7 +261,7 @@ export function Editor(props: EditorProps) {
       working('Rechecking item details…')
       // Only the cutout goes back for classification. Its existing outline
       // and alignment must survive both a new segmentation and a failed one.
-      const result = await analyzePhoto(layers.cutout, controller.signal).catch(() => undefined)
+      const result = await analyzePhoto(layers.cutout, signal).catch(() => undefined)
       if (!current()) return
       const fresh = result?.piece.name?.trim() ? result.piece : undefined
       const piece = {
@@ -279,7 +281,6 @@ export function Editor(props: EditorProps) {
       if (current()) warn('Couldn’t turn this photo. Try rotating it in Crop.')
     } finally {
       if (current()) {
-        recheck.current = undefined
         finish()
       }
     }
@@ -302,7 +303,7 @@ export function Editor(props: EditorProps) {
   }
   async function refineEdges() {
     if (!source?.cutout) return
-    const current = begin()
+    const { current } = begin()
     working('Preparing the cutout…')
     try {
       const edit = await prepareEdges(source)
@@ -315,15 +316,13 @@ export function Editor(props: EditorProps) {
   }
   async function applyEdges(png: string) {
     if (!edges || !source || !draft) return
-    const current = begin()
-    const controller = new AbortController()
-    recheck.current = controller
+    const { current, signal } = begin()
     working('Rechecking the edited cutout…')
     setPreview(png)
     try {
       const { cutout, isolation } = await trimEdges(edges, png)
       if (!current()) return
-      const fresh = await analyze(cutout, controller.signal).catch(() => undefined)
+      const fresh = await analyze(cutout, signal).catch(() => undefined)
       if (!current()) return
       // Keep user-entered labels. A recognition failure must not revert
       // their brushwork or reuse features from a different silhouette.
@@ -337,7 +336,6 @@ export function Editor(props: EditorProps) {
       if (current()) warn('Couldn’t read the edited image. Try leaving more of the piece visible.')
     } finally {
       if (current()) {
-        recheck.current = undefined
         finish()
       }
     }
@@ -398,7 +396,7 @@ export function Editor(props: EditorProps) {
     clearDraft()
   }
   async function pick(camera: boolean, forceBatch = false) {
-    const current = begin()
+    const { current, signal } = begin()
     try {
       if (!camera && onBatch && (photoMode !== 'single' || forceBatch)) {
         const results = await captureMany(
@@ -421,6 +419,7 @@ export function Editor(props: EditorProps) {
         setPreview,
         !!onBatch && !replace && !item,
         current,
+        signal,
       )
       if (current() && result) accept(batchPhotos(result), forceBatch)
     } catch (error) {
@@ -435,7 +434,7 @@ export function Editor(props: EditorProps) {
     }
   }
   async function scan(camera: boolean, retry?: Capture) {
-    const current = begin()
+    const { current, signal } = begin()
     let frame: { original: string; size: Size } | undefined
     function beginScan() {
       if (current()) working(scanMode === 'outfit' ? 'Separating your outfit…' : 'Finding each piece…')
@@ -463,7 +462,7 @@ export function Editor(props: EditorProps) {
         beginScan()
         frame = { original: retry.original, size: retry.size }
         setPreview(frame.original)
-        results = await scanPhoto(frame.original, frame.size, scanMode)
+        results = await scanPhoto(frame.original, frame.size, scanMode, signal)
       } else {
         results = await scanWardrobe(
           camera,
@@ -474,6 +473,7 @@ export function Editor(props: EditorProps) {
             setPreview(original)
           },
           current,
+          signal,
         )
       }
       if (!current() || !results) return
@@ -491,7 +491,7 @@ export function Editor(props: EditorProps) {
   async function retryUnavailable() {
     const failed = reviewed.filter((row) => row.retryable)
     if (!failed.length) return
-    const current = begin()
+    const { current } = begin()
     const check = batchCheck.start()
     let next = batch
     try {
@@ -516,11 +516,11 @@ export function Editor(props: EditorProps) {
   async function retryPhoto(photo: Capture, index?: number) {
     if (!canCrop(photo)) return
     if (scanMode && index === undefined) return scan(false, photo)
-    const current = begin()
+    const { current, signal } = begin()
     working('Finding your clothes…')
     setPreview(photo.original)
     try {
-      const result = await identifyPhoto(photo.original, photo.size, !!onBatch)
+      const result = await identifyPhoto(photo.original, photo.size, !!onBatch, signal)
       if (!current()) return
       if (result.issue === 'service') {
         warn('Photo analysis is still unavailable. Try again later or enter the details yourself.')
@@ -552,6 +552,8 @@ export function Editor(props: EditorProps) {
         setBatch(shots)
         clearDraft()
       } else showPhoto(result)
+    } catch {
+      if (current()) warn('We couldn’t retry this photo. Try a closer crop or enter the details.')
     } finally {
       if (current()) finish()
     }

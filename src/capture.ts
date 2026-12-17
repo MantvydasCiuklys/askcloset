@@ -249,6 +249,7 @@ export async function reanalyzeCrop(
   bounds: Bounds,
   manual = false,
   turns = 0,
+  signal?: AbortSignal,
 ): Promise<Capture> {
   if (!canCrop(source)) throw new Error('Original photo unavailable')
   const crop = cropPixels(bounds, source.size)
@@ -259,6 +260,7 @@ export async function reanalyzeCrop(
   if (!full || turns) {
     image = (await encodePhoto(source.original, { crop: full ? undefined : crop, turns })).uri
   }
+  if (signal?.aborted) throw new Error('Crop cancelled')
   if (manual) {
     if (source.cutoutOnly || full) throw new Error('Frame one item first')
     return {
@@ -279,7 +281,7 @@ export async function reanalyzeCrop(
       crop: { bounds, image, turns },
     }
   }
-  const { piece: detected, isolation, suggestions, upright } = await analyzePhoto(image)
+  const { piece: detected, isolation, suggestions, upright } = await analyzePhoto(image, signal)
   if (!detected.name?.trim() || !detected.photo?.startsWith('data:image/png;base64,iVBOR'))
     throw new Error('No garment detected')
   return {

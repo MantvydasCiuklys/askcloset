@@ -38,30 +38,37 @@ export async function scanWardrobe(
   mode: 'flat' | 'outfit' = 'flat',
   preview?: (uri: string, size: Size) => void,
   active?: () => boolean,
+  signal?: AbortSignal,
 ): Promise<BatchPhoto[] | undefined> {
   if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
     throw new Error('Allow camera access in settings or choose a photo instead.')
   const result = camera
-    ? await takeStillPhoto()
+    ? await takeStillPhoto(signal)
     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
   if (result.canceled) return
   const asset = result.assets[0]
   try {
+    if (active && !active()) return
     start()
     const { original, size } = await prepare(asset, mode === 'outfit').catch(() => {
       throw new Error('Couldn’t open this photo. Try a JPEG or PNG.')
     })
     if (active && !active()) return
     preview?.(original, size)
-    return await scanPhoto(original, size, mode)
+    return await scanPhoto(original, size, mode, signal)
   } finally {
     if (Platform.OS === 'web' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
   }
 }
-export async function scanPhoto(original: string, size: Size, mode: 'flat' | 'outfit') {
+export async function scanPhoto(
+  original: string,
+  size: Size,
+  mode: 'flat' | 'outfit',
+  signal?: AbortSignal,
+) {
   const regions: Region[] = await (
-    await api('/scan', 'POST', { image: original.split(',')[1], mode })
+    await api('/scan', 'POST', { image: original.split(',')[1], mode }, {}, signal)
   ).json()
   // The full frame stays in review for recropping. Only the chosen piece
   // image goes through the normal batch save and upload.
