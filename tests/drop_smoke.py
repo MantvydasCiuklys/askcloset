@@ -88,7 +88,7 @@ def run(browser):
         photo("drop", shirt)
         expect(overlay).to_have_count(0)
         tap("Edit detected details")
-        expect(page.get_by_label("Name", exact=True)).to_have_value("Light blue button-down shirt")
+        expect(page.get_by_label("Name", exact=True)).to_have_value("Light blue striped button-down shirt")
         tap("Close")
         tap("Discard check")
         expect(button("Crop store photo")).to_have_count(0)

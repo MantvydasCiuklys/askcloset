@@ -31,7 +31,8 @@ def run(browser, width):
         assert picker.value.is_multiple()
         folder = Path(__file__).resolve().parents[1] / "assets" / "items"
         picker.value.set_files([folder / f"{name}.webp" for name in ("shirt", "jeans", "sneakers")])
-        expect(page.get_by_text("3 of 3 selected", exact=True)).to_be_visible(timeout=60000)
+        # Analysis is serial and each of the three requests has a 40 second budget.
+        expect(page.get_by_text("3 of 3 selected", exact=True)).to_be_visible(timeout=150000)
         assert posts.count("analyze") == 3, posts
         shot("review")
 

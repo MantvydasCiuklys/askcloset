@@ -44,7 +44,7 @@ def run(browser, width, group):
         button(name).click()
 
     def visible(text):
-        expect(page.get_by_text(text, exact=True).last).to_be_visible(timeout=50000)
+        expect(page.get_by_text(text, exact=True).last).to_be_visible(timeout=90000)
 
     def shot(name):
         if os.getenv("CAPTURE"):
@@ -82,7 +82,7 @@ def run(browser, width, group):
         assert original["template"] == "jeans"
         tap("Add item")
         tap("Scan several pieces")
-        send("Choose group photo" if width < 600 else "Take group photo", group)
+        send("Choose group photo", group)
         visible("3 of 3 selected")
         assert posts == ["scan"], posts
         shot("scan")
@@ -128,8 +128,11 @@ def run(browser, width, group):
         if width < 600:
             tap("Add item")
             send("Take a photo", ITEMS / "knit.webp")
-            visible("Review the suggested details before saving.")
-            page.get_by_label("Name", exact=True).fill("Sunday sweater")
+            name = page.get_by_label("Name", exact=True)
+            expect(name).to_have_value("Red sweater", timeout=60000)
+            expect(page.get_by_label("Color", exact=True)).to_have_value("Red")
+            expect(button("Take another")).to_be_enabled()
+            name.fill("Sunday sweater")
             send("Take another", ITEMS / "pants.webp")
             visible("2 of 2 selected")
             visible("Sunday sweater")

@@ -8,11 +8,8 @@ from uuid import UUID
 from playwright.sync_api import expect, sync_playwright
 
 
-def store_screenshot(browser):
-    """A storefront with a strong border that needs the manual crop fallback.
-
-    The plain flat lay is covered by shop_photo_smoke.py.
-    """
+def store_screenshots(browser):
+    """Keep the same product coordinates in a two-piece and a single-piece store screenshot."""
     page = browser.new_page(viewport={"width": 840, "height": 720})
     folder = Path(__file__).resolve().parents[1] / "assets"
 
@@ -30,12 +27,17 @@ def store_screenshot(browser):
         <section>{product("shopping/cherry.webp")}{product("items/jeans.webp")}</section>
         Shop the collection
     """)
-    image = page.screenshot()
+    pair = page.screenshot()
+    page.locator("section img").first.evaluate("item => item.style.visibility = 'hidden'")
+    single = page.screenshot()
     page.close()
-    return {"name": "store.png", "mimeType": "image/png", "buffer": image}
+    return (
+        {"name": "pair.png", "mimeType": "image/png", "buffer": pair},
+        {"name": "store.png", "mimeType": "image/png", "buffer": single},
+    )
 
 
-def run(browser, width, store):
+def run(browser, width, pair, store):
     phone = width < 600
     page = browser.new_page(viewport={"width": width, "height": 850}, has_touch=phone)
     page.set_default_timeout(10000)
@@ -53,6 +55,14 @@ def run(browser, width, store):
 
     def tap(name):
         page.get_by_role("button", name=name, exact=True).last.click()
+
+    def upload(photo):
+        with page.expect_file_chooser() as picker:
+            tap("Upload photo")
+        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
+            picker.value.set_files(photo)
+        assert found.value.ok and found.value.request.post_data_json["mode"] == "auto"
+        return found.value.json()
 
     def shot(name):
         if os.getenv("CAPTURE"):
@@ -81,10 +91,28 @@ def run(browser, width, store):
     name = page.get_by_label("Name", exact=True)
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
-        with page.expect_file_chooser() as picker:
-            tap("Upload photo")
-        picker.value.set_files(store)
-        expect(page.get_by_text("Your photo", exact=True)).to_be_visible(timeout=45000)
+        # Multi-item screenshots now open a choice of cutouts. A reset must
+        # not expose the whole frame as the selected garment or send it again.
+        regions = upload(pair)["outfit"]
+        assert len(regions) == 2 and not any("image" in region for region in regions)
+        expect(page.get_by_text("Which piece are you eyeing?", exact=True)).to_be_visible()
+        tap("Check piece 1, " + regions[0]["piece"]["name"])
+        tap("Edit detected details")
+        expect(name).to_have_value(regions[0]["piece"]["name"])
+        expect(page.get_by_role("button", name="Toggle background")).to_have_count(0)
+        tap("Crop photo")
+        tap("Reset crop")
+        tap("Reanalyze crop")
+        expect(page.get_by_text("Frame a single garment first. Keep faces outside the crop.",
+                                exact=True)).to_be_visible()
+        assert analyzed == [(840, 720)] and not writes
+        tap("Cancel crop")
+        tap("Close")
+        tap("Discard check")
+
+        # Single-product photos keep the full reset and background options.
+        assert upload(store)["name"] == "Blue jeans"
+        expect(page.get_by_text("Your photo", exact=True)).to_be_visible()
         tap("Edit detected details")
         name.fill("Keep my edit")
         tap("Crop photo")
@@ -109,20 +137,25 @@ def run(browser, width, store):
         assert abs(selection["width"] / original["width"] - .5) < .02, selection
         assert abs(selection["height"] / original["height"] - .8) < .02, selection
         shot("selection")
-        tap("Reanalyze crop")
-        expect(name).to_be_visible(timeout=45000)
-        assert name.input_value() and name.input_value() != "Keep my edit"
+        # The new cutout should retain the shopper's own label.
+        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
+            tap("Reanalyze crop")
+        assert found.value.ok and found.value.json()["name"] == "Blue jeans"
+        expect(name).to_have_value("Keep my edit")
+        expect(page.get_by_role("button", name="Undo crop", exact=True)).to_be_enabled()
         assert abs(analyzed[-1][0] - 420) < 10 and abs(analyzed[-1][1] - 576) < 10, analyzed
         tap("Toggle background")
+        expect(page.get_by_role("button", name="Toggle background")).to_have_text("Cutout")
         tap("Check against wardrobe")
         tap("Edit detected details")
+        expect(name).to_have_value("Keep my edit")
         tap("Crop photo")
         assert abs(frame.bounding_box()["width"] - selection["width"]) < 1
         drag("frame", -original["width"] * .5, 0)
         assert abs(frame.bounding_box()["x"] - original["x"]) < 2
         tap("Reset crop")
         tap("Reanalyze crop")
-        expect(name).to_be_visible(timeout=45000)
+        expect(name).to_have_value("Keep my edit", timeout=60000)
         assert analyzed[-1] == (840, 720), analyzed
         tap("Check against wardrobe")
         assert not writes, writes
@@ -138,20 +171,20 @@ def run(browser, width, store):
         expect(name).to_be_visible(timeout=45000)
         assert abs(analyzed[-1][0] - 756) < 2, analyzed
         assert not writes, writes
-        name.fill("Cropped sweater")
+        name.fill("Cropped jeans")
         with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/api/state")) as state:
             tap("Add to wardrobe")
         assert state.value.ok
         added = next(item for item in state.value.request.post_data_json["items"]
-                     if item["name"] == "Cropped sweater")
+                     if item["name"] == "Cropped jeans")
         UUID(added["photo"])
         assert not {"original", "crop", "cutout"}.intersection(added)
         assert writes == ["POST", "PUT"], writes
         page.reload()
         tap("Wardrobe")
-        tap("Cropped sweater")
+        tap("Cropped jeans")
         tap("Edit item")
-        expect(name).to_have_value("Cropped sweater")
+        expect(name).to_have_value("Cropped jeans")
         expect(page.get_by_role("button", name="Crop photo")).to_have_count(0)
         assert not errors, errors
         print(f"Passed store and wardrobe crop at {width}px.", flush=True)
@@ -168,7 +201,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(
             executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium")
         )
-        store = store_screenshot(browser)
+        pair, store = store_screenshots(browser)
         for width in (1380, 390):
-            run(browser, width, store)
+            run(browser, width, pair, store)
         browser.close()

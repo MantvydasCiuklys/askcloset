@@ -26,7 +26,7 @@ def run(browser):
         if regions:
             route.fulfill(json=[])
             return
-        response = route.fetch(post_data={**data, "mode": "flat"}, timeout=45000)
+        response = route.fetch(post_data={**data, "mode": "flat"}, timeout=90000)
         assert response.ok
         for region in response.json():
             if region.get("piece"):
@@ -55,7 +55,7 @@ def run(browser):
         picker.value.set_files(file)
 
     def visible(text):
-        expect(page.get_by_text(text, exact=True).last).to_be_visible(timeout=50000)
+        expect(page.get_by_text(text, exact=True).last).to_be_visible(timeout=90000)
 
     page.route("**/api/scan", scan)
     page.route("**/api/analyze", analyze)

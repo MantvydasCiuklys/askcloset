@@ -80,7 +80,7 @@ def run(browser, width):
         upload("bomber")
         expect(checks).to_have_count(3)
         tap("Compare photos")
-        visible("Choose a recent photo")
+        visible("Choose a recent find")
         tap("Choose " + edited)
         expect(first).to_have_value("")
         expect(second).to_have_value("67.95")
