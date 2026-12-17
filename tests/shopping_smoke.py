@@ -90,7 +90,7 @@ def run(browser, width):
         tap('Discard check')
         assert writes==[('POST','analyze')],writes
         # The only photo in this browser is now a store candidate.
-        send('Take a photo','items/jeans')
+        send('Upload photo' if width >= 600 else 'Take a photo', 'items/jeans')
         visible('Your photo')
         tap('Add to wardrobe')
         visible('Style this item')

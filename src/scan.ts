@@ -1,7 +1,8 @@
 import { Platform } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import * as ImagePicker from 'expo-image-picker'
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
+import { takeStillPhoto } from './stillCamera'
+import { encodePhoto } from './encodePhoto'
 import { api, requirePhotoAccount, type Recognition, recognizedPhoto } from './service'
 import type { BatchPhoto } from './capture'
 import type { Bounds, Size } from './cropGeometry'
@@ -19,21 +20,14 @@ async function prepare(asset: ImagePicker.ImagePickerAsset, outfit: boolean) {
   const png = asset.mimeType === 'image/png' || asset.mimeType === 'image/webp'
   const { width, height } = asset
   if (Platform.OS === 'web' && (!width || !height)) throw new Error('Unreadable image')
-  const resize = (limit: number) =>
-    manipulateAsync(
-      asset.uri,
-      Math.max(width, height) > limit
-        ? [{ resize: width > height ? { width: limit } : { height: limit } }]
-        : [],
-      { compress: 0.9, base64: true, format: png ? SaveFormat.PNG : SaveFormat.JPEG },
-    )
+  const resize = (limit: number) => encodePhoto(asset.uri, { limit, jpeg: !png }, asset)
   // Keep small items clear while leaving room for JSON under the API's 8 MiB limit.
   // Use the same input pixels in both shopping and wardrobe outfit scans.
   let image = await resize(outfit ? 1200 : 1800)
-  if (image.base64 && image.base64.length > 8_000_000) image = await resize(1200)
-  if (!image.base64 || image.base64.length > 8_000_000) throw new Error('Unreadable image')
+  if (!outfit && image.uri.length > 8_000_000) image = await resize(1200)
+  if (image.uri.length > 8_000_000) throw new Error('Unreadable image')
   return {
-    original: 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + image.base64,
+    original: image.uri,
     size: { width: image.width, height: image.height },
   }
 }
@@ -48,11 +42,9 @@ export async function scanWardrobe(
   if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
     throw new Error('Allow camera access in settings or choose a photo instead.')
-  const result = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({
-    mediaTypes: ['images'],
-    quality: 1,
-    cameraType: ImagePicker.CameraType.back,
-  })
+  const result = camera
+    ? await takeStillPhoto()
+    : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
   if (result.canceled) return
   const asset = result.assets[0]
   try {

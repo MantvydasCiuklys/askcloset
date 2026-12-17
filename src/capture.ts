@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
+import { takeStillPhoto } from './stillCamera'
+import { encodePhoto } from './encodePhoto'
 import * as Crypto from 'expo-crypto'
 import { regionCaptures, type Region } from './scan'
 import { api, analyzePhoto, recognizedPhoto, type Recognition, requirePhotoAccount } from './service'
@@ -52,11 +53,9 @@ export async function capture(
   if (!requirePhotoAccount()) return
   if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
     throw new Error('Allow camera access in settings or choose a photo instead.')
-  const result = await (camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({
-    mediaTypes: ['images'],
-    quality: 1,
-    cameraType: ImagePicker.CameraType.back,
-  })
+  const result = camera
+    ? await takeStillPhoto(signal)
+    : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
   if (result.canceled) return
   start()
   const asset = result.assets[0]
@@ -123,16 +122,8 @@ export async function captureFile(
 ): Promise<Capture> {
   const uri = URL.createObjectURL(file)
   try {
-    const image = new window.Image()
-    image.src = uri
-    await image.decode()
     return await identify(
-      {
-        uri,
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-        mimeType: file.type,
-      },
+      { uri, width: 0, height: 0, mimeType: file.type },
       preview,
       true,
       () => !signal?.aborted,
@@ -152,16 +143,10 @@ async function identify(
   check?: BatchCheck,
 ): Promise<Capture> {
   if (active && !active()) throw new Error('Selection cancelled')
-  const max = Math.max(a.width, a.height)
   const png = a.mimeType === 'image/png' || a.mimeType === 'image/webp'
-  const image = await manipulateAsync(
-    a.uri,
-    max > 1200 ? [{ resize: a.width > a.height ? { width: 1200 } : { height: 1200 } }] : [],
-    { compress: 0.9, base64: true, format: png ? SaveFormat.PNG : SaveFormat.JPEG },
-  )
-  if (!image.base64 || !image.width || !image.height) throw new Error('Unreadable image')
+  const image = await encodePhoto(a.uri, { limit: 1200, jpeg: !png }, a)
   if (active && !active()) throw new Error('Selection cancelled')
-  const original = 'data:image/' + (png ? 'png' : 'jpeg') + ';base64,' + image.base64
+  const original = image.uri
   preview?.(original)
   const size = { width: image.width, height: image.height }
   return check ? check(original, size) : identifyPhoto(original, size, auto, signal)
@@ -242,15 +227,7 @@ export function canCrop(shot?: Capture): shot is Capture & { size: Size } {
 export async function uprightLayers(source: Capture) {
   const { upright, cutout, crop, isolation } = source
   if (!upright || !cutout) throw new Error('Missing rotation or cutout')
-  const rotate = async (uri: string) => {
-    const result = await manipulateAsync(uri, [{ rotate: upright * 90 }], {
-      format: SaveFormat.PNG,
-      base64: true,
-      compress: 1,
-    })
-    if (!result.base64) throw new Error('Could not rotate photo')
-    return 'data:image/png;base64,' + result.base64
-  }
+  const rotate = async (uri: string) => (await encodePhoto(uri, { turns: upright })).uri
   const mask = await rotate(cutout)
   // A worn garment has no background layer. Never reopen the person's photo.
   const background = source.cutoutOnly ? cutout : (crop?.image ?? source.original)
@@ -280,14 +257,7 @@ export async function reanalyzeCrop(
   if (full && source.cutoutOnly) throw new Error('Frame one item first')
   let image = source.original
   if (!full || turns) {
-    const edits = [...(full ? [] : [{ crop }]), ...(turns ? [{ rotate: 90 * turns }] : [])]
-    const result = await manipulateAsync(source.original, edits, {
-      format: SaveFormat.PNG,
-      base64: true,
-      compress: 1,
-    })
-    if (!result.base64) throw new Error('Empty crop')
-    image = 'data:image/png;base64,' + result.base64
+    image = (await encodePhoto(source.original, { crop: full ? undefined : crop, turns })).uri
   }
   if (manual) {
     if (source.cutoutOnly || full) throw new Error('Frame one item first')
