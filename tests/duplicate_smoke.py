@@ -10,7 +10,8 @@ def run(browser):
     page.set_default_timeout(10000)
     page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
     photo = (Path(__file__).resolve().parents[1] / "assets/items/shirt.webp").read_bytes()
-    errors, uploads = [], []
+    errors, uploads, analyses = [], [], []
+    page.on("request", lambda r: analyses.append(r) if r.url.endswith("/api/analyze") else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda r: uploads.append(r) if r.url.endswith("/api/photos") and r.method == "POST" else None)
 
@@ -20,7 +21,7 @@ def run(browser):
     def choose(count):
         tap("Add item")
         with page.expect_file_chooser() as picker:
-            tap("Add multiple photos")
+            tap("Choose photo")
         picker.value.set_files([
             {"name": f"same-{i}.webp", "mimeType": "image/webp", "buffer": photo}
             for i in range(count)
@@ -28,6 +29,7 @@ def run(browser):
         expect(page.get_by_text("Review photos", exact=True)).to_be_visible(timeout=60000)
 
     choose(2)
+    assert len(analyses) == 1, "identical photos should only be analyzed once"
     expect(page.get_by_text("Same photo as item 1", exact=True)).to_be_visible()
     expect(page.get_by_text("1 of 2 selected", exact=True)).to_be_visible()
     if os.getenv("CAPTURE"):
@@ -45,12 +47,14 @@ def run(browser):
 
     page.reload()
     choose(1)
+    assert len(analyses) == 2, "each new batch requests a fresh analysis"
     expect(page.get_by_text("Same photo as Work shirt in your wardrobe", exact=True)).to_be_visible()
     expect(page.get_by_text("0 of 1 selected", exact=True)).to_be_visible()
     tap("Include photo 1")
     expect(page.get_by_role("button", name="Add 1 item", exact=True)).to_be_enabled()
     assert len(uploads) == 1
     tap("Close")
+    tap("Discard changes")
     tap("Add item")
     with page.expect_file_chooser() as picker:
         tap("Choose photo")

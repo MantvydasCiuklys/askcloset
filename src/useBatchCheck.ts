@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import * as Crypto from 'expo-crypto'
+import { reuseBatchRecognition } from './batchRecognition'
 import { identifyPhoto, unrecognizedPhoto, type BatchCheck } from './capture'
 
 export type Resume = (choice: 'retry' | 'manual') => void
@@ -28,7 +30,7 @@ export function useBatchCheck() {
         offer(() => proceed)
       })
     }
-    return async (original, size) => {
+    const recognize: BatchCheck = async (original, size) => {
       while (!signal.aborted) {
         if (manual) return unrecognizedPhoto(original, size, 'service')
         const shot = await identifyPhoto(original, size, true, signal)
@@ -42,6 +44,7 @@ export function useBatchCheck() {
       }
       throw new Error('Import cancelled')
     }
+    return reuseBatchRecognition(recognize, () => Crypto.randomUUID(), signal)
   }
   function cancel() {
     pending.current?.abort()

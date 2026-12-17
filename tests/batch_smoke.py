@@ -27,7 +27,7 @@ def run(browser, width):
         tap("Add item")
         shot("picker")
         with page.expect_file_chooser() as picker:
-            tap("Add multiple photos")
+            tap("Choose photo")
         assert picker.value.is_multiple()
         folder = Path(__file__).resolve().parents[1] / "assets" / "items"
         picker.value.set_files([folder / f"{name}.webp" for name in ("shirt", "jeans", "sneakers")])
