@@ -2,7 +2,10 @@
 <html lang="%LANG_ISO_CODE%">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>%WEB_TITLE% — Shopping Assistant &amp; Personal Stylist</title>
     <meta name="apple-mobile-web-app-title" content="AskCloset" />
     <link rel="manifest" href="/manifest.json" />
@@ -23,10 +26,174 @@
       }
       body {
         overflow: hidden;
+        background: #fff;
+        color: #281f31;
+        -webkit-text-size-adjust: 100%;
+        -webkit-font-smoothing: antialiased;
+        accent-color: #7244b3;
+      }
+      :is(
+        [role='button'],
+        button,
+        a,
+        select,
+        input[type='checkbox'],
+        input[type='range']
+      ):focus-visible {
+        outline: 3px solid #7244b3;
+        outline-offset: 2px;
+        scroll-margin-block: 12px;
+      }
+      input,
+      textarea {
+        caret-color: #7244b3;
+        scroll-margin-block: 16px;
+      }
+      input[type='range'] {
+        border-radius: 12px;
+      }
+      input[type='range']:focus-visible {
+        outline: 2px solid #7244b3;
+        outline-offset: -2px;
+      }
+      input:focus,
+      textarea:focus {
+        outline-color: #7244b3;
+      }
+      /* These fields already draw the focus ring on their outer border. */
+      [data-focus-border='true'] input:focus,
+      input[data-focus-border='true']:focus {
+        outline: none;
+      }
+      ::selection {
+        color: #281f31;
+        background: #e4d6fa;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        @keyframes sheet-appear {
+          from {
+            opacity: 0;
+          }
+        }
+        [data-sheet='true'] {
+          animation: sheet-appear 145ms ease-out;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [role='button'] {
+          transition: none !important;
+        }
       }
       #root {
         display: flex;
         flex: 1;
+      }
+      .choice {
+        min-width: 0;
+        flex: 1;
+        font-size: 14px;
+        color: #56505f;
+        display: grid;
+        gap: 7px;
+        grid-template-columns: minmax(0, 1fr);
+        container-type: inline-size;
+      }
+      .choice-field {
+        position: relative;
+        display: flex;
+        align-items: center;
+        color: #281f31;
+      }
+      .choice-field > svg {
+        position: absolute;
+        left: 13px;
+        pointer-events: none;
+      }
+      .choice-field > svg:last-child {
+        right: 12px;
+        left: auto;
+      }
+      .choice select {
+        appearance: none;
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+        font-size: 16px;
+        min-width: 0;
+        width: 100%;
+        min-height: 48px;
+        padding: 8px 31px 8px 39px;
+        border: 1px solid #dbd8df;
+        background: #fff;
+        border-radius: 13px;
+        text-overflow: ellipsis;
+        transition: border-color 130ms;
+      }
+      .choice select:hover {
+        border-color: #b6a4ca;
+      }
+      .choice select:focus {
+        border-color: #7244b3;
+      }
+      @container (max-width: 163px) {
+        .choice-field > svg:first-child {
+          display: none;
+        }
+        .choice-field select {
+          padding-left: 12px;
+        }
+      }
+      @container (max-width: 135px) {
+        .choice-field select {
+          padding-inline: 8px 23px;
+        }
+        .choice-field > svg:last-child {
+          right: 6px;
+        }
+      }
+      @media (hover: hover) and (pointer: fine) {
+        @supports (appearance: base-select) {
+          .choice select,
+          .choice select::picker(select) {
+            appearance: base-select;
+            font-size: 15px;
+          }
+          .choice select::picker(select) {
+            padding: 5px;
+            margin-block: 5px;
+            min-width: max(172px, anchor-size(width));
+            max-height: min(390px, 52dvh);
+            background: #fff;
+            border: 1px solid #e6e2eb;
+            box-shadow: 0 10px 28px rgba(40, 31, 49, 0.12);
+            border-radius: 16px;
+            overscroll-behavior: contain;
+          }
+          .choice select::picker-icon {
+            display: none;
+          }
+          .choice option {
+            box-sizing: border-box;
+            color: #281f31;
+            min-height: 42px;
+            padding: 8px 11px;
+            line-height: 20px;
+            border-radius: 10px;
+            cursor: pointer;
+          }
+          .choice option:hover,
+          .choice option:focus-visible {
+            background: #f6f5f3;
+          }
+          .choice option:checked {
+            background: #f1ecfc;
+            color: #6435a8;
+          }
+          .choice option::checkmark {
+            order: 1;
+            margin-left: auto;
+          }
+        }
       }
     </style>
   </head>

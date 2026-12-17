@@ -27,10 +27,13 @@ import {
 } from 'react-native'
 import { Svg, Path, Circle, G, Defs, Filter, FeColorMatrix, Image as SvgImage } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useReducedMotion } from './motion'
+import { useSheetViewport } from './sheetViewport'
+import { DismissContext, type DismissGuard } from './sheetDismiss'
+export { useSheetDismiss, useUnsavedSheet } from './sheetDismiss'
 import { tintFor } from './basicColors'
 import {
   Check,
-  ChevronDown,
   CloudRain,
   CloudSnow,
   Cloud,
@@ -62,6 +65,7 @@ export function T({
   f = 'r',
   style,
   lines,
+  heading,
 }: {
   children?: ReactNode
   size?: number
@@ -69,9 +73,11 @@ export function T({
   f?: keyof typeof font
   style?: StyleProp<TextStyle>
   lines?: number
+  heading?: boolean
 }) {
   return (
     <Text
+      accessibilityRole={heading ? 'header' : undefined}
       numberOfLines={lines}
       style={[
         {
@@ -96,14 +102,31 @@ type Control = {
   disabled?: boolean
   hover?: ViewStyle
   selected?: boolean
+  ref?: React.Ref<React.ElementRef<typeof Pressable>>
+  hitSlop?: number
+  hint?: string
 }
-export function Tap({ on, label, children, style, disabled, hover, selected }: Control) {
+export function Tap({
+  on,
+  label,
+  children,
+  style,
+  disabled,
+  hover,
+  selected,
+  hitSlop,
+  hint,
+  ref,
+}: Control) {
   const [over, set] = useState(false)
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled, selected }}
+      accessibilityHint={hint}
+      hitSlop={hitSlop}
+      accessibilityState={{ disabled, selected: Platform.OS === 'web' ? undefined : selected }}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}
       disabled={disabled}
       onHoverIn={() => set(true)}
@@ -144,7 +167,10 @@ export function Action({
   style?: StyleProp<ViewStyle>
   danger?: boolean
 }) {
-  const color = danger ? '#a13737' : secondary ? ink : 'white'
+  const color = secondary ? (danger ? '#a13737' : ink) : 'white'
+  // Custom heights are the minimum touch area. Let long copy or larger
+  // system text wrap naturally instead of clipping the second line.
+  const { height = 50, ...override } = StyleSheet.flatten(style) ?? {}
   return (
     <Tap
       on={on}
@@ -155,16 +181,19 @@ export function Action({
         center,
         {
           gap: 9,
-          height: 50,
+          minHeight: height,
+          paddingVertical: 5,
           borderRadius: 14,
-          backgroundColor: secondary ? 'white' : ink,
+          backgroundColor: secondary ? 'white' : danger ? '#9a303e' : ink,
           borderWidth: secondary ? 1 : 0,
           borderColor: line,
           paddingHorizontal: 17,
         },
-        style,
+        override,
       ]}
-      hover={{ backgroundColor: secondary ? tile : '#433351' }}
+      hover={{
+        backgroundColor: secondary ? (danger ? '#fff1f1' : tile) : danger ? '#842837' : '#433351',
+      }}
     >
       {I && <I size={19} color={color} strokeWidth={1.8} />}
       <T size={15} f="s" color={color} style={{ textAlign: 'center', flexShrink: 1 }}>
@@ -200,6 +229,7 @@ export function Round({
       label={label}
       on={on}
       selected={active}
+      hitSlop={Math.max(0, (44 - size) / 2)}
       hover={{ backgroundColor: active ? '#e4d7f8' : '#f3f2f5' }}
       style={[
         center,
@@ -224,35 +254,49 @@ export function Field({
   on,
   text,
   numeric = false,
+  submit,
+  maxLength = 70,
 }: {
   label: string
   value: string
   on: (v: string) => void
   text?: string
   numeric?: boolean
+  submit?: () => void
+  maxLength?: number
 }) {
+  const [focused, focus] = useState(false)
   return (
     <View style={{ gap: 7, flexGrow: 1, flexShrink: 1 }}>
       <T size={14} f="s">
         {label}
       </T>
       <TextInput
+        {...(Platform.OS === 'web' && { dataSet: { focusBorder: 'true' } })}
         accessibilityLabel={label}
         value={value}
         onChangeText={on}
         placeholder={text}
         keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
-        placeholderTextColor="#97949b"
-        maxLength={70}
+        placeholderTextColor={muted}
+        selectionColor={accent}
+        maxLength={maxLength}
+        onFocus={() => focus(true)}
+        onBlur={() => focus(false)}
+        onSubmitEditing={submit}
+        returnKeyType={submit ? 'done' : undefined}
         style={{
           fontFamily: font.r,
           fontSize: 16,
           color: ink,
           borderRadius: 12,
-          borderColor: '#dedde0',
-          borderWidth: 1,
-          height: 47,
-          paddingHorizontal: 14,
+          backgroundColor: paper,
+          borderColor: focused ? accent : '#d7d4da',
+          borderWidth: focused ? 2 : 1,
+          minHeight: 48,
+          paddingVertical: focused ? 9 : 10,
+          paddingHorizontal: focused ? 13 : 14,
+          ...(Platform.OS === 'web' && { outlineWidth: 0 }),
         }}
       />
     </View>
@@ -279,7 +323,8 @@ export function Tags({
             center,
             {
               paddingHorizontal: 15,
-              height: 38,
+              minHeight: 42,
+              paddingVertical: 6,
               borderRadius: 30,
               borderWidth: 1,
               borderColor: active === name ? ink : line,
@@ -292,49 +337,6 @@ export function Tags({
           </T>
         </Tap>
       ))}
-    </View>
-  )
-}
-export function Selector({
-  name,
-  value,
-  on,
-  icon: I,
-  small,
-}: {
-  name: string
-  value: string
-  on: () => void
-  icon: LucideIcon
-  small?: boolean
-}) {
-  return (
-    <View style={{ flex: 1, gap: 8 }}>
-      <T size={14} f="m" color="#57555b">
-        {name}
-      </T>
-      <Tap
-        on={on}
-        label={name + ', ' + value}
-        style={[
-          spread,
-          {
-            height: 48,
-            borderColor: '#dfdde1',
-            borderWidth: 1,
-            borderRadius: 13,
-            paddingHorizontal: small ? 10 : 15,
-            gap: 6,
-          },
-        ]}
-        hover={{ borderColor: '#b9aacb', backgroundColor: '#fcfaff' }}
-      >
-        <I size={18} color={ink} strokeWidth={1.7} />
-        <T lines={1} size={small ? 14 : 15} f="m" style={{ flex: 1, marginLeft: small ? 0 : 3 }}>
-          {value}
-        </T>
-        <ChevronDown size={16} color={ink} />
-      </Tap>
     </View>
   )
 }
@@ -354,7 +356,8 @@ export function Choice({
           key={v}
           label={v}
           on={() => on(v)}
-          hover={{ backgroundColor: tile }}
+          selected={v === value}
+          hover={{ backgroundColor: v === value ? '#e8dff8' : tile }}
           style={[
             spread,
             { padding: 15, borderRadius: 12, backgroundColor: v === value ? lilac : 'white' },
@@ -371,8 +374,20 @@ export function Choice({
 }
 const SheetScroll = createContext<{
   ref: React.RefObject<ScrollView | null>
+  resize: (width?: number) => void
   y: number
 } | null>(null)
+
+// Let just the active step expand on a tablet. A detail editor that replaces
+// a multi-column review inherits the original sheet width again.
+export function useSheetWidth(width?: number) {
+  const scroll = useContext(SheetScroll)
+  useLayoutEffect(() => {
+    if (!scroll || !width) return
+    scroll.resize(width)
+    return () => scroll.resize()
+  }, [scroll, width])
+}
 
 // A multi-step sheet shares one scroll view. Start a new step at its heading,
 // then restore the list position when returning from a detail editor.
@@ -421,11 +436,34 @@ export function Sheet({
 }) {
   const { width: w, height: h } = useWindowDimensions()
   const [footer, setFooter] = useState<ReactNode>(null)
-  const [scroll] = useState(() => ({ ref: React.createRef<ScrollView>(), y: 0 }))
+  const [stepWidth, resize] = useState<number>()
+  const [scroll] = useState(() => ({ ref: React.createRef<ScrollView>(), y: 0, resize }))
   const safe = useSafeAreaInsets()
   const mobile = w < 600
+  const pad = w < 360 ? 16 : mobile ? 20 : 24
+  const viewport = useSheetViewport(h)
+  const height = h - viewport.top - viewport.bottom
+  const short = height < 510
+  const reduced = useReducedMotion()
+  const bottom = mobile && !viewport.bottom ? safe.bottom : 0
+  const [confirmation, confirm] = useState<DismissGuard['draft']>()
+  const [guard] = useState<DismissGuard>(() => ({ confirm }))
+  function requestClose() {
+    if (confirmation) return confirm(undefined)
+    if (guard.back) return guard.back()
+    if (guard.draft) return confirm(guard.draft)
+    close()
+  }
   return (
-    <Modal transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+    <Modal
+      transparent
+      accessibilityLabel={title}
+      // RN Web activates the dialog only after its built-in fade ends.
+      // Animate the panel itself so Escape belongs to the top sheet immediately.
+      animationType={Platform.OS === 'web' || reduced ? 'none' : 'fade'}
+      onRequestClose={requestClose}
+      statusBarTranslucent
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[
@@ -433,15 +471,29 @@ export function Sheet({
           {
             flex: 1,
             justifyContent: mobile ? 'flex-end' : 'center',
-            backgroundColor: 'rgba(30,26,38,.36)',
+            paddingTop: viewport.top,
+            paddingBottom: viewport.bottom,
+            backgroundColor: 'rgba(28,19,39,.4)',
           },
         ]}
       >
-        <Pressable accessibilityLabel="Dismiss" onPress={close} style={StyleSheet.absoluteFill} />
+        {Platform.OS === 'web' ? (
+          // A focusable backdrop becomes the dialog's first tab stop in RN Web.
+          <div aria-hidden="true" style={{ position: 'absolute', inset: 0 }} onClick={requestClose} />
+        ) : (
+          <Pressable accessible={false} onPress={requestClose} style={StyleSheet.absoluteFill} />
+        )}
         <View
+          {...(Platform.OS === 'web' && { dataSet: { sheet: 'true' } })}
+          accessibilityViewIsModal
+          onAccessibilityEscape={requestClose}
           style={{
-            width: mobile ? w : Math.min(width, w - 48),
-            maxHeight: h * 0.91,
+            width: mobile ? w : Math.min(stepWidth ?? width, w - 48 - safe.left - safe.right),
+            flexShrink: 1,
+            maxHeight: Math.max(
+              0,
+              height - Math.max(short ? 8 : 24, safe.top) - (mobile ? 0 : short ? 8 : 24),
+            ),
             borderRadius: 25,
             borderBottomLeftRadius: mobile ? 0 : 25,
             borderBottomRightRadius: mobile ? 0 : 25,
@@ -449,11 +501,34 @@ export function Sheet({
             overflow: 'hidden',
           }}
         >
-          <View style={[spread, { paddingTop: 22, paddingHorizontal: 24, paddingBottom: 16, gap: 10 }]}>
-            <T f="h" lines={2} size={26} style={{ flexShrink: 1 }}>
+          <View
+            style={[
+              spread,
+              {
+                paddingTop: short ? 8 : mobile ? 15 : 19,
+                paddingHorizontal: pad,
+                paddingBottom: short ? 6 : 12,
+                gap: 10,
+              },
+            ]}
+          >
+            <T
+              heading
+              f="h"
+              lines={2}
+              size={short || w < 360 ? 22 : mobile ? 24 : 27}
+              style={{ flexShrink: 1 }}
+            >
               {title}
             </T>
-            <Round icon={X} size={34} on={close} label="Close" plain style={{ backgroundColor: tile }} />
+            <Round
+              icon={X}
+              size={short ? 40 : 44}
+              on={requestClose}
+              label="Close"
+              plain
+              style={{ backgroundColor: tile }}
+            />
           </View>
           <ScrollView
             ref={scroll.ref}
@@ -462,23 +537,27 @@ export function Sheet({
               scroll.y = Math.max(0, event.nativeEvent.contentOffset.y)
             }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            automaticallyAdjustKeyboardInsets={false}
             contentContainerStyle={{
-              paddingHorizontal: 24,
-              paddingBottom: footer ? 12 : mobile ? 40 : 26,
+              paddingHorizontal: pad,
+              paddingBottom: footer ? 14 : bottom + (short ? 14 : 24),
               paddingTop: 4,
-              gap: 18,
+              gap: short ? 13 : 18,
             }}
           >
             <SheetScroll.Provider value={scroll}>
-              <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>
+              <DismissContext.Provider value={guard}>
+                <FooterSlot.Provider value={setFooter}>{children}</FooterSlot.Provider>
+              </DismissContext.Provider>
             </SheetScroll.Provider>
           </ScrollView>
           {!!footer && (
             <View
               style={{
-                paddingHorizontal: 24,
-                paddingTop: 16,
-                paddingBottom: 18 + (mobile ? safe.bottom : 0),
+                paddingHorizontal: pad,
+                paddingTop: short ? 8 : 14,
+                paddingBottom: (short ? 8 : 16) + bottom,
                 borderTopWidth: 1,
                 borderColor: line,
                 backgroundColor: paper,
@@ -489,6 +568,24 @@ export function Sheet({
           )}
         </View>
       </KeyboardAvoidingView>
+      {confirmation && (
+        <Sheet title="Discard changes?" close={() => confirm(undefined)} width={408}>
+          <T color={muted} style={{ lineHeight: 22 }}>
+            You’ll lose {confirmation.what}. Your saved wardrobe will stay as it is.
+          </T>
+          <Action label="Keep editing" on={() => confirm(undefined)} />
+          <Action
+            label="Discard changes"
+            secondary
+            danger
+            on={() => {
+              confirm(undefined)
+              if (confirmation.discard) confirmation.discard()
+              else close()
+            }}
+          />
+        </Sheet>
+      )}
     </Modal>
   )
 }

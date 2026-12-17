@@ -69,10 +69,10 @@ def run(browser, width):
         planned = persist(re.compile("^Plan for "))
         assert list(planned["plan"].values()) == [look]
 
-        tap("Occasion, Everyday")
-        persist("Work")
-        tap("Style, Any style")
-        tap("Classic")
+        with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/api/state")) as state:
+            page.get_by_role("combobox", name="Occasion").select_option("Work")
+        assert state.value.ok and state.value.request.post_data_json["occasion"] == "Work"
+        page.get_by_role("combobox", name="Style").select_option("Classic")
         tap("Change weather")
         tap("Rainy")
         persist("Apply conditions")

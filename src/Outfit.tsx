@@ -23,7 +23,20 @@ import {
   ThumbsUp,
   X,
 } from 'lucide-react-native'
-import { Piece, Data, Look, Style, partOf, keyFor, localDate } from './stylist'
+import {
+  Piece,
+  Data,
+  Look,
+  Style,
+  type Occasion,
+  occasions,
+  styles,
+  partOf,
+  keyFor,
+  localDate,
+} from './stylist'
+import { ChoiceField } from './ChoiceField'
+import { useReducedMotion } from './motion'
 import { wasWorn, wearOf } from './wear'
 import {
   Tap,
@@ -31,7 +44,6 @@ import {
   Photo,
   Round,
   Action,
-  Selector,
   ink,
   muted,
   accent,
@@ -209,7 +221,9 @@ type TodayProps = KeepControls & {
   rate: (n: number) => void
   save: () => void
   wear?: () => void
-  open: (what: 'look' | 'occasion' | 'style' | 'plan') => void
+  open: (what: 'look' | 'plan') => void
+  chooseOccasion: (value: Occasion) => void
+  chooseStyle: (value: Style) => void
   unpin: () => void
   onItem: (p: Piece) => void
 }
@@ -306,15 +320,22 @@ export function DailyCard(props: TodayProps) {
     small = w < 600,
     narrow = w < 1120
   const arrow = small ? 32 : 40
+  const reduced = useReducedMotion()
   const transition = useRef(new Animated.Value(1)).current
   useEffect(() => {
+    if (reduced) {
+      transition.setValue(1)
+      return
+    }
     transition.setValue(0.65)
-    Animated.timing(transition, {
+    const animation = Animated.timing(transition, {
       toValue: 1,
       duration: 260,
       useNativeDriver: Platform.OS !== 'web',
-    }).start()
-  }, [key])
+    })
+    animation.start()
+    return () => animation.stop()
+  }, [key, reduced, transition])
   function move(delta: number) {
     setIndex((index + delta + looks.length) % looks.length)
   }
@@ -328,15 +349,21 @@ export function DailyCard(props: TodayProps) {
   const plannedToday = today && keyFor(today) === key
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
   const preferences = (
-    <View style={[row, { gap: 14, marginTop: small ? 16 : 17 }]}>
-      <Selector
+    <View style={[row, { gap: small ? 10 : 14, marginTop: small ? 12 : 17 }]}>
+      <ChoiceField
         name="Occasion"
         value={data.occasion}
+        list={occasions}
         icon={CalendarIcon}
-        on={() => open('occasion')}
-        small={narrow}
+        onChange={props.chooseOccasion}
       />
-      <Selector name="Style" value={props.style} icon={Shirt} on={() => open('style')} small={narrow} />
+      <ChoiceField
+        name="Style"
+        value={props.style}
+        list={styles}
+        icon={Shirt}
+        onChange={props.chooseStyle}
+      />
     </View>
   )
   const plan = (
