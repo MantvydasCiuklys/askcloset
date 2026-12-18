@@ -520,9 +520,11 @@ export function Clothes({
               {sample ? 'Sample wardrobe' : onAll ? 'Recently added' : 'My wardrobe'}
             </T>
             {!onAll && (
-              <T color={muted} size={small ? 13 : 14}>
-                {count}
-              </T>
+              <View accessibilityLiveRegion="polite">
+                <T color={muted} size={small ? 13 : 14}>
+                  {count}
+                </T>
+              </View>
             )}
           </View>
           {onAll ? (

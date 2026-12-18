@@ -107,6 +107,7 @@ type Control = {
   ref?: React.Ref<React.ElementRef<typeof Pressable>>
   hitSlop?: number
   hint?: string
+  describedBy?: string
 }
 export function Tap({
   on,
@@ -118,6 +119,7 @@ export function Tap({
   selected,
   hitSlop,
   hint,
+  describedBy,
   ref,
 }: Control) {
   const [over, set] = useState(false)
@@ -127,6 +129,7 @@ export function Tap({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
+      aria-describedby={describedBy}
       hitSlop={hitSlop}
       accessibilityState={{ disabled, selected: Platform.OS === 'web' ? undefined : selected }}
       aria-pressed={Platform.OS === 'web' ? selected : undefined}

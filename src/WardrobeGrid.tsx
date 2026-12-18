@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { Platform, TextInput, View, useWindowDimensions } from 'react-native'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AccessibilityInfo, Platform, TextInput, View, useWindowDimensions } from 'react-native'
 import { Box, Check, ChevronDown, Plus, Search, WashingMachine, X } from 'lucide-react-native'
 import type { Piece } from './stylist'
 import { searchWardrobe } from './wardrobeFilters'
@@ -32,6 +32,7 @@ export function WardrobeSearch({
   label?: string
 }) {
   const [focus, setFocus] = useState(false)
+  const field = useRef<TextInput>(null)
   return (
     <View
       style={[
@@ -52,6 +53,7 @@ export function WardrobeSearch({
     >
       <Search color={focus ? accent : muted} size={17} />
       <TextInput
+        ref={field}
         {...(Platform.OS === 'web' && { dataSet: { focusBorder: 'true' } })}
         placeholder={label}
         accessibilityLabel={label}
@@ -78,7 +80,11 @@ export function WardrobeSearch({
           icon={X}
           size={34}
           glyph={15}
-          on={() => change('')}
+          on={() => {
+            change('')
+            if (Platform.OS === 'web' && document.activeElement?.matches(':focus-visible'))
+              field.current?.focus()
+          }}
           label="Clear search"
           plain
           style={{ backgroundColor: tile }}
@@ -103,174 +109,68 @@ export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd
   const small = width < 600
   const compact = !!selection || (small && columns >= 3)
   const gap = compact ? 10 : small ? 13 : 18
-  // The parent already scrolls. Mount a bounded number of photos here rather
-  // than requesting the entire closet each time the user opens a tab.
-  const [pages, setPages] = useState(1)
-  useEffect(() => setPages(1), [pageKey])
+  // The parent already scrolls. A new filter starts on page one even in
+  // its first render, before the old expansion state has been cleared.
+  const [expanded, setExpanded] = useState<{ key?: string; pages: number }>()
+  useEffect(() => setExpanded(undefined), [pageKey])
+  const pages = expanded && expanded.key === pageKey ? expanded.pages : 1
   const pageSize = Math.ceil(24 / columns) * columns
-  const shown = items.slice(0, pageSize * pages)
-  const more = items.length - shown.length
+  const shown = Math.min(items.length, pageSize * pages)
+  const more = items.length - shown
+  const description = useId()
+  const status =
+    Platform.OS === 'web' && !selection && items.some((item) => item.laundry) ? description : undefined
+  const first = useRef<View>(null)
+  const follow = useRef(false)
+  const press = useRef(onItem)
+  useLayoutEffect(() => {
+    // Tiles keep a stable handler even when the current selection changes.
+    press.current = onItem
+    if (!follow.current) return
+    follow.current = false
+    if (!first.current) return
+    if (Platform.OS === 'web') first.current.focus()
+    else AccessibilityInfo.sendAccessibilityEvent(first.current, 'focus')
+  })
   return (
     <View style={{ gap: gap + 5 }}>
-      {Array.from({ length: Math.ceil(shown.length / columns) }, (_, i) => (
-        <View key={i} style={{ flexDirection: 'row', gap }}>
-          {Array.from({ length: columns }, (_, j) => {
-            const index = i * columns + j
-            const item = shown[index]
-            if (onAdd && index === items.length)
-              return (
-                <Tap key="add" label="Add another piece" on={onAdd} style={{ flex: 1 }}>
-                  <View
-                    style={[
-                      center,
-                      {
-                        width: '100%',
-                        aspectRatio: compact ? 1 : 0.96,
-                        gap: 8,
-                        borderRadius: small ? 14 : 18,
-                        borderColor: '#c9badf',
-                        borderWidth: 1.5,
-                        borderStyle: 'dashed',
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        center,
-                        { borderRadius: 22, height: 39, width: 39, backgroundColor: lilac },
-                      ]}
-                    >
-                      <Plus size={19} color={accent} />
-                    </View>
-                    <T size={14} f="m" color={accent}>
-                      Add more
-                    </T>
-                  </View>
-                </Tap>
-              )
-            if (!item) return <View key={'gap' + j} style={{ flex: 1 }} />
-            const active = selection?.has(item.id)
-            return (
-              <Tap
-                key={item.id}
-                on={() => onItem(item)}
-                label={selection ? (active ? 'Deselect ' : 'Select ') + item.name : item.name}
-                selected={active}
-                style={{ flex: 1, gap: 7 }}
-                hover={{ transform: [{ translateY: -3 }] }}
-              >
-                <View
-                  style={[
-                    center,
-                    {
-                      backgroundColor: active ? lilac : tile,
-                      borderColor: active ? accent : 'transparent',
-                      borderWidth: 1.5,
-                      aspectRatio: preview || compact ? 1 : 0.96,
-                      width: '100%',
-                      borderRadius: small || selection ? 14 : 18,
-                      padding: selection ? '14%' : '11%',
-                    },
-                  ]}
-                >
-                  <Photo thumbnail item={item} shadow={!preview} />
-                  {!selection && !!item.modelId && Platform.OS === 'web' && (
-                    <View
-                      style={[
-                        row,
-                        {
-                          position: 'absolute',
-                          left: 5,
-                          top: 6,
-                          gap: 3,
-                          borderRadius: 15,
-                          paddingHorizontal: 7,
-                          paddingVertical: 5,
-                          backgroundColor: 'white',
-                        },
-                      ]}
-                    >
-                      <Box size={14} color={accent} />
-                      {!compact && (
-                        <T f="s" size={12} color={accent}>
-                          3D
-                        </T>
-                      )}
-                    </View>
-                  )}
-                  {!!selection && (
-                    <View
-                      style={[
-                        center,
-                        {
-                          position: 'absolute',
-                          top: 6,
-                          right: 6,
-                          width: 23,
-                          height: 23,
-                          borderRadius: 14,
-                          backgroundColor: active ? accent : 'white',
-                          borderColor: active ? accent : '#c9c4ce',
-                          borderWidth: 1,
-                        },
-                      ]}
-                    >
-                      {active && <Check size={15} strokeWidth={2.5} color="white" />}
-                    </View>
-                  )}
-                  {!selection && item.laundry && (
-                    <View
-                      style={[
-                        center,
-                        {
-                          position: 'absolute',
-                          top: 7,
-                          right: 7,
-                          borderRadius: 20,
-                          width: compact ? 26 : 31,
-                          height: compact ? 26 : 31,
-                          backgroundColor: 'white',
-                        },
-                      ]}
-                    >
-                      <WashingMachine size={compact ? 14 : 17} color={accent} />
-                    </View>
-                  )}
-                </View>
-                {!preview && (
-                  <View style={{ gap: 2, paddingHorizontal: 2 }}>
-                    <T
-                      lines={compact ? 2 : 1}
-                      size={compact ? 13 : 15}
-                      f="m"
-                      color={active ? accent : ink}
-                    >
-                      {item.name}
-                    </T>
-                    {!compact && (
-                      <T size={13} color={item.laundry ? accent : muted}>
-                        {item.laundry
-                          ? 'In laundry'
-                          : item.template
-                            ? 'Basic · ' + item.category
-                            : item.category}
-                      </T>
-                    )}
-                  </View>
-                )}
-              </Tap>
-            )
-          })}
-        </View>
+      {status && (
+        <span hidden id={status}>
+          In laundry
+        </span>
+      )}
+      {Array.from({ length: Math.ceil(shown / pageSize) }, (_, i) => (
+        <WardrobePage
+          key={i}
+          start={i * pageSize}
+          count={Math.min(pageSize, shown - i * pageSize)}
+          first={pages > 1 && i === pages - 1 ? first : undefined}
+          items={items}
+          columns={columns}
+          small={small}
+          compact={compact}
+          gap={gap}
+          status={status}
+          preview={preview}
+          selection={selection}
+          press={press}
+          onAdd={onAdd}
+        />
       ))}
       {more > 0 && (
         <View style={[center, { gap: 6 }]}>
           <T color={muted} size={13}>
-            {shown.length} of {items.length} items
+            {shown} of {items.length} items
           </T>
           <Action
             label={'Show ' + Math.min(more, pageSize) + ' more'}
-            on={() => setPages(pages + 1)}
+            on={() => {
+              // The button moves past the new items. Leave pointer scrolling
+              // alone, but keep keyboard navigation on the first new tile.
+              follow.current =
+                Platform.OS !== 'web' || !!document.activeElement?.matches(':focus-visible')
+              setExpanded({ key: pageKey, pages: pages + 1 })
+            }}
             secondary
             icon={ChevronDown}
             style={{ height: 43 }}
@@ -280,6 +180,211 @@ export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd
     </View>
   )
 }
+
+// Reuse each finished page as the grid grows. Only the last page gets
+// the ref used for keyboard focus.
+const WardrobePage = React.memo(function WardrobePage({
+  start,
+  count,
+  first,
+  items,
+  columns,
+  small,
+  compact,
+  gap,
+  status,
+  preview,
+  selection,
+  press,
+  onAdd,
+}: Omit<GridProps, 'onItem' | 'pageKey'> & {
+  start: number
+  count: number
+  first?: React.Ref<View>
+  small: boolean
+  compact: boolean
+  gap: number
+  status?: string
+  press: React.RefObject<GridProps['onItem']>
+}) {
+  return Array.from({ length: Math.ceil(count / columns) }, (_, i) => (
+    <View key={i} style={{ flexDirection: 'row', gap }}>
+      {Array.from({ length: columns }, (_, j) => {
+        const index = start + i * columns + j
+        const item = items[index]
+        if (onAdd && index === items.length)
+          return (
+            <Tap key="add" label="Add another piece" on={onAdd} style={{ flex: 1 }}>
+              <View
+                style={[
+                  center,
+                  {
+                    width: '100%',
+                    aspectRatio: compact ? 1 : 0.96,
+                    gap: 8,
+                    borderRadius: small ? 14 : 18,
+                    borderColor: '#c9badf',
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                  },
+                ]}
+              >
+                <View
+                  style={[center, { borderRadius: 22, height: 39, width: 39, backgroundColor: lilac }]}
+                >
+                  <Plus size={19} color={accent} />
+                </View>
+                <T size={14} f="m" color={accent}>
+                  Add more
+                </T>
+              </View>
+            </Tap>
+          )
+        if (!item) return <View key={'gap' + j} style={{ flex: 1 }} />
+        return (
+          <WardrobeTile
+            key={item.id}
+            item={item}
+            first={index === start ? first : undefined}
+            onItem={press}
+            active={selection?.has(item.id)}
+            compact={compact}
+            small={small}
+            preview={preview}
+            laundryStatus={item.laundry ? status : undefined}
+          />
+        )
+      })}
+    </View>
+  ))
+})
+
+// A page expansion or single selection should leave the other photos and
+// their SVG filters alone. Pass each tile its own selection state.
+const WardrobeTile = React.memo(function WardrobeTile({
+  item,
+  first,
+  onItem,
+  active,
+  compact,
+  small,
+  preview,
+  laundryStatus,
+}: {
+  item: Piece
+  first?: React.Ref<View>
+  onItem: React.RefObject<GridProps['onItem']>
+  active?: boolean
+  compact: boolean
+  small: boolean
+  preview?: boolean
+  laundryStatus?: string
+}) {
+  const selection = active !== undefined
+  return (
+    <Tap
+      ref={first}
+      on={() => onItem.current(item)}
+      hint={item.laundry && !selection ? 'In laundry' : undefined}
+      describedBy={laundryStatus}
+      label={selection ? (active ? 'Deselect ' : 'Select ') + item.name : item.name}
+      selected={active}
+      style={{ flex: 1, gap: 7 }}
+      hover={{ transform: [{ translateY: -3 }] }}
+    >
+      <View
+        style={[
+          center,
+          {
+            backgroundColor: active ? lilac : tile,
+            borderColor: active ? accent : 'transparent',
+            borderWidth: 1.5,
+            aspectRatio: preview || compact ? 1 : 0.96,
+            width: '100%',
+            borderRadius: small || selection ? 14 : 18,
+            padding: selection ? '14%' : '11%',
+          },
+        ]}
+      >
+        <Photo thumbnail item={item} shadow={!preview} />
+        {!selection && !!item.modelId && Platform.OS === 'web' && (
+          <View
+            style={[
+              row,
+              {
+                position: 'absolute',
+                left: 5,
+                top: 6,
+                gap: 3,
+                borderRadius: 15,
+                paddingHorizontal: 7,
+                paddingVertical: 5,
+                backgroundColor: 'white',
+              },
+            ]}
+          >
+            <Box size={14} color={accent} />
+            {!compact && (
+              <T f="s" size={12} color={accent}>
+                3D
+              </T>
+            )}
+          </View>
+        )}
+        {!!selection && (
+          <View
+            style={[
+              center,
+              {
+                position: 'absolute',
+                top: 6,
+                right: 6,
+                width: 23,
+                height: 23,
+                borderRadius: 14,
+                backgroundColor: active ? accent : 'white',
+                borderColor: active ? accent : '#c9c4ce',
+                borderWidth: 1,
+              },
+            ]}
+          >
+            {active && <Check size={15} strokeWidth={2.5} color="white" />}
+          </View>
+        )}
+        {!selection && item.laundry && (
+          <View
+            style={[
+              center,
+              {
+                position: 'absolute',
+                top: 7,
+                right: 7,
+                borderRadius: 20,
+                width: compact ? 26 : 31,
+                height: compact ? 26 : 31,
+                backgroundColor: 'white',
+              },
+            ]}
+          >
+            <WashingMachine size={compact ? 14 : 17} color={accent} />
+          </View>
+        )}
+      </View>
+      {!preview && (
+        <View style={{ gap: 2, paddingHorizontal: 2 }}>
+          <T lines={compact ? 2 : 1} size={compact ? 13 : 15} f="m" color={active ? accent : ink}>
+            {item.name}
+          </T>
+          {!compact && (
+            <T size={13} color={item.laundry ? accent : muted}>
+              {item.laundry ? 'In laundry' : item.template ? 'Basic · ' + item.category : item.category}
+            </T>
+          )}
+        </View>
+      )}
+    </Tap>
+  )
+})
 
 type LaundryProps = {
   items: Piece[]
@@ -370,9 +475,11 @@ export function LaundrySheet({ items, filtered, restore, onApply, close }: Laund
       {visible.length ? (
         <View style={{ gap: 8 }}>
           <View style={[spread, { gap: 8, flexWrap: 'wrap' }]}>
-            <T size={14} color={muted}>
-              {closeMatches ? 'Close matches' : count + ' selected'}
-            </T>
+            <View accessibilityLiveRegion="polite">
+              <T size={14} color={muted}>
+                {closeMatches ? 'Close matches' : count + ' selected'}
+              </T>
+            </View>
             <Tap
               label={selectedAll ? 'Deselect all matching items' : 'Select all matching items'}
               on={() => select(visible, !selectedAll)}
