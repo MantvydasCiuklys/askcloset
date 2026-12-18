@@ -56,13 +56,32 @@ def run(browser, width, pair, store):
     def tap(name):
         page.get_by_role("button", name=name, exact=True).last.click()
 
+    def analyze(action):
+        # Chromium can discard the DevTools copy of a large analysis response
+        # even when both cutouts rendered. Forward the real POST once and inspect
+        # the same response we give the page, without asking Chromium for it again.
+        response = None
+
+        def forward(route):
+            nonlocal response
+            response = route.fetch(max_redirects=0, timeout=60000)
+            route.fulfill(response=response)
+
+        page.route("**/api/analyze", forward, times=1)
+        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
+            action()
+        assert found.value.ok and response is not None
+        try:
+            return found.value.request, response.json()
+        finally:
+            response.dispose()
+
     def upload(photo):
         with page.expect_file_chooser() as picker:
             tap("Upload photo")
-        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
-            picker.value.set_files(photo)
-        assert found.value.ok and found.value.request.post_data_json["mode"] == "auto"
-        return found.value.json()
+        request, result = analyze(lambda: picker.value.set_files(photo))
+        assert request.post_data_json["mode"] == "auto"
+        return result
 
     def shot(name):
         if os.getenv("CAPTURE"):
@@ -138,9 +157,8 @@ def run(browser, width, pair, store):
         assert abs(selection["height"] / original["height"] - .8) < .02, selection
         shot("selection")
         # The new cutout should retain the shopper's own label.
-        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
-            tap("Reanalyze crop")
-        assert found.value.ok and found.value.json()["name"] == "Blue jeans"
+        _, result = analyze(lambda: tap("Reanalyze crop"))
+        assert result["name"] == "Blue jeans"
         expect(name).to_have_value("Keep my edit")
         expect(page.get_by_role("button", name="Undo crop", exact=True)).to_be_enabled()
         assert abs(analyzed[-1][0] - 420) < 10 and abs(analyzed[-1][1] - 576) < 10, analyzed
