@@ -5,6 +5,7 @@ import { Data, Piece, Weather, Style, Look, partOf } from './stylist'
 import { initializeAccount, type Account } from './account'
 import { createWardrobeSync, SaveError } from './wardrobeSync'
 import { createPhotoCache } from './photoCache'
+import { photoHeaders, readPhoto } from './photoResponse'
 import { decodeGuestCatalog } from './guestChoices'
 import { restoreWardrobe } from './wardrobeState'
 import { MEDIA_REMOVALS } from './mediaCleanup'
@@ -236,12 +237,15 @@ export async function weatherAt(city: string): Promise<Weather> {
 export async function forecastAt(city: string): Promise<Record<string, Weather>> {
   return (await api('/forecast?city=' + encodeURIComponent(city.trim()))).json()
 }
-const photos = createPhotoCache(async (id) => {
-  // Keep the account headers and redirect policy on the API request. Only
-  // image data, never a URL to be fetched by the renderer, can come back.
-  const src = await (await api('/photos/' + encodeURIComponent(id))).text()
-  if (!/^data:image\/(?:png|jpeg);base64,./.test(src)) throw new Error('Invalid photo response.')
-  return src
+const photos = createPhotoCache(async (id, signal) => {
+  const response = await api(
+    '/photos/' + encodeURIComponent(id),
+    'GET',
+    undefined,
+    photoHeaders(),
+    signal,
+  )
+  return readPhoto(response, signal)
 })
 export const lookup = photos.lookup
 export const requestPhoto = photos.request

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using Npgsql;
 
 static class WardrobeApi
@@ -100,15 +101,13 @@ static class WardrobeApi
             catch (FormatException) { return Results.BadRequest(); }
             if (model) {
                 if (!GarmentModel.Valid(bytes)) return Results.BadRequest();
-            } else if (!(bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}) ||
-                         bytes.AsSpan().StartsWith(new byte[]{255,216,255})))
-                return Results.BadRequest();
-            if(container!=null) await container.GetBlobClient(id.ToString()).UploadAsync(new BinaryData(bytes));
-            await using var q = db.CreateCommand("insert into photos (id,owner,content) values ($1,$2,$3)");
-            q.Parameters.AddWithValue(id);
-            q.Parameters.AddWithValue(Owner(ctx));
-            q.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Bytea, container==null?bytes:DBNull.Value);
-            await q.ExecuteNonQueryAsync();
+            } else if (ImageType(bytes) is null) return Results.BadRequest();
+            if (container is null) {
+                await using var q = db.CreateCommand();
+                await InsertMedia(q, id, Owner(ctx), bytes);
+            } else {
+                await SaveBlob(db, container.GetBlobClient(id.ToString()), id, Owner(ctx), bytes, app.Logger);
+            }
             return Results.Ok(new {id});
         }
         app.MapPost("/api/photos", (HttpContext ctx, Photo body) => SaveMedia(ctx, body.Image, false));
@@ -119,22 +118,83 @@ static class WardrobeApi
             await using var q = db.CreateCommand("select content from photos where id=$1 and owner=$2");
             q.Parameters.AddWithValue(id);
             q.Parameters.AddWithValue(Owner(ctx));
-            var value=await q.ExecuteScalarAsync();
-            if(value is null) return Results.NotFound();
-            byte[] bytes;
-            if(value is byte[] data) bytes=data;
-            else if(container!=null) bytes=(await container.GetBlobClient(id.ToString()).DownloadContentAsync()).Value.Content.ToArray();
-            else return Results.NotFound();
-            if (bytes.AsSpan().StartsWith("glTF"u8) != model) return Results.NotFound();
+            var stop = ctx.RequestAborted;
+            var value = await q.ExecuteScalarAsync(stop);
+            ReadOnlyMemory<byte> bytes;
+            if (value is byte[] data) bytes = data;
+            else if (value is DBNull && container != null) {
+                var download = await container.GetBlobClient(id.ToString()).DownloadContentAsync(stop);
+                bytes = download.Value.Content.ToMemory();
+            } else return Results.NotFound();
+            stop.ThrowIfCancellationRequested();
+            if (bytes.Span.StartsWith("glTF"u8) != model) return Results.NotFound();
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
             if (model) return Results.Bytes(bytes, "model/gltf-binary");
-            var mime=bytes[0]==137?"image/png":"image/jpeg";
-            return Results.Text("data:"+mime+";base64,"+Convert.ToBase64String(bytes));
+            var mime = ImageType(bytes.Span);
+            if (mime is null) return Results.NotFound();
+            // Legacy clients send */* and expect a data URI. Only an explicit
+            // request for this exact image format opts in to raw bytes.
+            ctx.Response.Headers.Append("Vary", "Accept");
+            if (ctx.Request.GetTypedHeaders().Accept?.Any(a => a.Quality != 0 &&
+                a.MediaType.Equals(mime, StringComparison.OrdinalIgnoreCase)) == true)
+                return Results.Bytes(bytes, mime);
+            return Results.Text("data:" + mime + ";base64," + Convert.ToBase64String(bytes.Span));
         }
         app.MapGet("/api/photos/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, false));
         app.MapGet("/api/models/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, true));
 
         app.MapDelete("/api/photos/{id:guid}", (HttpContext ctx, Guid id) =>
             RemoveMedia(db, container, Owner(ctx), id, ctx.RequestAborted));
+    }
+
+    static string? ImageType(ReadOnlySpan<byte> bytes) => bytes switch {
+        [137, 80, 78, 71, 13, 10, 26, 10, ..] => "image/png",
+        [255, 216, 255, ..] => "image/jpeg",
+        _ => null
+    };
+
+    static async Task InsertMedia(NpgsqlCommand q, Guid id, string owner, byte[]? content)
+    {
+        q.CommandText = "insert into photos (id,owner,content) values ($1,$2,$3)";
+        q.Parameters.AddWithValue(id);
+        q.Parameters.AddWithValue(owner);
+        q.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Bytea, (object?)content ?? DBNull.Value);
+        if (await q.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Media was not saved.");
+    }
+
+    static async Task SaveBlob(NpgsqlDataSource db, BlobClient blob, Guid id, string owner,
+                               byte[] bytes, ILogger logger)
+    {
+        // Create only. An unconfirmed upload may have raced an existing blob.
+        // Keep the database connection free throughout the network upload.
+        var uploaded = await blob.UploadAsync(new BinaryData(bytes));
+        var committing = false;
+        try {
+            await using var connection = await db.OpenConnectionAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var q = connection.CreateCommand();
+            q.Transaction = transaction;
+            await InsertMedia(q, id, owner, null);
+            committing = true;
+            await transaction.CommitAsync();
+        }
+        catch when (!committing) {
+            // No COMMIT was sent. Remove only the new, acknowledged version.
+            // If COMMIT itself failed, ownership may already be durable.
+            try {
+                var version = uploaded.Value.ETag;
+                if (version == default || version == Azure.ETag.All)
+                    throw new InvalidOperationException("Missing upload version.");
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await blob.DeleteIfExistsAsync(
+                    conditions: new BlobRequestConditions { IfMatch = version },
+                    cancellationToken: cleanup.Token);
+            }
+            catch (Exception ex) {
+                logger.LogWarning("Unable to clean up an unlinked upload ({Reason})", ex.GetType().Name);
+            }
+            throw;
+        }
     }
 
     // Both photos and models use this route. A delayed cleanup request from

@@ -11,10 +11,10 @@ function pendingPhoto(id: string) {
     resolve = ok
     reject = fail
   })
-  return { id, promise, resolve, reject, readers: 0 }
+  return { id, promise, resolve, reject, readers: 0, controller: new AbortController() }
 }
 
-export function createPhotoCache(fetchPhoto: (id: string) => Promise<string>) {
+export function createPhotoCache(fetchPhoto: (id: string, signal: AbortSignal) => Promise<string>) {
   type Request = ReturnType<typeof pendingPhoto>
   const cache = new Map<string, string>()
   const pending = new Map<string, Request>()
@@ -51,13 +51,14 @@ export function createPhotoCache(fetchPhoto: (id: string) => Promise<string>) {
     if (!job) return
     pending.delete(id)
     waiting.delete(job)
+    job.controller.abort()
     job.reject(new Error('Photo no longer requested.'))
   }
 
   async function load(job: Request) {
     active++
     try {
-      const src = await fetchPhoto(job.id)
+      const src = await fetchPhoto(job.id, job.controller.signal)
       // A late response must never put a deleted photo back in the cache.
       if (pending.get(job.id) !== job) return
       put(job.id, src)
@@ -94,10 +95,15 @@ export function createPhotoCache(fetchPhoto: (id: string) => Promise<string>) {
     return {
       promise: job.promise,
       release() {
-        // Skip scrolled-away work. Let an in-flight download finish so a
-        // second view (e.g. the garment details sheet) can share its result.
-        if (!released && --job.readers === 0 && waiting.has(job)) forget(id)
+        if (released) return
         released = true
+        if (--job.readers || pending.get(id) !== job) return
+        if (waiting.has(job)) return forget(id)
+        // Let the next view claim the same download in this render. Abort
+        // scrolled-away images so visible pieces don't wait for their slots.
+        queueMicrotask(() => {
+          if (!job.readers && pending.get(id) === job) forget(id)
+        })
       },
     }
   }

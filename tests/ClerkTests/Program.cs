@@ -140,6 +140,7 @@ try {
     var file = await Expect(old.PostAsJsonAsync("photos", new { image = Convert.ToBase64String(new byte[]{255,216,255,1}) }), 200);
     var photo = "photos/" + (await file.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
     await Expect(original.GetAsync(photo), 404);
+    await MediaTests.Run(db, old, original, photo);
 
     await using var app = await Start(clerk);
     await WardrobeApi.Initialize(db, clerk); // Restart and retry additive migration.
