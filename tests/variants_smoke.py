@@ -36,6 +36,8 @@ def run(browser, width):
 
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
+        tap("Check example Cherry red cardigan")
+        expect(button("See sample Everyday outfit")).to_be_visible()
         tap("See Everyday outfit")
         expect(button("Swap Cherry red cardigan")).to_have_count(0)
         shot("detail")
@@ -59,7 +61,7 @@ def run(browser, width):
         tap("Swap bags")
         tap("Try Suede tote")
         tap("Done")
-        tap("Owned alternative")
+        tap("Sample alternative")
         tap("Use Crew neck sweater")
         tap("Swap Court sneakers")
         visible("Keeping Crew neck sweater")
@@ -72,6 +74,7 @@ def run(browser, width):
         tap("New piece")
         tap("Save find and outfit")
         wishlist = commit("Save to wishlist")["shopping"][0]
+        assert not wishlist.get("verdict")
         expected = ["cherry", *mine[1:]]
         assert wishlist["look"] == {"ids": expected, "occasion": "Everyday"}, wishlist
         page.reload()

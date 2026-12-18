@@ -1,4 +1,4 @@
-"""Reconsider a real find without duplicating its photo, entry or savings."""
+"""Reconsider a real find without duplicating its photo, entry or skipped amount."""
 import os
 from pathlib import Path
 from urllib.parse import urlencode
@@ -73,17 +73,19 @@ def run(browser, width):
         expect(price).to_have_value("79.50")
         expect(product).to_have_value(link)
         assert commit("Log skip", "skipped") == piece
-        savings = page.get_by_text("€79.50 saved", exact=True)
-        expect(savings).to_be_visible()
+        skipped = page.get_by_text("in 1 skipped item", exact=True)
+        expect(skipped).to_be_visible()
+        expect(skipped.locator("..")).to_contain_text("€79.50")
         shot("skipped")
 
         page.reload()
         tap("Saved")
         tap("Saved shopping")
-        expect(savings).to_be_visible()
+        expect(skipped).to_be_visible()
+        expect(skipped.locator("..")).to_contain_text("€79.50")
         tap(view)
         assert commit("Move to wishlist", "wish") == piece
-        expect(savings).to_have_count(0)
+        expect(skipped).to_have_count(0)
         tap(view)
         tap("Check again")
         expect(page.get_by_text("Wishlist item", exact=True).first).to_be_visible()
@@ -94,7 +96,7 @@ def run(browser, width):
         tap("Saved")
         tap("Saved shopping")
         expect(page.get_by_text("Bought · €79.50", exact=False)).to_be_visible()
-        expect(savings).to_have_count(0)
+        expect(skipped).to_have_count(0)
         shot("bought")
         tap("Wishlist")
         expect(page.get_by_text("Your wishlist is empty", exact=True)).to_be_visible()
@@ -103,7 +105,7 @@ def run(browser, width):
         expect(page.get_by_text("Style this item", exact=True)).to_be_visible()
         assert posts == ["analyze", "photos"], posts
         assert not errors, errors
-        print(f"Passed wishlist, savings and purchase history at {width}px.", flush=True)
+        print(f"Passed wishlist, skipped total and purchase history at {width}px.", flush=True)
     except Exception:
         print(width, errors, posts, page.locator("body").inner_text()[:1000])
         shot("failure")

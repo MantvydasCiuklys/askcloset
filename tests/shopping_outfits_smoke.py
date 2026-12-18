@@ -18,8 +18,8 @@ def run(browser, width):
     def tap(name):
         button(name).click()
 
-    def visible(text):
-        expect(page.get_by_text(text, exact=True).first).to_be_visible(timeout=40000)
+    def visible(text, timeout=60000):
+        expect(page.get_by_text(text, exact=True).first).to_be_visible(timeout=timeout)
 
     def photo(name, paths):
         with page.expect_file_chooser() as picker:
@@ -39,16 +39,18 @@ def run(browser, width):
 
     try:
         page.goto(os.getenv("FORMA_URL","http://127.0.0.1:3000/"))
+        tap("Check example Cherry red cardigan")
         tap("Explain verdict")
         visible("How it compares")
+        visible("Example comparison")
         visible("No swap")
         shot("sample-breakdown")
         tap("Close")
         photo("Upload photo",["shopping/cherry"])
         visible("Start with one piece")
         tap("Add clothes to compare")
-        photo("Add multiple photos",["items/"+p for p in ("knit","butter","jeans","pants","sneakers")])
-        visible("5 of 5 selected")
+        photo("Choose photo",["items/"+p for p in ("knit","butter","jeans","pants","sneakers")])
+        visible("5 of 5 selected", timeout=220000)
         data=persist(lambda:tap("Add 5 items"))
         ids={item["name"]:item["id"] for item in data["items"] if item.get("photo")}
         assert len(ids)==5
@@ -73,7 +75,9 @@ def run(browser, width):
         state=persist(lambda:tap("Save to wishlist"))
         entry=state["shopping"][0]
         assert entry["focus"]=="both" and entry["look"]["occasion"]=="Work"
+        assert entry["verdict"]=="Think twice"
         assert entry["piece"]["id"]==entry["look"]["ids"][0]
+        assert set(entry["look"]["ids"][1:]) <= set(ids.values())
         assert entry["piece"]["id"] not in [p["id"] for p in state["items"]]
         page.reload()
         tap("Saved")

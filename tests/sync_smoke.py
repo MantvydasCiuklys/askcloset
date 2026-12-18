@@ -33,12 +33,15 @@ def run(browser):
 
     try:
         page.goto(os.getenv("FORMA_URL","http://127.0.0.1:3000/"))
-        visible("Probably skip")
+        tap("Check example Cherry red cardigan")
+        visible("Sample wardrobe (23)")
+        expect(page.get_by_text("Probably skip", exact=True)).to_have_count(0)
         page.route("**/api/state", unavailable)
         tap("Wishlist")
         tap("Save to wishlist")
         visible("Changes saved on this device. Waiting to sync.")
         assert len(failed)==1 and failed[0]["shopping"][0]["piece"]["id"]=="cherry"
+        assert not failed[0]["shopping"][0].get("verdict")
         page.unroute("**/api/state")
         resync(lambda:tap("Retry sync"))
         assert writes[0]==failed[0]
@@ -51,6 +54,7 @@ def run(browser):
         page.unroute("**/api/state")
         resync(page.reload)
         assert writes[1]==failed[1] and len(writes[1]["shopping"])==2
+        assert {entry["piece"]["id"] for entry in writes[1]["shopping"]} == {"cherry", "boots"}
 
         # A returning device with a server copy but missing local cache should
         # wait for a successful read instead of initializing the sample state.

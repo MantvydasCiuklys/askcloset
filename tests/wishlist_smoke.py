@@ -21,6 +21,10 @@ def run(browser, width):
     def visible(text):
         expect(page.get_by_text(text, exact=True).last).to_be_visible()
 
+    def no_personal_verdict():
+        for label in ("Great addition", "Think twice", "Probably skip"):
+            expect(page.get_by_text(label, exact=True)).to_have_count(0)
+
     def shot(name):
         if os.getenv("CAPTURE"):
             page.wait_for_timeout(300)
@@ -40,9 +44,11 @@ def run(browser, width):
         assert stored.value.ok
         entries = stored.value.request.post_data_json["shopping"]
         assert entries[0]["piece"]["name"] == name and entries[0]["status"] == "wish"
+        assert not entries[0].get("verdict")
         if name == cardigan:
             assert entries[0]["focus"] == "both"
         expect(button("Wishlisted")).to_be_visible()
+        return entries
 
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
@@ -54,7 +60,8 @@ def run(browser, width):
         visible("€79.00")
         tap("View outfits for " + boots)
         tap("Back to my check")
-        visible("Great addition")
+        expect(button("Check example " + boots)).to_have_attribute("aria-pressed", "true")
+        no_personal_verdict()
         assert writes == ["PUT"], writes
         save(boots, "99.50")
         tap("Check example " + bag)
@@ -77,8 +84,8 @@ def run(browser, width):
         visible("€99.50")
         visible("Looks with shoes")
         visible("No substitute")
-        visible("Think twice")
-        visible("Great addition")
+        visible("Example comparison")
+        no_personal_verdict()
         assert page.evaluate("document.documentElement.scrollWidth") <= width
         shot("compare")
         tap("View similar pieces for " + cardigan)
@@ -91,10 +98,11 @@ def run(browser, width):
         shot("outfit")
         tap("Back to comparison")
         tap("Check again with " + cardigan)
-        visible("Red with buttons would be new.")
+        expect(button("Both")).to_have_attribute("aria-pressed", "true")
+        no_personal_verdict()
         assert writes == ["PUT", "PUT"], writes
 
-        save(bag)
+        entries = save(bag)
         tap("Shopping history and wishlist")
         tap("Compare finds")
         tap("Choose " + boots)
@@ -108,6 +116,37 @@ def run(browser, width):
         for name in (cardigan, boots, bag):
             expect(button("View " + name)).to_be_visible()
         assert writes == ["PUT"] * 3, writes
+
+        # A personal comparison can use the same finds without changing their history.
+        tap("Add item")
+        tap("Pick basics")
+        for piece in ("Red sweater", "Blue jeans", "Black trousers", "White sneakers"):
+            tap(piece)
+        tap("Colors for Cardigan")
+        tap("Cardigan in Yellow")
+        tap("Done")
+        with page.expect_response(
+            lambda r: r.request.method == "PUT" and r.url.endswith("/api/state")
+        ) as stored:
+            tap("Add 5 items")
+        assert stored.value.ok
+        state = stored.value.request.post_data_json
+        assert state["shopping"] == entries
+        assert {p["name"] for p in state["items"] if p.get("template")} == {
+            "Red sweater", "Yellow cardigan", "Blue jeans", "Black trousers", "White sneakers",
+        }
+        tap("Compare finds")
+        tap("Choose " + cardigan)
+        tap("Choose " + boots)
+        visible("My wardrobe · 5 items")
+        visible("Think twice")
+        visible("Great addition")
+        visible("€79.00")
+        visible("€99.50")
+        tap("Check again with " + cardigan)
+        visible("Red with buttons would be new.")
+        expect(button("Both")).to_have_attribute("aria-pressed", "true")
+        assert writes == ["PUT"] * 4, writes
         assert not errors, errors
         print(f"Compared two and three wishlist finds at {width}px.", flush=True)
     except Exception:

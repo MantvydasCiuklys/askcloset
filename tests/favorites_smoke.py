@@ -8,14 +8,16 @@ def run(browser):
     page = browser.new_page(viewport={"width": 390, "height": 844})
     page.set_default_timeout(45000)
     folder = Path(__file__).resolve().parents[1] / "assets"
-    errors = []
+    errors, uploads = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda r: uploads.append(r.url)
+            if r.method == "POST" and r.url.endswith("/api/photos") else None)
 
     def tap(name):
         page.get_by_role("button", name=name, exact=True).first.click()
 
-    def visible(text):
-        expect(page.get_by_text(text, exact=True).first).to_be_visible()
+    def visible(text, timeout=10000):
+        expect(page.get_by_text(text, exact=True).first).to_be_visible(timeout=timeout)
 
     def choose(name, paths):
         with page.expect_file_chooser() as picker:
@@ -25,12 +27,12 @@ def run(browser):
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         choose("Upload photo", ["shopping/cherry"])
-        visible("Start with one piece")
+        visible("Start with one piece", timeout=60000)
         visible("Red cardigan")
         tap("Add clothes to compare")
         pieces = ("knit", "butter", "jeans", "pants", "sneakers")
-        choose("Add multiple photos", ["items/" + piece for piece in pieces])
-        visible("5 of 5 selected")
+        choose("Choose photo", ["items/" + piece for piece in pieces])
+        visible("5 of 5 selected", timeout=220000)
         with page.expect_response(
             lambda r: r.request.method == "PUT" and r.url.endswith("/api/state")
         ) as state:
@@ -42,7 +44,9 @@ def run(browser):
         visible("Red cardigan")
         visible("You can already wear both looks.")
         visible("Red sweater")
-        visible("Probably skip")
+        # A visible shade difference warrants comparing these two reds in person.
+        visible("Think twice")
+        visible("The store photo looks darker. Compare the shades in daylight.")
         tap("The buttons")
         visible("Your yellow cardigan buttons up, too.")
         tap("Both")
@@ -51,7 +55,14 @@ def run(browser):
         if os.getenv("CAPTURE"):
             page.wait_for_timeout(2900)
             page.screenshot(path="/tmp/askupgrade/favorites.png")
-        print("Passed personal five-piece wardrobe and comparison using six uploaded photos.")
+        # An exact duplicate should receive the stronger recommendation.
+        choose("Upload photo", ["items/knit"])
+        visible("Very close visual match", timeout=60000)
+        visible("Probably skip")
+        tap("View check 1, Red cardigan")
+        visible("Red with buttons would be new.")
+        assert len(uploads) == 5, uploads
+        print("Verified a shade warning and an exact duplicate against five personal photos.")
         assert not errors, errors
     except Exception:
         print(errors, page.locator("body").inner_text()[:1000])
