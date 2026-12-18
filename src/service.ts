@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Crypto from 'expo-crypto'
-import { Alert, Platform } from 'react-native'
+import { Alert, AppState, Platform } from 'react-native'
 import { Data, Piece, Weather, Style, Look, partOf } from './stylist'
 import { initializeAccount, type Account } from './account'
 import { createWardrobeSync, SaveError } from './wardrobeSync'
@@ -8,7 +8,8 @@ import { createPhotoCache } from './photoCache'
 import { photoHeaders, photoPath, readPhoto } from './photoResponse'
 import { decodeGuestCatalog } from './guestChoices'
 import { restoreWardrobe } from './wardrobeState'
-import { MEDIA_REMOVALS } from './mediaCleanup'
+import { MEDIA_REMOVALS, mediaId, removalIds } from './mediaCleanup'
+import { UPLOAD_PREFIX, uploadReceipts } from './uploadCleanup'
 import { requestWithDeadline } from './requestDeadline'
 import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
@@ -49,12 +50,17 @@ export function prepareAccount() {
       // Keep the base revision next to a pending edit. A second device, tab or
       // completed transfer may have changed the remote closet in the meantime.
       let revision: string | null = null
-      const pendingEdit = member && (await AsyncStorage.getItem(prefix + 'forma-sync-pending'))
       wardrobe = createWardrobeSync(
         {
           getItem: async (key, compareOnly) => {
             const saved = await AsyncStorage.getItem(prefix + key)
-            if (key !== 'forma-state' || (!pendingEdit && !compareOnly) || saved === null) return saved
+            if (
+              !member ||
+              key !== 'forma-state' ||
+              saved === null ||
+              (!compareOnly && !(await AsyncStorage.getItem(prefix + 'forma-sync-pending')))
+            )
+              return saved
             const edit = JSON.parse(saved)
             if (
               typeof edit?.snapshot !== 'string' ||
@@ -93,8 +99,26 @@ export function prepareAccount() {
           revision = acknowledged
         },
         member,
-        { guest: account.kind === 'demo', deleteFile: deletePhoto },
+        {
+          guest: account.kind === 'demo',
+          deleteFile: removeFile,
+          getAllKeys: async () =>
+            (await AsyncStorage.getAllKeys())
+              .filter((key) => key.startsWith(prefix + UPLOAD_PREFIX))
+              .map((key) => key.slice(prefix.length)),
+          locks: Platform.OS === 'web' ? (navigator.locks ?? null) : undefined,
+        },
       )
+      // Failed imports never change wardrobe state, so there may be no normal
+      // sync notification to trigger a retry when connectivity returns.
+      if (account.kind !== 'demo') {
+        const reconnect = () => void wardrobe.retryUploads().catch(() => {})
+        if (Platform.OS === 'web') window.addEventListener('online', reconnect)
+        else
+          AppState.addEventListener('change', (state) => {
+            if (state === 'active') reconnect()
+          })
+      }
       return account
     })
     .catch((error) => {
@@ -107,6 +131,7 @@ export const load = () => wardrobe.load()
 export const persist = (data: Data, removedPhotos?: string[]) => wardrobe.persist(data, removedPhotos)
 export const retrySync = (data: Data) => wardrobe.retrySync(data)
 export const hasPendingSync = () => wardrobe.hasPendingSync()
+export const hasVolatileEdits = () => wardrobe?.hasVolatileEdits() ?? false
 
 export function requirePhotoAccount() {
   if (access?.kind === 'demo') access.signIn()
@@ -164,23 +189,33 @@ export async function transferDevice(device: string) {
     )
   if (response.status !== 204) throw new Error('Transfer could not be confirmed. Please retry.')
   if (member === access && (await AsyncStorage.getItem('forma-device')) === device) {
+    // The server moves every media row, including failed rollbacks. Rebind
+    // their receipts only after the authenticated transfer is acknowledged.
+    const uploads = await uploadReceipts(AsyncStorage, device)
+    const removed = removalIds(await AsyncStorage.getItem(MEDIA_REMOVALS), device)
+    if (uploads.size || removed.length) {
+      const prefix = member.scope + ':'
+      const target = (await AsyncStorage.getItem(prefix + 'forma-device')) ?? Crypto.randomUUID()
+      await AsyncStorage.setItem(prefix + 'forma-device', target)
+      const receipts = new Map(uploads)
+      for (const id of removed) receipts.set(id, true)
+      for (const [id, discarded] of receipts)
+        await AsyncStorage.setItem(prefix + UPLOAD_PREFIX + id, (discarded ? 'discard:' : '') + target)
+    }
     // Retire the credential last so interrupted cleanup can safely retry.
-    await AsyncStorage.multiRemove(['forma-state', 'forma-sync-pending', MEDIA_REMOVALS])
+    await AsyncStorage.multiRemove([
+      'forma-state',
+      'forma-sync-pending',
+      MEDIA_REMOVALS,
+      ...Array.from(uploads.keys(), (id) => UPLOAD_PREFIX + id),
+    ])
     await AsyncStorage.removeItem('forma-device')
   }
 }
 
 export async function reloadCloud() {
-  if (
-    access?.kind !== 'member' ||
-    !window.confirm('Discard pending edits on this device and load the saved account wardrobe?')
-  )
-    return
-  await AsyncStorage.multiRemove([
-    access.scope + ':forma-sync-pending',
-    access.scope + ':forma-state',
-    access.scope + ':' + MEDIA_REMOVALS,
-  ])
+  if (access?.kind !== 'member') return
+  await wardrobe.discardPending()
   location.reload()
 }
 
@@ -264,12 +299,25 @@ export function discardInvalidPhoto(id: string, src: string, size?: 'thumb') {
 export function photoUrl(id: string) {
   return photos.request(id).promise
 }
+async function uploadMedia(path: '/photos' | '/models', body: { image: string } | { model: string }) {
+  const created = wardrobe.createdUpload
+  if (!created) throw new Error('Upload unavailable.')
+  const { id } = await (await api(path, 'POST', body)).json()
+  if (!mediaId(id)) throw new Error('Invalid upload.')
+  await created(id)
+  return id
+}
+export const uploadModel = (model: string) => uploadMedia('/models', { model })
 export async function upload(image: string): Promise<string> {
-  const { id } = await (await api('/photos', 'POST', { image: image.split(',')[1] })).json()
+  const id = await uploadMedia('/photos', { image: image.split(',')[1] })
   photos.put(id, image)
   return id
 }
 export async function deletePhoto(id: string) {
+  photos.forget(id)
+  await wardrobe.abandonUpload(id)
+}
+async function removeFile(id: string) {
   photos.forget(id)
   await api(photoPath(id), 'DELETE')
 }

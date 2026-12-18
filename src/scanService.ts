@@ -1,5 +1,5 @@
 import * as Crypto from 'expo-crypto'
-import { api, deletePhoto, upload } from './service'
+import { api, deletePhoto, upload, uploadModel } from './service'
 import type { Piece } from './stylist'
 
 export const scanIssues = {
@@ -102,11 +102,8 @@ export async function saveScan(piece: Piece, model?: string) {
   try {
     let modelId = piece.modelId
     if (model) {
-      const response = await api('/models', 'POST', { model })
-      const { id } = await response.json()
-      if (!id) throw new Error('Model unavailable')
-      modelId = id
-      created.push(id)
+      modelId = await uploadModel(model)
+      created.push(modelId)
     }
     let photo = piece.photo
     if (photo?.startsWith('data:')) {

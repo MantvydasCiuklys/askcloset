@@ -3,6 +3,7 @@ import { Platform, View, useWindowDimensions } from 'react-native'
 import { Check, LogOut, Shirt, Trash2, UserRound } from 'lucide-react-native'
 import { type Account } from './account'
 import { isPersonal, styles, type Data } from './stylist'
+import { UnsavedWardrobe } from './SaveRecovery'
 import { GuestImport } from './GuestImport'
 import { ChoiceField } from './ChoiceField'
 import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
@@ -10,6 +11,9 @@ import { useUnsavedSheet } from './sheetDismiss'
 
 type Props = {
   account: Account
+  canLeave: () => boolean
+  retry: () => Promise<boolean>
+  safeExit: (leave: () => Promise<void>) => Promise<void>
   data: Data
   close: () => void
   save: (next: Data) => void
@@ -19,13 +23,20 @@ type Props = {
 
 // Nested confirmation and import sheets leave the editor mounted. Only an
 // action that really leaves this session needs the discard confirmation.
-export function Profile({ data, account, close, save, clear, bring }: Props) {
+export function Profile({ data, account, close, save, clear, bring, canLeave, retry, safeExit }: Props) {
   const { width, height, fontScale } = useWindowDimensions()
   const tiny = width < 365
   const sideBySide = width >= 400 && fontScale <= 1.12
   const [name, set] = useState(data.name)
   const [preference, choose] = useState(data.preference)
   const [leaving, leave] = useState<'busy' | 'failed'>()
+  const [protectedExit, checkExit] = useState<'signOut' | 'manage'>()
+  const signOut = () => {
+    if (account.kind !== 'member' || leaving === 'busy') return
+    checkExit(undefined)
+    leave('busy')
+    void safeExit(account.signOut).catch(() => leave('failed'))
+  }
   const signOutButton = useRef<View>(null)
   useLayoutEffect(() => {
     // The button is enabled again only after React renders the failure.
@@ -54,6 +65,7 @@ export function Profile({ data, account, close, save, clear, bring }: Props) {
               secondary
               on={() =>
                 guard(() => {
+                  if (!canLeave()) return checkExit('manage')
                   close()
                   account.manage()
                 })
@@ -68,12 +80,19 @@ export function Profile({ data, account, close, save, clear, bring }: Props) {
               disabled={leaving === 'busy'}
               on={() =>
                 guard(() => {
-                  leave('busy')
-                  void account.signOut().catch(() => leave('failed'))
+                  if (!canLeave()) return checkExit('signOut')
+                  signOut()
                 })
               }
             />
           </View>
+          {protectedExit && (
+            <UnsavedWardrobe
+              close={() => checkExit(undefined)}
+              retry={retry}
+              signOut={protectedExit === 'signOut' ? signOut : undefined}
+            />
+          )}
           {leaving === 'failed' && (
             <View accessibilityLiveRegion="polite">
               <T color="#923050" size={14}>

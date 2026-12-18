@@ -54,7 +54,7 @@ import {
   transferDevice,
   persist,
   retrySync,
-  reloadCloud,
+  hasVolatileEdits,
   hasPendingSync,
   SaveError,
   forecastAt,
@@ -101,6 +101,8 @@ import { startPage } from './startPage'
 
 import { Header, TabBar, type Tab } from './Navigation'
 import { JumpLinks } from './JumpLinks'
+import { removedMedia } from './removedMedia'
+import { AccountCopy, usePageExitWarning } from './SaveRecovery'
 import { useFieldVisibility } from './useFieldVisibility'
 
 type ModalName =
@@ -108,6 +110,7 @@ type ModalName =
   | 'plan'
   | 'laundry'
   | 'profile'
+  | 'accountCopy'
   | 'item'
   | 'purchase'
   | 'weather'
@@ -283,6 +286,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       : tab,
   )
   const [issue, setIssue] = useState<SaveError['kind'] | 'retrying'>()
+  const safeExit = usePageExitWarning(issue === 'local' || (issue === 'retrying' && hasVolatileEdits()))
   const saveAttempt = useRef(0)
   const [generating, setGenerating] = useState(false)
   const scroller = useRef<ScrollView>(null)
@@ -345,12 +349,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     })
     return () => sub.remove()
   }, [issue, data])
-  function change(next: Data, removedPhotos: string[] = []) {
+  function change(next: Data) {
     next = prunePacking(next, data)
     // A later edit invalidates the previous undo action.
     clearNotice()
     setData(next)
-    void store(next, false, removedPhotos)
+    void store(next, false, removedMedia(data, next))
   }
   function reversible(next: Data, text: string, restyle = false) {
     change(next)
@@ -589,13 +593,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           removed.map((e) => e.piece.id),
         ),
       )
-    const removedPhotos = entries.flatMap(({ piece }) => {
-      const current = currentEntries.get(piece.id)
-      return [piece.photo, piece.modelId].filter(
-        (id): id is string => !!id && id !== current?.photo && id !== current?.modelId,
-      )
-    })
-    change({ ...data, shopping }, removedPhotos)
+    change({ ...data, shopping })
   }
   function reopen(entry: ShoppingEntry) {
     const index = examples.findIndex((p) => p.id === entry.piece.id)
@@ -667,13 +665,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         ? upsertEntry(entries, purchase)
         : entries.map((e) => (e.piece.id === p.id ? { ...e, piece: p } : e)),
     }
-    const prior = data.items.find((x) => x.id === p.id)
-    change(
-      next,
-      [prior?.photo, prior?.modelId].filter(
-        (id): id is string => !!id && id !== p.photo && id !== p.modelId,
-      ),
-    )
+    change(next)
     if (!exists) setBrowseSamples(false)
     refresh(
       next,
@@ -696,10 +688,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     setSession((s) => forgetChecks(s, ids))
     const next = removePieces(data, ids)
     next.shopping = entries.filter((e) => !ids.includes(e.piece.id))
-    const removedPhotos = data.items
-      .filter((p) => ids.includes(p.id))
-      .flatMap((p) => [p.photo, p.modelId].filter((id): id is string => !!id))
-    change(next, removedPhotos)
+    change(next)
     refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
     notify(ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared')
   }
@@ -779,11 +768,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                         : 'Changes saved on this device. Waiting to sync.'}
               </T>
               {issue === 'conflict' ? (
-                <Action
-                  label="Load account copy"
-                  secondary
-                  on={() => void reloadCloud().catch(() => notify('Could not reload the account copy.'))}
-                />
+                <Action label="Load account copy" secondary on={() => open('accountCopy')} />
               ) : issue === 'retrying' ? (
                 <ActivityIndicator color={accent} />
               ) : (
@@ -1191,10 +1176,14 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           />
         </Sheet>
       )}
+      {modal === 'accountCopy' && <AccountCopy close={close} />}
       {modal === 'profile' && (
         <Sheet title="Profile & preferences" close={close} width={504}>
           <Profile
             account={account}
+            canLeave={() => issue !== 'local' && !hasVolatileEdits()}
+            retry={async () => (await store(data, true)) || !hasVolatileEdits()}
+            safeExit={safeExit}
             data={data}
             close={close}
             save={(next) => {
