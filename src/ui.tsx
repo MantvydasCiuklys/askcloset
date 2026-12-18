@@ -150,6 +150,7 @@ export function Tap({
 }
 export function Action({
   on,
+  ref,
   label,
   caption,
   icon: I,
@@ -159,6 +160,7 @@ export function Action({
   danger,
 }: {
   on: () => void
+  ref?: Control['ref']
   label: string
   caption?: string
   icon?: LucideIcon
@@ -174,6 +176,7 @@ export function Action({
   return (
     <Tap
       on={on}
+      ref={ref}
       label={label}
       disabled={disabled}
       style={[

@@ -32,6 +32,10 @@ def run(browser):
             this.onChange()
             const ok = await new Promise(resolve => { window.finishLogout = resolve })
             delete window.finishLogout
+            if (ok === 'unknown') {
+              sessionStorage.removeItem('test-member')
+              throw new Error('simulated missing session')
+            }
             if (!ok) {
               this.select(previous)
               throw new Error('simulated network error')
@@ -40,7 +44,7 @@ def run(browser):
           }
         }
     """)
-    scopes = {k: "clerk:" + k * 64 for k in ("A", "B")}
+    scopes = {k: "clerk:" + k * 64 for k in ("A", "B", "C")}
     credential = str(uuid4())
     transfers = []
     private_calls = []
@@ -83,6 +87,28 @@ def run(browser):
     def visible(text):
         expect(page.get_by_text(text, exact=True).first).to_be_visible()
 
+    pending = page.get_by_role("dialog", name="Signing out…", exact=True)
+
+    def begin_logout():
+        page.evaluate("window.startedLogout = true")
+        tap("Sign out")
+        page.wait_for_function("() => typeof window.finishLogout === 'function'", timeout=2500)
+        assert page.evaluate("document.body.style.visibility === 'hidden'")
+        assert page.evaluate("sessionStorage.getItem('test-member')") == "B"
+        expect(pending).to_be_visible()
+        expect(pending.get_by_role("progressbar")).to_be_visible()
+        expect(pending.get_by_role("status")).to_have_text("Please keep this tab open.")
+        expect(page.get_by_role("textbox", name="First name")).to_have_count(0)
+        # Neither an Escape key nor a focus change should dismiss the private profile.
+        for key in ("Escape", "Tab", "Escape", "Shift+Tab", "Escape"):
+            page.keyboard.press(key)
+            expect(pending).to_be_visible()
+            assert page.evaluate("""() => {
+                const active = document.querySelector('dialog[open]')
+                return !!active && (document.activeElement === document.body ||
+                    active.contains(document.activeElement))
+            }""")
+
     try:
         page.route("**/api/**", api)
         page.goto(base)
@@ -90,6 +116,7 @@ def run(browser):
         demo = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state'))")
         assert not private_calls
         states["B"] = {**demo, "name": "Second"}
+        states["C"] = {**demo, "name": "Third"}
         page.evaluate("""([device, snapshot, scope]) => {
             localStorage.setItem('forma-device', device)
             localStorage.setItem('forma-state', JSON.stringify({...snapshot, name:'Previous'}))
@@ -116,21 +143,73 @@ def run(browser):
         visible("Signed in as Member B")
         expect(page.get_by_label("First name")).to_have_value("Second")
         assert page.evaluate("localStorage.getItem('" + scopes["B"] + ":forma-state')") is None
+        # A provider exception before any session notification must also
+        # release the privacy screen and leave the profile ready to retry.
+        page.evaluate("""() => {
+            const signOut = window.Clerk.signOut
+            window.Clerk.signOut = function() {
+                this.signOut = signOut
+                throw new Error('simulated client exception')
+            }
+        }""")
+        tap("Sign out")
+        visible("Could not sign out. Try again.")
+        expect(pending).to_have_count(0)
+        expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.get_by_label("First name")).to_have_count(0)
+        tap("Profile and preferences")
+        expect(page.get_by_text("Could not sign out. Try again.")).to_have_count(0)
         for success in (False, True):
-            tap("Sign out")
-            page.wait_for_function("() => typeof window.finishLogout === 'function'", timeout=2500)
-            assert page.evaluate("document.body.style.visibility === 'hidden'")
-            assert page.evaluate("sessionStorage.getItem('test-member')") == "B"
+            begin_logout()
+            if not success:
+                expect(pending.get_by_role("status")).to_contain_text(
+                    "Check your connection", timeout=11000
+                )
             page.evaluate("ok => window.finishLogout(ok)", success)
             if not success:
                 visible("Could not sign out. Try again.")
                 visible("Signed in as Member B")
+                assert page.evaluate("window.startedLogout && document.body.style.visibility !== 'hidden'")
+                expect(pending).to_have_count(0)
+                expect(page.get_by_role("button", name="Sign out", exact=True)).to_be_focused()
         visible("Sign in")
+        expect(pending).to_have_count(0)
         page.reload()
         visible("Sign in")
         assert page.evaluate("sessionStorage.getItem('test-member')") is None
         tap("Profile and preferences")
         expect(page.get_by_label("First name")).to_have_value(demo["name"])
+
+        # If Clerk rejects without restoring the identity, keep the old account
+        # covered until the user explicitly reloads.
+        page.set_viewport_size({"width": 320, "height": 568})
+        page.evaluate("window.Clerk.select('B')")
+        tap("Profile and preferences")
+        visible("Signed in as Member B")
+        begin_logout()
+        page.evaluate("window.finishLogout('unknown')")
+        visible("Couldn’t confirm sign-out")
+        assert page.evaluate("window.startedLogout && document.body.style.visibility === 'hidden'")
+        expect(pending).to_have_count(0)
+        expect(page.get_by_role("button", name="Reload safely")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("button", name="Reload safely")).to_be_visible()
+        expect(page.get_by_role("textbox", name="First name")).to_have_count(0)
+        tap("Reload safely")
+        visible("Sign in")
+
+        # An account switch during the request must discard the waiting screen.
+        page.set_viewport_size({"width": 1380, "height": 870})
+        page.evaluate("window.Clerk.select('B')")
+        tap("Profile and preferences")
+        visible("Signed in as Member B")
+        begin_logout()
+        page.evaluate("window.Clerk.select('C')")
+        tap("Profile and preferences")
+        visible("Signed in as Member C")
+        expect(page.get_by_label("First name")).to_have_value("Third")
+        expect(pending).to_have_count(0)
         assert not errors, errors
         print("Simulated sign-in, opt-in, failed transfer, retry, stale saves, switch and logout passed.")
     finally:

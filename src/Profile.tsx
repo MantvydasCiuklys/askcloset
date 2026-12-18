@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Platform, View, useWindowDimensions } from 'react-native'
 import { Check, LogOut, Shirt, Trash2, UserRound } from 'lucide-react-native'
 import { type Account } from './account'
@@ -26,6 +26,12 @@ export function Profile({ data, account, close, save, clear, bring }: Props) {
   const [name, set] = useState(data.name)
   const [preference, choose] = useState(data.preference)
   const [leaving, leave] = useState<'busy' | 'failed'>()
+  const signOutButton = useRef<View>(null)
+  useLayoutEffect(() => {
+    // The button is enabled again only after React renders the failure.
+    if (leaving === 'failed' && Platform.OS === 'web' && document.body.style.visibility !== 'hidden')
+      signOutButton.current?.focus()
+  }, [leaving])
   const [confirm, show] = useState(false)
   const [note, setNote] = useState('')
   const dirty = name !== data.name || preference !== data.preference
@@ -55,6 +61,7 @@ export function Profile({ data, account, close, save, clear, bring }: Props) {
             />
             <Action
               label="Sign out"
+              ref={signOutButton}
               icon={LogOut}
               style={{ flex: 1, height: 44, paddingHorizontal: 7 }}
               secondary
