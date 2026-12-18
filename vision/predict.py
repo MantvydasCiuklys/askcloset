@@ -285,14 +285,19 @@ def _scan_scores(front, rear):
     return scores, (first, other)
 
 
+def _clear_garment(scores, image, labels):
+    best = scores.max()
+    return best >= .245 and ('background' not in labels or
+                             (labels['background'] @ image).max() <= best)
+
+
 def describe(img, model, light=None, *, match=True, rear_features=None, suggest_turn=False):
     image = visual_features(img, model)
     labels = vocabulary(ROOT/'labels.npz')
     general = labels['kind'] @ image
     # A specialized fashion model will assign even a landscape to a clothing
     # class. Keep the general model's rejection check before running it.
-    if general.max() < .245 or ('background' in labels and
-            (labels['background'] @ image).max() > general.max()):
+    if not _clear_garment(general, image, labels):
         raise ValueError('No clear garment. Crop the photo or check the item manually.')
     opposite = ()
     details = {}
@@ -312,8 +317,23 @@ def describe(img, model, light=None, *, match=True, rear_features=None, suggest_
             candidate = any(kind[names[i]] in CLOTHING and best - scores[i] < SUGGESTION_MARGIN
                             for i in scores.argsort()[-3:])
             orient = image if suggest_turn and candidate and rear_features is None else None
+            clothing = kind[names[scores.argmax()]] in CLOTHING
+            # On a tentative inversion only, ask the general model to
+            # identify the opposite view before the fashion model sees it.
+            confirmation = None
+
+            def check_half(rotated):
+                nonlocal confirmation
+                scene = visual_features(rotated, model)
+                votes = labels['kind'] @ scene
+                winner = votes.argmax()
+                if kind[names[winner]] in CLOTHING and _clear_garment(votes, scene, labels):
+                    confirmation = winner
+                    return scene
+
             details = appearance(img, features, session, orient=orient,
-                                 check_view=lambda rotated: visual_features(rotated, model))
+                                 check_view=lambda rotated: visual_features(rotated, model),
+                                 check_half=check_half if orient is not None and not clothing else None)
             if turn := details.get('upright'):
                 # Sideways trousers can resemble a skirt. Read labels on
                 # a temporary upright view. The cutout, placement and both
@@ -323,8 +343,8 @@ def describe(img, model, light=None, *, match=True, rear_features=None, suggest_
                 corrected = terms['kind'] @ fresh
                 winner, alternative = corrected.argsort()[-2:][::-1]
                 convincing = corrected[winner] - corrected[alternative] >= SUGGESTION_MARGIN
-                if (kind[names[winner]] in CLOTHING and
-                        (kind[names[scores.argmax()]] in CLOTHING or convincing)):
+                if (kind[names[winner]] in CLOTHING and (clothing or convincing) and
+                        (confirmation is None or winner == confirmation)):
                     view, features, scores = upright, fresh, corrected
                 else:
                     details.pop('upright')

@@ -40,7 +40,7 @@ def _parts(cutout, model):
     return np.concatenate((_unit(tokens[0]), _unit(patch)))
 
 
-def _orientation(parts, general, weights, bias, clockwise=None):
+def _orientation(parts, general, weights, bias, clockwise=None, half_turn=None):
     def probabilities(shape, scene):
         cues = _unit(np.concatenate((shape, .5 * _unit(np.rint(scene * 512)))))
         logits = weights @ cues + bias
@@ -60,9 +60,15 @@ def _orientation(parts, general, weights, bias, clockwise=None):
             return 1
         if check[2] >= .99:
             return 3
+    # A majority vote can request verification but never authorizes a
+    # correction. The opposite view must independently be clearly upright.
+    if half_turn is not None and scores[2] > .5:
+        opposite = half_turn()
+        if opposite is not None and probabilities(*opposite)[0] >= .99:
+            return 2
 
 
-def appearance(cutout, fashion, session, *, orient=None, check_view=None):
+def appearance(cutout, fashion, session, *, orient=None, check_view=None, check_half=None):
     projection = _projection()
     if projection is None:
         return {}
@@ -84,7 +90,15 @@ def appearance(cutout, fashion, session, *, orient=None, check_view=None):
         def clockwise():
             view = cutout.transpose(Image.Transpose.ROTATE_270)
             return _parts(view, model), check_view(view)
-        turn = _orientation(parts, orient, rotation, bias, clockwise if check_view else None)
+
+        def half_turn():
+            view = cutout.transpose(Image.Transpose.ROTATE_180)
+            scene = check_half(view)
+            if scene is not None:
+                return _parts(view, model), scene
+
+        turn = _orientation(parts, orient, rotation, bias, clockwise if check_view else None,
+                            half_turn if check_half else None)
         if turn:
             details['upright'] = turn
     return details

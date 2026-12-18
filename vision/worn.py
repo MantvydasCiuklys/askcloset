@@ -71,16 +71,15 @@ def _possible_person(image, labels):
     return product < person + .012 and (scores.max() < .28 or scores.max() < person + .005)
 
 
-def _isolated_accessory(image, labels, logits):
-    # Occasional false positives on isolated glasses and footwear. Only
-    # override a weak body mask with independent evidence from the *whole*
-    # scene. A visible person or an ambiguous photo stays on the outfit path.
+def _weak_body(labels, logits):
     body = np.isin(labels, BODY)
     if body.mean() > .08 or (labels == 11).mean() > .01:
         return False
     certain = body & _certain(logits)
-    if certain.mean() >= .008 or (certain & (labels == 11)).any():
-        return False
+    return certain.mean() < .008 and not (certain & (labels == 11)).any()
+
+
+def _accessory_scene(image):
     cues = _scene(image)
     if cues is None:
         return False
@@ -188,8 +187,11 @@ def extract(image, automatic=False, *, logits=None):
         logits = parse(image)
     labels = logits.argmax(axis=0)
     confident = is_worn(labels, logits)
+    weak_body = automatic and confident and _weak_body(labels, logits)
     if confident:
-        if automatic and _isolated_accessory(image, labels, logits):
+        # Only override a weak body mask with independent evidence of an
+        # isolated accessory from the whole scene. Otherwise stay cutout-only.
+        if weak_body and _accessory_scene(image):
             return None
     elif not _possible_person(image, labels):
         return None
@@ -198,14 +200,20 @@ def extract(image, automatic=False, *, logits=None):
     # empty set prompts a manual crop instead of saving the whole photo.
     frame = image
     x0 = y0 = 0
+    failed_zoom = False
     box = _subject_box(labels, *image.size)
     if box and min(box[2] - box[0], box[3] - box[1]) >= 24:
         zoom = image.crop(box)
         refined = parse(zoom)
-        if is_worn(refined.argmax(axis=0), refined):
+        zoom_labels = refined.argmax(axis=0)
+        if is_worn(zoom_labels, refined):
+            weak_body = weak_body and _weak_body(zoom_labels, refined)
             logits, frame, x0, y0 = refined, zoom, box[0], box[1]
+        else:
+            failed_zoom = True
 
     pieces = []
+    supported = False
     for crop, bounds, categories, default, confidence in segments(frame, logits):
         if frame is not image:
             for k in ('left', 'right'):
@@ -219,7 +227,9 @@ def extract(image, automatic=False, *, logits=None):
         # CLIP sees only a partial silhouette. Use the supported body region
         # if a cropped shoe, for example, was mistaken for a small bag.
         agrees = piece['category'] in categories
-        if not agrees:
+        if agrees:
+            supported = True
+        else:
             piece.update(name=piece['color'] + ' ' + default, category=categories[0], material='')
             piece.pop('buttonFront', None)
             piece.pop('suggestions', None)
@@ -235,6 +245,14 @@ def extract(image, automatic=False, *, logits=None):
         pieces.append(region)
         if len(pieces) == 6:
             break
+    # Rotated products can resemble limbs. Reject a weak parse if every
+    # garment role was forced, or if the zoom found no person and all crops
+    # need review. Returning [] keeps the full photo off the product path.
+    if weak_body and pieces:
+        if len(pieces) > 1 and not supported:
+            return []
+        if failed_zoom and all(region.get('reviewCrop') for region in pieces):
+            return []
     return pieces
 
 
