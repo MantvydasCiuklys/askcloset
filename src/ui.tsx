@@ -28,6 +28,7 @@ import {
 import { Svg, Path, Circle, G, Defs, Filter, FeColorMatrix, Image as SvgImage } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReducedMotion } from './motion'
+import { useStepFocus } from './sheetStep'
 import { useSheetViewport } from './sheetViewport'
 import { trackPickerSheet } from './pickerRecovery'
 import { DismissContext, type DismissGuard } from './sheetDismiss'
@@ -417,6 +418,15 @@ export function useSheetPage(page: string, restore = false) {
       if (restore) positions.current.set(page, scroll.y)
     }
   }, [page, restore, scroll])
+}
+
+// Place this first in each branch when several pages share an open sheet.
+// A filter or an inline editor can still use useSheetPage without moving focus.
+export function SheetStep({ page, restore = false }: { page: string; restore?: boolean }) {
+  useSheetPage(page, restore)
+  const scroll = useContext(SheetScroll)
+  useStepFocus(scroll?.ref, page, restore)
+  return null
 }
 
 const FooterSlot = createContext<((node: ReactNode) => void) | undefined>(undefined)

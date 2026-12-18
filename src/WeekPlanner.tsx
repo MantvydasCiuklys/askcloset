@@ -45,6 +45,7 @@ import {
   Round,
   Sheet,
   SheetFooter,
+  SheetStep,
   Sky,
   T,
   Tap,
@@ -723,6 +724,7 @@ function WeekEditor({
   if (page === 'occasions')
     return (
       <Sheet title={chosen ? longDate(chosen) : 'Set all occasions'} close={back}>
+        <SheetStep page={page} />
         {!chosen && <T color={muted}>This applies to open days. Existing plans stay in place.</T>}
         <Choice
           list={chosen ? occasions : ['Workdays & weekends', ...occasions]}
@@ -741,6 +743,7 @@ function WeekEditor({
   if (page === 'look' && day?.look)
     return (
       <Sheet title={longDate(day.date)} close={back}>
+        <SheetStep page={page} />
         <Collage items={day.pieces} style={{ width: '100%', aspectRatio: 1.4, borderRadius: 18 }} />
         <View style={{ gap: 7 }}>
           <T size={24} f="h">
@@ -768,6 +771,7 @@ function WeekEditor({
   if (page === 'packing')
     return (
       <Sheet title="Packing list" width={630} close={savedOnly ? close : back}>
+        <SheetStep page={page} />
         <Packing
           data={data}
           markClean={markClean}
@@ -810,6 +814,7 @@ function WeekEditor({
   )
   return (
     <Sheet title="Plan my week" close={close} width={columns === 1 ? 480 : columns === 2 ? 590 : 940}>
+      <SheetStep page={page} restore />
       <View style={{ gap: 6 }}>
         <View style={horizontal ? [row, { gap: 28 }] : { gap: 3 }}>
           <View style={[spread, { gap: 6 }]}>

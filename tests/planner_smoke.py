@@ -185,10 +185,59 @@ def incomplete(browser):
         assert len(v.read()['plan'][today]['ids']) == 3
 
 
+def transitions(browser, size):
+    with Visit(browser, 'week-steps-' + str(size[0]), size) as v:
+        page = v.page
+
+        def focus(name):
+            target = page.get_by_role('dialog').get_by_role('button', name=name, exact=True).last
+            expect(target).to_be_focused(timeout=3500)
+            expect(target).to_be_in_viewport(ratio=.8)
+            return target
+
+        def offset():
+            return page.get_by_role('dialog').evaluate("""d => [...d.querySelectorAll('*')]
+              .find(e => getComputedStyle(e).overflowY==='auto')?.scrollTop || 0""")
+
+        def step(name):
+            v.button(name).focus()
+            page.wait_for_timeout(120)  # Let the final throttled scroll event settle.
+            initial = offset()
+            page.keyboard.press('Enter')
+            focus('Close')
+            assert offset() == 0, (name, offset(), initial)
+            return initial
+
+        v.button('Planner').press('Enter')
+        v.button('Plan my week').press('Enter')
+        focus('Close')
+        step('Set all occasions')
+        v.button('Evening').press('Enter')
+        focus('Set all occasions')
+        for name, go_back in [
+            ('Change occasion for 2026-12-24', None),
+            ('Preview 2026-12-24', 'Back to week'),
+            ('Packing list', None),
+        ]:
+            initial = step(name)
+            if name == 'Packing list':
+                v.snapshot('packing')
+            if go_back:
+                v.button(go_back).press('Enter')
+            else:
+                page.keyboard.press('Escape')
+            focus(name)
+            assert abs(offset() - initial) < 5
+        page.keyboard.press('Escape')
+        expect(v.button('Plan my week')).to_be_focused()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
         try:
+            for size in [(568, 320), (390, 844), (1280, 820)]:
+                transitions(browser, size)
             swap_and_plan(browser)
             incomplete(browser)
             sample_week(browser)
