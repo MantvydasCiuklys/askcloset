@@ -201,7 +201,6 @@ def transitions(browser, size):
 
         def step(name):
             v.button(name).focus()
-            page.wait_for_timeout(120)  # Let the final throttled scroll event settle.
             initial = offset()
             page.keyboard.press('Enter')
             focus('Close')
@@ -214,8 +213,15 @@ def transitions(browser, size):
         step('Set all occasions')
         v.button('Evening').press('Enter')
         focus('Set all occasions')
+        # Activate the last row in the same frame that focus scrolls it into view.
+        # The opener must be visible on return even before a scroll event fires.
+        last_occasion = 'Change occasion for 2026-12-24'
+        v.button(last_occasion).evaluate('b => { b.focus(); b.click() }')
+        focus('Close')
+        page.keyboard.press('Escape')
+        focus(last_occasion)
         for name, go_back in [
-            ('Change occasion for 2026-12-24', None),
+            (last_occasion, None),
             ('Preview 2026-12-24', 'Back to week'),
             ('Packing list', None),
         ]:
@@ -228,6 +234,12 @@ def transitions(browser, size):
                 page.keyboard.press('Escape')
             focus(name)
             assert abs(offset() - initial) < 5
+        if size == (390, 844):
+            # The last day moves to a different row when the phone turns.
+            step(last_occasion)
+            page.set_viewport_size({'width': 844, 'height': 390})
+            page.keyboard.press('Escape')
+            focus(last_occasion)
         page.keyboard.press('Escape')
         expect(v.button('Plan my week')).to_be_focused()
 
@@ -236,7 +248,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
         try:
-            for size in [(568, 320), (390, 844), (1280, 820)]:
+            for size in [(568, 320), (320, 568), (390, 844), (1280, 820)]:
                 transitions(browser, size)
             swap_and_plan(browser)
             incomplete(browser)

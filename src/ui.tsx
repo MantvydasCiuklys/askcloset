@@ -428,7 +428,7 @@ export function useSheetPage(page: string, restore = false) {
 export function SheetStep({ page, restore = false }: { page: string; restore?: boolean }) {
   useSheetPage(page, restore)
   const scroll = useContext(SheetScroll)
-  useStepFocus(scroll?.ref, page, restore)
+  useStepFocus(scroll, page, restore)
   return null
 }
 
