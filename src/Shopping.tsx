@@ -1,5 +1,6 @@
+import { Dialog } from './Dialog'
 import React, { useEffect, useMemo, useState } from 'react'
-import { View, Platform, Modal, ActivityIndicator, useWindowDimensions } from 'react-native'
+import { View, Platform, ActivityIndicator, useWindowDimensions } from 'react-native'
 import {
   ArrowRight,
   ArrowLeft,
@@ -736,7 +737,7 @@ export function Shopping({
         </T>
       )}
       {buying || bookmarking ? (
-        <Modal
+        <Dialog
           {...dialogOrientation}
           transparent
           accessibilityLabel={bookmarking ? 'Saving to wishlist' : 'Adding to wardrobe'}
@@ -751,7 +752,7 @@ export function Shopping({
               <T f="m">{bookmarking ? 'Saving to wishlist…' : 'Adding to wardrobe…'}</T>
             </View>
           </View>
-        </Modal>
+        </Dialog>
       ) : checking ? (
         <View style={{ backgroundColor: lilac, paddingHorizontal: small ? 16 : 32, borderRadius: 24 }}>
           <PhotoProgress

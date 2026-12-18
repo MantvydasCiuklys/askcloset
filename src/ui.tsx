@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { ProductImage as Image } from './ProductImage'
 import React, {
   ReactNode,
@@ -11,7 +12,6 @@ import React, {
 import {
   ActivityIndicator,
   AppState,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -137,11 +137,14 @@ export function Tap({
       style={({ pressed }) => [
         Platform.OS === 'web'
           ? ({
-              transition: 'background-color 140ms, opacity 140ms, transform 180ms, box-shadow 180ms',
+              transition:
+                'background-color 140ms, filter 140ms, opacity 140ms, transform 180ms, box-shadow 180ms',
             } as any)
           : null,
         style,
-        over && !disabled ? (hover ?? { opacity: 0.72 }) : null,
+        over && !disabled
+          ? (hover ?? (Platform.OS === 'web' ? { filter: 'brightness(0.9)' } : { opacity: 0.9 }))
+          : null,
         pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] },
         disabled && { opacity: 0.45 },
       ]}
@@ -442,7 +445,7 @@ export function SheetFooter({ children }: { children: ReactNode }) {
 }
 // iPhone modals otherwise request portrait even when the app allows rotation.
 export const dialogOrientation: Pick<
-  React.ComponentProps<typeof Modal>,
+  React.ComponentProps<typeof Dialog>,
   'supportedOrientations'
 > = Platform.OS === 'ios'
   ? { supportedOrientations: ['portrait', 'portrait-upside-down', 'landscape'] }
@@ -487,7 +490,7 @@ export function Sheet({
     close()
   }
   return (
-    <Modal
+    <Dialog
       {...dialogOrientation}
       transparent
       accessibilityLabel={title}
@@ -619,7 +622,7 @@ export function Sheet({
           />
         </Sheet>
       )}
-    </Modal>
+    </Dialog>
   )
 }
 export function Stars({ size = 42, color = orchid }) {
