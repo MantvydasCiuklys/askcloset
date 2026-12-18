@@ -1169,7 +1169,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         </View>
       </ScrollView>
       {mobile && <TabBar tab={tab} go={go} mobile />}
-      {notice && !modal && <NoticeBar notice={notice} mobile={mobile} />}
+      {!modal && <NoticeBar notice={notice} mobile={mobile} />}
       {modal === 'weather' && (
         <Sheet title="Weather" close={close}>
           <WeatherForm
