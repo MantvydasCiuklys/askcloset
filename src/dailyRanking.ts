@@ -62,7 +62,10 @@ const tee = /\b(?:tee|t[ ‐‑-]?shirt)\b/i
 // checking in person, even for an item called a winter coat or snow boot.
 export const openShoes = /\b(?:sandals?|slippers?|slides?|flip[ -]?flops?|open[ -]?toed?)\b/i
 export const highHeels = /\b(?:heels?|heeled|stilettos?|pumps)\b/i
-export const isBoot = (p: Piece) => p.category === 'Shoes' && boots.test(p.name)
+export const isWinterBoot = (p: Piece) => p.category === 'Shoes' && winterBoots.test(p.name)
+export const isRainBoot = (p: Piece) => p.category === 'Shoes' && rainBoots.test(p.name)
+export const isBoot = (p: Piece) =>
+  p.category === 'Shoes' && (boots.test(p.name) || isWinterBoot(p) || isRainBoot(p))
 export const warmCoat = (p: Piece) =>
   p.category === 'Outerwear' &&
   (winterLayer.test(p.name) ||
@@ -102,7 +105,7 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
   if (
     temp >= 16 &&
     (warmCoat(p) ||
-      winterBoots.test(p.name) ||
+      isWinterBoot(p) ||
       /beanie|mittens/i.test(p.name) ||
       (/wool|cashmere/i.test(description) && /scarf|scarves|gloves/i.test(p.name)))
   )
@@ -110,18 +113,32 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
   if (temp >= 25 && heavyInHeat(p)) return -3
   if (temp >= 32 && !wet && isBoot(p)) return -3
   if (temp > 22 && p.category === 'Outerwear' && !(wet && rainLayer.test(p.name))) return -3
-  if (condition === 'Rainy' && p.category === 'Shoes' && rainBoots.test(p.name)) return 1
+  if (condition === 'Rainy' && isRainBoot(p)) return 1
   if (
     p.category === 'Shoes' &&
     (temp <= 0 || condition === 'Snowy' || (condition === 'Rainy' && temp < 7))
   )
-    return boots.test(p.name) ? 1 : 0
+    return isBoot(p) ? 1 : 0
   if (p.category === 'Outerwear') {
     if (condition === 'Snowy' || temp <= 0 || (temp < 7 && !wet)) return warmCoat(p) ? 1 : 0
     if (condition === 'Rainy') return rainLayer.test(p.name) ? 1 : 0
   }
   return 0
 }
+
+// A sporty label on its own says little about what someone wears to work.
+// Use explicit exercise cues, leaving everyday leggings and sneakers alone.
+function exerciseGear(p: Piece) {
+  if (p.category !== 'Tops' && p.category !== 'Bottoms') return false
+  return (
+    /\b(?:sweat[ -]?pants|track[ -]?pants|joggers|running shorts|gym|workout|training|yoga|hoodie)\b/i.test(
+      p.name,
+    ) ||
+    (p.style === 'Sporty' && /\bleggings\b/i.test(p.name))
+  )
+}
+const preferDressier = (occasion: Occasion, style: Style) =>
+  style !== 'Sporty' && style !== 'Streetwear' && ['Work', 'Evening', 'Date night'].includes(occasion)
 
 function context(p: Piece, { occasion, weather }: Data, style: Style) {
   const isTee = p.category === 'Tops' && tee.test(p.name)
@@ -134,11 +151,7 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
     (fits ? 1.4 : 0)
   if (occasion === 'Travel' && p.category === 'Shoes' && highHeels.test(p.name)) points -= 3
   if (occasion === 'Work' && isTee) points -= 1.5
-  if (
-    ['Work', 'Evening', 'Date night'].includes(occasion) &&
-    /sweatpants|running shorts|hoodie|joggers|track pants/i.test(p.name)
-  )
-    points -= 4
+  if (preferDressier(occasion, style) && exerciseGear(p)) points -= 4
   const wet = weather.condition === 'Rainy' || weather.condition === 'Snowy'
   if (p.category === 'Outerwear') {
     // Layering is optional, so avoid adding a coat to every mild-weather look.
@@ -156,20 +169,26 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
     points += 1.5
   if (weather.temp >= 32 && /jeans|boots/i.test(p.name)) points -= 2
   if (wet && isBoot(p) && !highHeels.test(p.name)) points += 4
-  if (weather.condition === 'Snowy' && winterBoots.test(p.name)) points += 2
+  if (weather.condition === 'Snowy' && isWinterBoot(p)) points += 2
   if (weather.condition === 'Sunny' && /sunglasses/i.test(p.name)) points += 1
   return points
 }
 
 function traits(p: Piece) {
   const color = p.color.trim().toLowerCase()
+  const exercise = exerciseGear(p)
   return {
     color,
     accent: /^(red|pink|purple|yellow|orange|green|lavender|mint|fuchsia|coral)$/.test(color),
     earth: /^(tan|beige|cream|brown|camel|olive|gold)$/.test(color),
     blue: /^(navy|blue|light blue|indigo|slate)$/.test(color),
-    formal: /heels|silk|satin|blazer/i.test(p.name + ' ' + knownFabric(p)) || p.style === 'Elegant',
-    athletic: /sweatpants|leggings|track pants|gym|running shorts/i.test(p.name),
+    formal:
+      (p.category === 'Shoes' && highHeels.test(p.name)) ||
+      /silk|satin|blazer/i.test(p.name + ' ' + knownFabric(p)) ||
+      p.style === 'Elegant',
+    athletic: exercise || /\bleggings\b/i.test(p.name),
+    exercise,
+    trainers: p.category === 'Shoes' && /\b(?:sneakers|trainers|running shoes)\b/i.test(p.name),
     thick: /sweater|cardigan|jumper|hoodie|sweatshirt/i.test(p.name),
     fitted: /blazer|fitted jacket/i.test(p.name),
   }
@@ -181,6 +200,7 @@ function harmony(a: Traits, b: Traits) {
   if ((a.thick && b.fitted) || (b.thick && a.fitted)) return -4
   if (a.color && a.color === b.color) return a.accent ? 0.65 : 0.25
   if (a.accent && b.accent) return -4
+  if ((a.exercise && b.trainers) || (b.exercise && a.trainers)) return 1
   if ((a.earth && b.earth) || (a.blue && b.blue)) return 0.2
   return 0
 }
@@ -326,7 +346,7 @@ export function dailyPicks(
     if (role === 'Shoes' && !fixed.has(role)) {
       // Prioritize appropriate footwear over matching a pinned color.
       if (data.weather.condition === 'Snowy' || data.weather.temp <= 0) {
-        const winter = choices.filter((o) => o.weather > 0 && winterBoots.test(o.item.name))
+        const winter = choices.filter((o) => o.weather > 0 && isWinterBoot(o.item))
         if (winter.length) choices = winter
         else if (!suitable.length) {
           // A suede boot still needs a care warning. Don't replace it
@@ -528,6 +548,19 @@ function outfitFeedback(
   return { disliked, ratings }
 }
 
+// A pair of earrings can finish an elegant outfit. A blouse or a dress
+// should carry more weight when the shopper explicitly asks for that style.
+function styleBonus(parts: Option[], style: Style) {
+  if (style === 'Any style') return 0
+  let bonus = 0
+  for (const { item } of parts) {
+    if (item.style !== style) continue
+    if (!accessory(item) && item.category !== 'Shoes') return 6
+    bonus = 2
+  }
+  return bonus
+}
+
 function selectPage(
   candidates: Candidate[],
   required: ReadonlySet<string>,
@@ -537,6 +570,9 @@ function selectPage(
   representative: (piece: Piece) => Piece,
 ) {
   const { disliked, ratings } = outfitFeedback(data, required, representative)
+  const saved = new Set(
+    data.saved.filter((l) => l.occasion === data.occasion).map((l) => [...l.ids].sort().join('|')),
+  )
   const matches = candidates.map((c) => {
     const signature =
       c.core ??
@@ -544,9 +580,11 @@ function selectPage(
         c.parts.map((o) => o.item),
         required,
       )
-    const rating = ratings.get(signature)?.get(combination(c.parts)) ?? 0
-    const requested = style !== 'Any style' && c.parts.some((o) => o.item.style === style)
-    const score = c.score + (rating > 0 ? 2 : 0) + (requested ? 4 : 0)
+    const key = saved.size || ratings.has(signature) ? combination(c.parts) : ''
+    const rating = ratings.get(signature)?.get(key) ?? 0
+    const score = c.score + (rating > 0 ? 2 : 0) + styleBonus(c.parts, style)
+    const exercise = c.parts.some((o) => o.traits.exercise)
+    const intentional = exercise && (rating > 0 || saved.has(key))
     return {
       parts: c.parts,
       weather: c.weather,
@@ -555,6 +593,8 @@ function selectPage(
       score,
       signature,
       rating,
+      exercise: exercise && !intentional,
+      intentional,
     }
   })
   // Do not surface a rejected look wearing a different bag. For sparse
@@ -565,14 +605,30 @@ function selectPage(
   // while a sweater and trousers are available.
   const pool = fresh.length ? fresh : matches
   const bestWeather = pool.reduce((best, c) => Math.max(best, c.weather), -Infinity)
-  const shortlist = pool.filter((c) => c.weather === bestWeather).sort(descending)
+  const suitable = pool.filter((c) => c.weather === bestWeather)
+  // Avoid mixing exercise gear with dress pieces just to fill a page.
+  // Explicit combinations, locks and wardrobes without another option win.
+  const coordinated = suitable.filter(
+    (c) => !c.exercise || !c.parts.some((o) => o.traits.formal && !accessory(o.item)),
+  )
+  let shortlist = coordinated.length ? coordinated : suitable
+  // Keep variety in small closets. Only set aside the remaining exercise
+  // outfits if we have an entire page of different bases for this occasion.
+  if (preferDressier(data.occasion, style)) {
+    const alternatives = shortlist.filter((c) => !c.exercise)
+    if (new Set(alternatives.map((c) => c.signature)).size >= windowSize) shortlist = alternatives
+  }
   if (!shortlist.length) return []
+  const floor = shortlist.reduce((best, c) => Math.max(best, c.score), -Infinity) - 8
+  // An unusual pairing the shopper saved for this occasion or liked can
+  // stay in the rotation, even if the usual exercise penalties add up.
+  for (const c of shortlist) if (c.intentional) c.score = Math.max(c.score, floor)
+  shortlist.sort(descending)
 
   // Maximum marginal relevance balances a strong match against the pieces
   // already selected. Repeated accessories have less cost than repeated clothes.
   const used = new Set<string>()
   const deck: Candidate[] = []
-  const floor = shortlist[0].score - 8
   const intro = shortlist.findIndex((c) => c.starter)
   if (intro > 0) shortlist.unshift(...shortlist.splice(intro, 1))
   // Today and most planned days ask only for the first page. Later picks

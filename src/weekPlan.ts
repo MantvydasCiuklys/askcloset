@@ -94,12 +94,16 @@ function choose(slots: Slot[], neighbors: Choice[], reuse: boolean) {
   const open = slots.filter((s) => !s.selected && s.choices.length)
   let beam = [{ picks: fixed, score: 0 }]
   for (const slot of open) {
+    // Two equally varied weeks can put the strongest daily pick on opposite
+    // ends of the trip. Favor it on the first open day when the clothes fit.
+    const rankWeight = slot === open[0] ? 1 : 0.65
     const seen = new Set<string>()
     beam = beam
       .flatMap(({ picks, score }) =>
         slot.choices.map((choice, rank) => ({
           picks: [...picks, choice],
-          score: score + repeats(choice, picks, neighbors) + cost(choice, picks, reuse) + rank * 0.65,
+          score:
+            score + repeats(choice, picks, neighbors) + cost(choice, picks, reuse) + rank * rankWeight,
         })),
       )
       .sort((a, b) => a.score - b.score)
