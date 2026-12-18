@@ -1,4 +1,3 @@
-import { fabricLabel } from './fabric'
 import React, { useEffect, useMemo, useState } from 'react'
 import { View, Platform, Modal, ActivityIndicator, useWindowDimensions } from 'react-native'
 import {
@@ -23,6 +22,8 @@ import {
 } from 'lucide-react-native'
 import { isPersonal, type Category, type Piece, type Data, type Look } from './stylist'
 import { checkPurchase, examples, type Idea } from './purchase'
+import { purchaseMatch } from './purchaseMatch'
+import { PhotoPair, RepeatPurchase } from './ShoppingPair'
 import type { Capture } from './capture'
 import { useFindPhoto } from './useFindPhoto'
 import { PhotoProgress } from './PhotoProgress'
@@ -112,6 +113,7 @@ type Panel =
   | 'pairs'
   | 'similar'
   | 'idea'
+  | 'repeat'
   | 'compare'
   | 'match'
   | 'wish'
@@ -155,45 +157,6 @@ function Thumb({ p, size = 68 }: { p: Piece; size?: number }) {
     </View>
   )
 }
-function PhotoPair({ a, b, sample }: { a: Piece; b: Piece; sample: boolean }) {
-  const source = a.template ? 'Reference image' : 'In store'
-  const owned = sample ? 'Sample wardrobe' : b.template ? 'Your basic' : 'In your wardrobe'
-  return (
-    <View style={[row, { gap: 12, alignItems: 'flex-start' }]}>
-      {[a, b].map((p, i) => (
-        <View key={p.id} style={{ flex: 1, gap: 5 }}>
-          <View
-            style={[
-              center,
-              {
-                aspectRatio: 1,
-                width: '100%',
-                backgroundColor: i ? tile : lilac,
-                padding: 13,
-                borderRadius: 17,
-                marginBottom: 6,
-              },
-            ]}
-          >
-            <Photo item={p} shadow />
-          </View>
-          <T color={muted} f="m" size={13}>
-            {i ? owned : source}
-          </T>
-          <T f="s" size={16}>
-            {p.name}
-          </T>
-          <T color={muted} size={14}>
-            {[a.category !== b.category && p.category, p.color, fabricLabel(p), p.style]
-              .filter(Boolean)
-              .join(' · ')}
-          </T>
-        </View>
-      ))}
-    </View>
-  )
-}
-
 export function Shopping({
   data,
   session,
@@ -435,6 +398,12 @@ export function Shopping({
       </T>
     </Tap>
   )
+  function confirmPurchase() {
+    const owned = purchaseMatch(candidate, own)
+    if (!owned) return void buy()
+    select(owned)
+    setPanel('repeat')
+  }
   async function buy() {
     const photo = check?.piece.photo
     if (!check || (!photo && !check.piece.template)) return
@@ -1106,7 +1075,7 @@ export function Shopping({
                         price: checkPrice(session, existing),
                         wears: session.estimatedWears,
                         estimate: () => setPanel('value'),
-                        buy,
+                        buy: confirmPurchase,
                       }
                     }
                   />
@@ -1419,6 +1388,9 @@ export function Shopping({
             setPanel('describe')
           }}
         />
+      )}
+      {panel === 'repeat' && check && active && (
+        <RepeatPurchase candidate={candidate} owned={active} close={close} inspect={inspect} buy={buy} />
       )}
       {panel === 'value' && check && (
         <FindValue

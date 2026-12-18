@@ -2,6 +2,7 @@ import React from 'react'
 import { View, useWindowDimensions, Text, PanResponder } from 'react-native'
 import {
   Camera,
+  ShoppingBag,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -136,7 +137,11 @@ function Card({ label, items, title, kind, on, shade }: CardProps) {
   const landscape = landscapePhone(w, h)
   const small = w < 640 || landscape
   const labels = {
-    store: [Camera, 'In store'],
+    store: items[0].photo
+      ? ([Camera, 'Your photo'] as const)
+      : items[0].template
+        ? ([Shirt, 'Reference'] as const)
+        : ([ShoppingBag, 'Sample find'] as const),
     sample: [Check, 'Sample closet'],
     pair: [Shirt, 'Pairs with'],
     partial: [Shirt, 'Pairing'],

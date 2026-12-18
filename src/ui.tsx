@@ -152,6 +152,7 @@ export function Action({
   on,
   ref,
   label,
+  hint,
   caption,
   icon: I,
   secondary = false,
@@ -161,6 +162,7 @@ export function Action({
 }: {
   on: () => void
   ref?: Control['ref']
+  hint?: string
   label: string
   caption?: string
   icon?: LucideIcon
@@ -178,6 +180,7 @@ export function Action({
       on={on}
       ref={ref}
       label={label}
+      hint={hint}
       disabled={disabled}
       style={[
         row,

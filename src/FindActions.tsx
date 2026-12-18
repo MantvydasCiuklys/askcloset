@@ -64,14 +64,15 @@ export function FindActions({ status, changed, wish, skip, journal, paid }: Prop
             secondary
             icon={Tag}
             label="Cost per wear"
+            hint={value}
             caption={value && value.length < 17 ? value : tiny ? 'Price check' : 'Cost per wear'}
             on={paid.estimate}
             style={{ ...layout, ...(compact && { flex: 1.24 }) }}
           />
           <Action
             icon={Plus}
-            label="Add to wardrobe"
-            caption="I bought it"
+            label="I bought it"
+            hint="Add this purchase to your wardrobe"
             secondary
             on={paid.buy}
             style={layout}

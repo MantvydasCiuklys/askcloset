@@ -109,7 +109,7 @@ def run(browser, width):
         # The only photo in this browser is now a store candidate.
         send('Upload photo' if width >= 600 else 'Take a photo', 'items/jeans')
         visible('Your photo')
-        tap('Add to wardrobe')
+        tap('I bought it')
         visible('Style this item')
         tap('Close')
         expect(button('View wardrobe').get_by_role('img',name='Blue jeans')).to_be_visible()

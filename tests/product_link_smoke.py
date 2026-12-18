@@ -145,7 +145,7 @@ def run(browser, url, w, h):
         history = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).shopping")
         assert len(history) == 1 and history[0]["piece"]["id"] == saved[0]["piece"]["id"]
         assert history[0]["priceCents"] == 6500 and history[0]["url"] == link
-        tap("Add to wardrobe")
+        tap("I bought it")
         tap("Close")
         tap("Check a product link")
         product.fill(link)
@@ -170,6 +170,35 @@ def run(browser, url, w, h):
         tap("Reopen check, Navy cardigan, Unsaved · €42.00")
         tap("Cost per wear")
         expect(field("Price (€)")).to_have_value("42.00")
+        tap("Done")
+        # The same catalog illustration should never silently add a second item.
+        saved_before = page.evaluate("localStorage.getItem('demo:forma-state')")
+        tap("I bought it")
+        expect(page.get_by_role("heading", name="Already in your closet?")).to_be_visible()
+        capture("purchase-duplicate")
+        tap("View my item")
+        expect(button("Edit purchase")).to_be_visible()
+        tap("Close")
+        assert page.evaluate("localStorage.getItem('demo:forma-state')") == saved_before
+        tap("I bought it")
+        tap("Add a separate item")
+        tap("Edit purchase")
+        paid = field("Price paid (€)")
+        expect(paid).to_have_value("42.00")
+        paid.fill("34,95")
+        page.keyboard.press("Escape")
+        tap("Keep editing")
+        expect(paid).to_have_value("34,95")
+        capture("purchase-edit")
+        tap("Save changes")
+        expect(page.get_by_text("€34.95", exact=True).last).to_be_visible()
+        tap("Close")
+        tap("Saved")
+        tap("Saved shopping")
+        history = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).shopping")
+        purchases = [row for row in history if row["status"] == "bought" and row.get("url") == link]
+        assert sorted(row["priceCents"] for row in purchases) == [3495, 6500]
+        assert len(set(row["piece"]["id"] for row in purchases)) == 2
         assert not page.evaluate("window.attemptedSignIn")
         assert not any("shop.example" in u and not u.startswith(url + "/") for _, u in requests)
         assert not [(m, u) for m, u in requests if m != "GET" or ("/api/" in u and not u.endswith("/api/auth/config"))]
