@@ -42,6 +42,26 @@ const get = (id: string) => stock.find((piece) => piece.id === id)!
 const names = ['Red cardigan', 'Leather bomber', 'Olive bag', 'Ankle boots']
 const colors = ['#F8F1EF', '#F3EFE9', '#EFF2EA', '#EEEDF4']
 
+// Only render these small shared files for sample artwork. Personal and
+// full-screen photos keep their usual source, recoloring and error handling.
+function SamplePreview({ item, shadow }: { item: Piece; shadow?: boolean }) {
+  if (Platform.OS !== 'web') return <Photo item={item} shadow={shadow} />
+  return (
+    <img
+      src={'/catalog/' + item.id + '.webp'}
+      alt=""
+      draggable={false}
+      decoding="async"
+      style={{
+        width: '100%',
+        height: '100%',
+        objectFit: 'contain',
+        filter: shadow ? 'drop-shadow(1px 5px 5px rgba(40,22,18,.14))' : undefined,
+      }}
+    />
+  )
+}
+
 // Compose actual garment assets at their own aspect ratios. The corner marks
 // point to the piece being considered and keep the rest of the outfit visible.
 function Illustration({
@@ -86,7 +106,7 @@ function Illustration({
               transform: [{ rotate: rotate + 'deg' }],
             }}
           >
-            <Photo item={get(id)} shadow />
+            <SamplePreview item={get(id)} shadow />
           </View>
         ))}
         <View style={[StyleSheet.absoluteFill]}>
@@ -192,7 +212,7 @@ function ExampleRack({ example, own }: Pick<Props, 'example' | 'own'>) {
                   transform: [{ rotate: [-7, 4, -8, 6][i] + 'deg' }],
                 }}
               >
-                <Photo item={p} shadow />
+                <SamplePreview item={p} shadow />
               </View>
               {!small && (
                 <View
@@ -279,7 +299,7 @@ function ClosetStep({
                 },
               ]}
             >
-              <Photo item={p} />
+              {newCloset ? <SamplePreview item={p} /> : <Photo item={p} />}
             </View>
           ))}
         </View>

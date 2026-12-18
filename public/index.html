@@ -89,6 +89,14 @@
         display: flex;
         flex: 1;
       }
+      #root:empty::before {
+        content: '';
+        width: 202px;
+        height: 43px;
+        margin: auto;
+        transform: translateY(-22px);
+        background: url('/askcloset.svg') center / contain no-repeat;
+      }
       .choice {
         min-width: 0;
         flex: 1;
