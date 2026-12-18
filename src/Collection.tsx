@@ -39,17 +39,7 @@ import {
   type WardrobeFilters,
 } from './wardrobeFilters'
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
-import {
-  Data,
-  Piece,
-  categories,
-  Look,
-  localDate,
-  partOf,
-  styles,
-  type Category,
-  wardrobeHint,
-} from './stylist'
+import { Data, Piece, categories, Look, partOf, styles, type Category, wardrobeHint } from './stylist'
 import { Collage } from './Outfit'
 export function Empty({
   icon: I,
@@ -721,108 +711,4 @@ export function Saved({
   )
 }
 
-export function Calendar({
-  data,
-  selected,
-  on,
-  maxHeight,
-  duration = 1,
-}: {
-  data: Data
-  selected: string
-  on: (s: string) => void
-  maxHeight?: number
-  duration?: number
-}) {
-  const [month, change] = useState(() => new Date(selected + 'T12:00:00'))
-  const year = month.getFullYear(),
-    m = month.getMonth()
-  const offset = (new Date(year, m, 1).getDay() + 6) % 7
-  const length = new Date(year, m + 1, 0).getDate()
-  const rows = Math.ceil((length + offset) / 7)
-  const dense = maxHeight !== undefined && maxHeight < rows * 44 + 76
-  const dayHeight = dense ? Math.max(32, Math.min(44, Math.floor((maxHeight - 64) / rows))) : 44
-  const diameter = Math.min(dayHeight - 2, 38)
-  const last = new Date(selected + 'T12:00:00')
-  last.setDate(last.getDate() + duration - 1)
-  const end = localDate(last)
-  const today = localDate()
-  return (
-    <View style={{ gap: dense ? 8 : 14 }}>
-      <View style={spread}>
-        <Round
-          icon={ChevronLeft}
-          label="Previous month"
-          on={() => change(new Date(year, m - 1, 1))}
-          size={35}
-        />
-        <T size={17} f="s">
-          {month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-        </T>
-        <Round
-          icon={ChevronRight}
-          label="Next month"
-          on={() => change(new Date(year, m + 1, 1))}
-          size={35}
-        />
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((s) => (
-          <T
-            key={s}
-            size={13}
-            color={muted}
-            style={{ width: '14.28%', textAlign: 'center', marginBottom: dense ? 5 : 10 }}
-          >
-            {s}
-          </T>
-        ))}
-        {Array.from({ length: length + offset }, (_, i) => {
-          const d = i + 1 - offset,
-            date = localDate(new Date(year, m, d))
-          const active = date === selected
-          const highlight = duration > 1 ? date > selected && date <= end : date === today
-          return d < 1 ? (
-            <View key={date} style={{ width: '14.28%' }} />
-          ) : (
-            <Tap
-              key={date}
-              on={() => on(date)}
-              label={date}
-              selected={active}
-              style={[center, { width: '14.28%', height: dayHeight }]}
-            >
-              <View
-                style={[
-                  center,
-                  {
-                    borderRadius: 40,
-                    height: diameter,
-                    width: diameter,
-                    backgroundColor: active ? ink : highlight ? lilac : 'white',
-                  },
-                ]}
-              >
-                <T size={dense ? 14 : 15} f="m" color={active ? 'white' : ink}>
-                  {d}
-                </T>
-                {data.plan[date] && (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      bottom: dense ? 2 : 3,
-                      height: dense ? 4 : 5,
-                      width: dense ? 4 : 5,
-                      borderRadius: 6,
-                      backgroundColor: '#ae8af1',
-                    }}
-                  />
-                )}
-              </View>
-            </Tap>
-          )
-        })}
-      </View>
-    </View>
-  )
-}
+export { Calendar } from './Calendar'
