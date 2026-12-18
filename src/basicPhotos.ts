@@ -1,13 +1,31 @@
 import { basicCatalog, basicName } from './basics.ts'
 import { sameTypeAndColor } from './purchase.ts'
-import type { Piece } from './stylist.ts'
+import { isPersonal, type Piece } from './stylist.ts'
 
 // Offer an existing basic only if the suggestion is unambiguous. The user
 // still chooses whether they're photographing that piece or a second one.
 export function matchingBasic(photo: Piece, owned: Piece[]) {
   if (!photo.photo || !photo.name.trim()) return
   const matches = owned.filter((p) => p.template && !p.photo && sameTypeAndColor(p, photo))
-  if (matches.length === 1) return matches[0]
+  if (matches.length) return matches.length === 1 ? matches[0] : undefined
+
+  // Warm lighting can turn white sneakers cream. The catalog has only a
+  // white illustration. Offer it without changing either label or treating
+  // the shades as equivalent when shopping. Another owned pair rules it out.
+  if (
+    photo.tagSuggestion ||
+    photo.category !== 'Shoes' ||
+    photo.color.trim().toLowerCase() !== 'cream' ||
+    !/\b(?:sneakers?|trainers?)\b/i.test(photo.name)
+  )
+    return
+  const white = { ...photo, color: 'White' }
+  const pairs = owned.filter(
+    (p) => isPersonal(p) && (sameTypeAndColor(p, white) || sameTypeAndColor(p, photo)),
+  )
+  const [basic] = pairs
+  if (pairs.length === 1 && basic.template === 'sneakers' && !basic.photo && !basic.tagSuggestion)
+    return basic
 }
 
 // The old label is often a placeholder. Let the owner apply the new photo's
