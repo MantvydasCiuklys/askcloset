@@ -2,6 +2,7 @@ import { Platform } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import { takeStillPhoto } from './stillCamera'
 import { encodePhoto } from './encodePhoto'
+import { releasePhoto } from './photoFiles'
 import * as Crypto from 'expo-crypto'
 import { regionCaptures, type Region } from './scan'
 import { api, analyzePhoto, recognizedPhoto, type Recognition, requirePhotoAccount } from './service'
@@ -57,12 +58,12 @@ export async function capture(
     ? await takeStillPhoto(signal)
     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
   if (result.canceled) return
-  start()
   const asset = result.assets[0]
   try {
+    start()
     return await identify(asset, preview, auto, active, signal)
   } finally {
-    if (Platform.OS === 'web' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
+    releasePhoto(asset.uri, 'ImagePicker')
   }
 }
 
@@ -106,10 +107,7 @@ export async function captureMany(
     }
     return photos
   } finally {
-    if (Platform.OS === 'web') {
-      for (const asset of result.assets)
-        if (asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
-    }
+    for (const asset of result.assets) releasePhoto(asset.uri, 'ImagePicker')
   }
 }
 
@@ -144,7 +142,7 @@ async function identify(
 ): Promise<Capture> {
   if (active && !active()) throw new Error('Selection cancelled')
   const png = a.mimeType === 'image/png' || a.mimeType === 'image/webp'
-  const image = await encodePhoto(a.uri, { limit: 1200, jpeg: !png }, a)
+  const image = await encodePhoto(a.uri, { limit: 1200, jpeg: !png })
   if (active && !active()) throw new Error('Selection cancelled')
   const original = image.uri
   preview?.(original)

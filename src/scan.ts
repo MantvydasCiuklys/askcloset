@@ -3,6 +3,7 @@ import * as Crypto from 'expo-crypto'
 import * as ImagePicker from 'expo-image-picker'
 import { takeStillPhoto } from './stillCamera'
 import { encodePhoto } from './encodePhoto'
+import { releasePhoto } from './photoFiles'
 import { api, requirePhotoAccount, type Recognition, recognizedPhoto } from './service'
 import type { BatchPhoto } from './capture'
 import type { Bounds, Size } from './cropGeometry'
@@ -20,7 +21,7 @@ async function prepare(asset: ImagePicker.ImagePickerAsset, outfit: boolean) {
   const png = asset.mimeType === 'image/png' || asset.mimeType === 'image/webp'
   const { width, height } = asset
   if (Platform.OS === 'web' && (!width || !height)) throw new Error('Unreadable image')
-  const resize = (limit: number) => encodePhoto(asset.uri, { limit, jpeg: !png }, asset)
+  const resize = (limit: number) => encodePhoto(asset.uri, { limit, jpeg: !png })
   // Keep small items clear while leaving room for JSON under the API's 8 MiB limit.
   // Use the same input pixels in both shopping and wardrobe outfit scans.
   let image = await resize(outfit ? 1200 : 1800)
@@ -58,7 +59,7 @@ export async function scanWardrobe(
     preview?.(original, size)
     return await scanPhoto(original, size, mode, signal)
   } finally {
-    if (Platform.OS === 'web' && asset.uri.startsWith('blob:')) URL.revokeObjectURL(asset.uri)
+    releasePhoto(asset.uri, 'ImagePicker')
   }
 }
 export async function scanPhoto(
