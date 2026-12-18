@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The red cardigan • AskCloset</title>
+    <link rel="icon" href="Source/public/askcloset.svg" />
+    <link rel="stylesheet" href="Source/marketing/kit.css" />
+    <script type="application/json" id="content">
+      __CONTENT__
+    </script>
+    <script defer src="Source/marketing/kit.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="Source/public/askcloset.svg" alt="AskCloset" width="156" />
+      <nav aria-label="Campaign resources">
+        <a href="#campaign">Campaign</a>
+        <a href="#brand">Brand</a>
+        <a href="Captions.md" download>Copy deck <span aria-hidden="true">↓</span></a>
+      </nav>
+    </header>
+    <main>
+      <article id="campaign">
+        <section class="intro">
+          <span class="eyebrow">Shopping campaign</span>
+          <h1>The red <em>cardigan.</em></h1>
+          <p class="lede">
+            One store find. Five closet basics.<br />Would you wear it, or wear what you own?
+          </p>
+          <div class="segments" role="group" aria-label="Format">
+            <button aria-pressed="true" data-format="Carousel">Carousel</button>
+            <button aria-pressed="false" data-format="Stories">Stories</button>
+            <button aria-pressed="false" data-format="Film">Film</button>
+            <button aria-pressed="false" data-format="Link">Link</button>
+          </div>
+        </section>
+        <section class="stage" aria-label="Media preview">
+          <div class="art">
+            <img id="still" src="Carousel/01-find.jpg" alt="The shop photo" />
+            <video
+              controls
+              playsinline
+              muted
+              hidden
+              preload="metadata"
+              aria-label="Shopping demo"
+              aria-describedby="video-info"
+              poster="Stories/01-find.jpg"
+              src="AskCloset-shopping.mp4"
+            ></video>
+          </div>
+          <div id="reel" aria-label="Choose frame" role="group"></div>
+          <div class="file">
+            <span id="info" aria-live="polite"></span>
+            <a id="download" class="save" href="Carousel/01-find.jpg" download
+              >Save image <span aria-hidden="true">↓</span></a
+            >
+          </div>
+        </section>
+        <section id="writing">
+          <div class="label">
+            <h2>Caption</h2>
+            <button id="copy" class="quiet">Copy text</button>
+          </div>
+          <p id="caption"></p>
+          <p id="status" role="status"></p>
+          <details>
+            <summary id="alt-title">Image description</summary>
+            <p id="video-info"></p>
+          </details>
+          <details>
+            <summary>Before publishing</summary>
+            <p>
+              The store and street photos are AI-generated campaign illustrations. The film uses the app
+              with sample clothes. The final photograph is editorial art. The app itself shows outfit
+              boards.
+            </p>
+            <p>
+              Link to <code>/about/#compare</code> on the approved public site. Keep test addresses
+              private. Keep the sample labels and shortened analysis disclosure in the film.
+            </p>
+          </details>
+        </section>
+      </article>
+      <section id="brand">
+        <span class="eyebrow">Brand essentials</span>
+        <h2>Before you buy it, <em>ask your closet.</em></h2>
+        <div class="brand-set">
+          <div>
+            <div class="logo">
+              <img src="Source/public/askcloset.svg" alt="AskCloset logo on cream" />
+            </div>
+            <a href="Source/public/askcloset.svg" download="AskCloset.svg"
+              >Logo · SVG <span aria-hidden="true">↓</span></a
+            >
+          </div>
+          <div>
+            <div class="logo dark">
+              <img src="Source/public/askcloset512.png" alt="AskCloset app icon" />
+            </div>
+            <a href="Source/public/askcloset512.png" download="AskCloset-icon.png"
+              >App icon · PNG <span aria-hidden="true">↓</span></a
+            >
+          </div>
+          <div class="swatches">
+            <div>Ink <span>#281F31</span></div>
+            <div>Violet <span>#7244B3</span></div>
+            <div>Orchid <span>#9667DF</span></div>
+            <div>Lilac <span>#F1ECFC</span></div>
+          </div>
+        </div>
+        <!-- BRAND_LINK -->
+        <div class="notes">
+          <p>
+            Write AskCloset as one word. Lead with the shopper’s question. Show the difference a real
+            garment makes and leave the decision to them.
+          </p>
+          <p>
+            Give the logo half a hanger’s height of clear space. Pair <em>Lora Italic</em> with Lora
+            Regular in headlines. Set body copy in DM Sans.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      AskCloset
+      <a href="Source/marketing/README.md" download>Editing guide <span aria-hidden="true">↓</span></a>
+    </footer>
+  </body>
+</html>

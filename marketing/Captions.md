@@ -52,3 +52,22 @@ The shopping story is illustrative copy. Use the first person as a question from
 The carousel is 1080 × 1350. Stories are 1080 × 1920. The link preview is 1200 × 630. Keep the numbered images together. For a standalone post use the link preview with the short caption.
 
 The destination for the guide is `/about/`. To open the matching in-app example directly, use `/?example=cherry&occasion=Everyday`. For the closet starter, use `/?start=basics`. Use the public product origin when available. Keep preview and staging addresses private.
+
+## Shopping film
+
+**24 seconds · Portrait · Silent**
+
+A red cardigan catches your eye. You have a sweater in that shade. What would you wear with each?
+
+Take a photo in the shop. AskCloset shows what’s similar in your closet and puts both pieces into the same outfit.
+
+**Video description**
+
+- 0–3 seconds. A red cardigan hangs in a boutique. “Another red knit? Would I actually wear it?”
+- 3–6 seconds. A shopper uploads the photo. AskCloset checks it against five sample pieces. Analysis time is shortened.
+- 6–9 seconds. The original is shown alongside a cutout and suggested garment details. Fabric is an estimate.
+- 9–14 seconds. The red sweater already in the sample closet appears beside the cardigan. Both go with the same four pieces.
+- 14–20 seconds. The shopper switches from cardigan to sweater. Blue jeans, white sneakers, a black bag and sunglasses stay in place.
+- 20–24 seconds. An editorial illustration shows a woman wearing the cardigan. “Before you buy it, ask your closet.”
+
+The app footage uses a local demo wardrobe, the campaign’s generated shop photo and the product’s photo analysis. Screen crops, tap cues and transitions guide the viewer. The final illustration is campaign art. No voice or music is required.
