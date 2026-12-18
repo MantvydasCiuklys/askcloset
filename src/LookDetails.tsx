@@ -1,3 +1,4 @@
+import { OutfitCardButton } from './OutfitCardButton'
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { CalendarPlus, Heart, Repeat2, WashingMachine } from 'lucide-react-native'
@@ -5,7 +6,7 @@ import { fabricLabel } from './fabric'
 import { Collage } from './Outfit'
 import { completeOutfit } from './outfitBase'
 import { dayLabel } from './planDates'
-import { keyFor, partOf, type Data, type Look, type Piece } from './stylist'
+import { isPersonal, keyFor, partOf, type Data, type Look, type Piece } from './stylist'
 import { WearAction } from './WearHistory'
 import {
   Action,
@@ -82,7 +83,12 @@ export function LookDetails({
       <Collage
         items={pieces}
         style={{ aspectRatio: compact ? 2.45 : 1.75, width: '100%', borderRadius: 18 }}
-      />
+      >
+        <OutfitCardButton
+          source={{ items: pieces, occasion: look.occasion, sample: pieces.some((p) => !isPersonal(p)) }}
+          inset={compact ? 6 : 10}
+        />
+      </Collage>
       <View style={{ gap: compact ? 5 : 12 }}>
         {dirty.length > 0 && (
           <View accessibilityLiveRegion="polite">

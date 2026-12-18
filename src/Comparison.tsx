@@ -18,7 +18,7 @@ import type { Idea, Focus, Decision } from './purchase'
 import type { Piece } from './stylist'
 import { basicColors } from './basicColors'
 import { photoShade } from './appearance'
-import { sameColor } from './purchase'
+import { sameIllustration } from './basicColors'
 import { ReferenceLook } from './ReferenceLook'
 import { Collage } from './Outfit'
 
@@ -336,14 +336,7 @@ export function Comparison({
   const storeShade = photoSwatch(candidate)
   const closetShade = storeShade && compared ? photoSwatch(compared) : undefined
   const swatch = storeShade ?? swatches.get(candidate.color.trim().toLowerCase())
-  const sharedDrawing = !!(
-    alt &&
-    !candidate.photo &&
-    !alt.photo &&
-    candidate.template &&
-    candidate.template === alt.template &&
-    sameColor(candidate, alt)
-  )
+  const sharedDrawing = !!alt && sameIllustration(candidate, alt)
   const question = (
     <View
       style={

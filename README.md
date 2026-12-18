@@ -47,6 +47,14 @@ A scan estimates the visible shape and surface. It cannot predict size, fit or f
 
 Try the [digital cardigan video](public/models/cardigan.mp4) or view its [reconstructed model](public/models/cardigan.glb). See [how the models work](vision/MODELS.md) for sources, privacy and limitations.
 
+## Save an outfit image
+
+Use the share icon on **Today**, in a saved or planned outfit, or in an outfit idea from **Shopping**. The preview uses the pieces on screen, including any swaps. When a store find has a visually distinct alternative, switch between **This look** and **Both looks** to ask a friend which they prefer.
+
+Pick a background and check the photos. The card includes only what you see in the preview. It omits personal labels, prices, store links and profile details. Visible text or people in the garment images will still be visible on the card. Reference images and sample wardrobes are labeled.
+
+On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the system chooser where supported. The Expo app uses native image sharing or **Save to Files** when a folder picker is available. Opening a preview never posts an image or changes the closet.
+
 ## Try it
 
 - Open **Shopping**. On the example cardigan, try **The red**, **The buttons** and **Both**. Compare the item in store with a piece from the sample closet in the same outfit. Swipe across the outfits or use the arrows to change occasions. Tap either outfit for a closer look. When other pieces fit the look, **Swap pieces** keeps the store item or its alternative in place while you try different clothes. Tap **Done** to keep your changes in the preview. The original recommendation stays the same.

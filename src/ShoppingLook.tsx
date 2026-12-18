@@ -1,3 +1,4 @@
+import { OutfitCardButton } from './OutfitCardButton'
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Bookmark, CalendarPlus, Check, Heart, Repeat2, RotateCcw, Pin } from 'lucide-react-native'
@@ -282,7 +283,11 @@ export function ShoppingLook({
         items={shown}
         tint={wearing ? 1 : 0}
         style={{ width: '100%', aspectRatio: 1.55, borderRadius: 17 }}
-      />
+      >
+        <OutfitCardButton
+          source={{ items: shown, occasion: idea.occasion, sample, find: idea.items[0], owned: swap }}
+        />
+      </Collage>
       {wearing && alternatives.length > 1 && (
         <View style={{ gap: 9 }}>
           <T f="s" size={14}>

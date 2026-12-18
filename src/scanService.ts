@@ -135,7 +135,7 @@ export function downloadModel(bytes: Uint8Array, label: string) {
   downloadFile(new Blob([new Uint8Array(bytes)], { type: 'model/gltf-binary' }), label, 'glb')
 }
 
-export function downloadFile(file: Blob, label: string, extension: 'glb' | 'mp4' | 'webm') {
+export function downloadFile(file: Blob, label: string, extension: 'glb' | 'mp4' | 'webm' | 'png') {
   // Scope the URL to this deliberate local download. Storage ids never form public URLs.
   const link = document.createElement('a')
   const object = URL.createObjectURL(file)

@@ -72,3 +72,17 @@ export function tintFor(template: string, color: string) {
   })
   return [...rows, 0, 0, 0, 1, 0]
 }
+
+// Compare the rendered reference, including the original shade when a label
+// cannot be tinted. Identical artwork doesn't show a real visual difference.
+export function sameIllustration(
+  a: { template?: string; photo?: string; id: string; color: string },
+  b: { template?: string; photo?: string; id: string; color: string },
+) {
+  if (a.photo || b.photo) return false
+  const source = a.template ?? a.id
+  if (source !== (b.template ?? b.id)) return false
+  const tintA = a.template ? tintFor(source, a.color) : undefined
+  const tintB = b.template ? tintFor(source, b.color) : undefined
+  return tintA && tintB ? tintA.every((v, i) => v === tintB[i]) : tintA === tintB
+}

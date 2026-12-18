@@ -44,6 +44,7 @@ import {
   ImageOff,
   type LucideIcon,
 } from 'lucide-react-native'
+import { assets } from './garmentAssets'
 import { Piece, Weather } from './stylist'
 import { discardInvalidPhoto, lookup, requestPhoto } from './service'
 import { usePhotoVisibility } from './photoVisibility'
@@ -672,35 +673,6 @@ export function Sky({ weather, size = 36 }: { weather: Weather; size?: number })
       />
     </Svg>
   )
-}
-const assets: Record<string, number> = {
-  cherry: require('../assets/shopping/cherry.webp'),
-  olive: require('../assets/shopping/olive.webp'),
-  bomber: require('../assets/shopping/bomber.webp'),
-  boots: require('../assets/shopping/boots.webp'),
-  blackbag: require('../assets/items/blackbag.webp'),
-  blazer: require('../assets/items/blazer.webp'),
-  breton: require('../assets/items/breton.webp'),
-  burgundy: require('../assets/items/burgundy.webp'),
-  butter: require('../assets/items/butter.webp'),
-  cream: require('../assets/items/cream.webp'),
-  dress: require('../assets/items/dress.webp'),
-  glasses: require('../assets/items/glasses.webp'),
-  heels: require('../assets/items/heels.webp'),
-  hoops: require('../assets/items/hoops.webp'),
-  jeans: require('../assets/items/jeans.webp'),
-  knit: require('../assets/items/knit.webp'),
-  loafers: require('../assets/items/loafers.webp'),
-  pants: require('../assets/items/pants.webp'),
-  redbag: require('../assets/items/redbag.webp'),
-  satin: require('../assets/items/satin.webp'),
-  shirt: require('../assets/items/shirt.webp'),
-  sneakers: require('../assets/items/sneakers.webp'),
-  suede: require('../assets/items/suede.webp'),
-  tee: require('../assets/items/tee.webp'),
-  tote: require('../assets/items/tote.webp'),
-  trench: require('../assets/items/trench.webp'),
-  utility: require('../assets/items/utility.webp'),
 }
 type StoredImageProps = { id: string; name: string; size?: 'thumb' }
 function StoredImage({ id, name, size }: StoredImageProps) {
