@@ -4,17 +4,23 @@ const maxChars = (24 * 1024 * 1024) / 2
 const maxPhotos = 64
 const maxActive = 4
 
-function pendingPhoto(id: string) {
+// Prefix both kinds so even an ID containing a size suffix can't alias a
+// different photo. Both sizes share the same LRU and download queue.
+const key = (id: string, size?: 'thumb') => (size === 'thumb' ? 't:' : 'f:') + id
+
+function pendingPhoto(id: string, size?: 'thumb') {
   let resolve!: (src: string) => void
   let reject!: (error: unknown) => void
   const promise = new Promise<string>((ok, fail) => {
     resolve = ok
     reject = fail
   })
-  return { id, promise, resolve, reject, readers: 0, controller: new AbortController() }
+  return { id, size, promise, resolve, reject, readers: 0, controller: new AbortController() }
 }
 
-export function createPhotoCache(fetchPhoto: (id: string, signal: AbortSignal) => Promise<string>) {
+export function createPhotoCache(
+  fetchPhoto: (id: string, signal: AbortSignal, size?: 'thumb') => Promise<string>,
+) {
   type Request = ReturnType<typeof pendingPhoto>
   const cache = new Map<string, string>()
   const pending = new Map<string, Request>()
@@ -22,51 +28,68 @@ export function createPhotoCache(fetchPhoto: (id: string, signal: AbortSignal) =
   let chars = 0
   let active = 0
 
-  function lookup(id: string) {
+  function lookup(id: string, size?: 'thumb') {
     if (id.startsWith('data:')) return id
-    const src = cache.get(id)
+    const exact = key(id, size)
+    const hit = size === 'thumb' && !cache.has(exact) ? key(id) : exact
+    const src = cache.get(hit)
     if (src) {
-      cache.delete(id)
-      cache.set(id, src)
+      cache.delete(hit)
+      cache.set(hit, src)
     }
     return src
   }
 
-  function evict(id: string) {
-    chars -= cache.get(id)?.length ?? 0
-    cache.delete(id)
+  function remove(k: string) {
+    chars -= cache.get(k)?.length ?? 0
+    cache.delete(k)
   }
 
-  function put(id: string, src: string) {
-    evict(id)
+  function put(id: string, src: string, size?: 'thumb') {
+    const k = key(id, size)
+    remove(k)
     if (src.length > maxChars) return
-    cache.set(id, src)
+    cache.set(k, src)
     chars += src.length
-    while (chars > maxChars || cache.size > maxPhotos) evict(cache.keys().next().value!)
+    while (chars > maxChars || cache.size > maxPhotos) remove(cache.keys().next().value!)
   }
 
-  function forget(id: string) {
-    evict(id)
-    const job = pending.get(id)
-    if (!job) return
-    pending.delete(id)
+  // A delayed image error may refer to a full-size fallback or to a
+  // thumbnail that has since been replaced. Only evict the failed source.
+  function discard(id: string, src: string, size?: 'thumb') {
+    const exact = key(id, size)
+    if (cache.get(exact) === src) remove(exact)
+    else if (size === 'thumb' && cache.get(key(id)) === src) remove(key(id))
+  }
+
+  function cancel(job: Request) {
+    pending.delete(key(job.id, job.size))
     waiting.delete(job)
     job.controller.abort()
     job.reject(new Error('Photo no longer requested.'))
   }
 
+  function forget(id: string) {
+    for (const k of [key(id), key(id, 'thumb')]) {
+      remove(k)
+      const job = pending.get(k)
+      if (job) cancel(job)
+    }
+  }
+
   async function load(job: Request) {
     active++
+    const k = key(job.id, job.size)
     try {
-      const src = await fetchPhoto(job.id, job.controller.signal)
+      const src = await fetchPhoto(job.id, job.controller.signal, job.size)
       // A late response must never put a deleted photo back in the cache.
-      if (pending.get(job.id) !== job) return
-      put(job.id, src)
+      if (pending.get(k) !== job) return
+      put(job.id, src, job.size)
       job.resolve(src)
     } catch (error) {
       job.reject(error)
     } finally {
-      if (pending.get(job.id) === job) pending.delete(job.id)
+      if (pending.get(k) === job) pending.delete(k)
       active--
       drain()
     }
@@ -80,13 +103,23 @@ export function createPhotoCache(fetchPhoto: (id: string, signal: AbortSignal) =
     }
   }
 
-  function request(id: string) {
-    const src = lookup(id)
+  function request(id: string, size?: 'thumb') {
+    const src = lookup(id, size)
     if (src) return { promise: Promise.resolve(src), release() {} }
-    let job = pending.get(id)
+    const full = pending.get(key(id))
+    const thumb = pending.get(key(id, 'thumb'))
+    let job = size === 'thumb' ? (thumb ?? full) : full
+    // A queued thumbnail can still be upgraded to serve both readers in one
+    // request. Once dispatched, a thumbnail can never serve a full reader.
+    if (!job && thumb && waiting.has(thumb)) {
+      pending.delete(key(id, 'thumb'))
+      thumb.size = undefined
+      pending.set(key(id), thumb)
+      job = thumb
+    }
     if (!job) {
-      job = pendingPhoto(id)
-      pending.set(id, job)
+      job = pendingPhoto(id, size === 'thumb' ? size : undefined)
+      pending.set(key(id, job.size), job)
       waiting.add(job)
       drain()
     }
@@ -97,16 +130,24 @@ export function createPhotoCache(fetchPhoto: (id: string, signal: AbortSignal) =
       release() {
         if (released) return
         released = true
-        if (--job.readers || pending.get(id) !== job) return
-        if (waiting.has(job)) return forget(id)
+        const k = key(id, job.size)
+        if (--job.readers || pending.get(k) !== job) return
+        if (waiting.has(job)) return cancel(job)
         // Let the next view claim the same download in this render. Abort
         // scrolled-away images so visible pieces don't wait for their slots.
         queueMicrotask(() => {
-          if (!job.readers && pending.get(id) === job) forget(id)
+          if (!job.readers && pending.get(k) === job) cancel(job)
         })
       },
     }
   }
 
-  return { lookup, put, request, forget, evict }
+  return {
+    lookup,
+    put,
+    request,
+    forget,
+    discard,
+    evict: (id: string, size?: 'thumb') => remove(key(id, size)),
+  }
 }

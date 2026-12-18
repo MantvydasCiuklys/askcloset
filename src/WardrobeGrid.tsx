@@ -173,7 +173,7 @@ export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd
                     },
                   ]}
                 >
-                  <Photo item={item} shadow={!preview} />
+                  <Photo thumbnail item={item} shadow={!preview} />
                   {!selection && !!item.modelId && Platform.OS === 'web' && (
                     <View
                       style={[

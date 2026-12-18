@@ -2,10 +2,11 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { getEventListeners } from 'node:events'
 import { createPhotoCache } from '../src/photoCache.ts'
-import { photoHeaders, readPhoto } from '../src/photoResponse.ts'
+import { photoHeaders, photoPath, readPhoto } from '../src/photoResponse.ts'
 
 const png = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 0)
 const jpg = Uint8Array.of(255, 216, 255, 1)
+const webp = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 const uri = (mime: string, bytes: Uint8Array) =>
   'data:' + mime + ';base64,' + Buffer.from(bytes).toString('base64')
 
@@ -44,6 +45,7 @@ test('older platforms request text and only allow inline PNG or JPEG responses',
   reader(t, 'missing')
   const { signal } = new AbortController()
   assert.equal(photoHeaders().Accept, 'text/plain')
+  assert.equal(photoHeaders('thumb').Accept, 'text/plain')
   const text = uri('image/jpeg', jpg)
   assert.equal(await readPhoto(new Response(text), signal), text)
   for (const bad of [
@@ -52,6 +54,47 @@ test('older platforms request text and only allow inline PNG or JPEG responses',
     'data:image/png;base64,',
   ]) {
     await assert.rejects(readPhoto(new Response(bad), signal), /Invalid photo/)
+  }
+})
+
+test('only an explicit thumbnail can add a query or negotiate WebP', async (t) => {
+  reader(t, 'read')
+  const { signal } = new AbortController()
+  assert.equal(photoPath('photo'), '/photos/photo')
+  assert.equal(photoPath('photo', 'thumb'), '/photos/photo?size=thumb')
+  assert.equal(photoPath('a/b?size=thumb#1'), '/photos/a%2Fb%3Fsize%3Dthumb%231')
+  for (const id of ['', '.', '..', 'data:image/png;base64,a']) assert.throws(() => photoPath(id))
+  assert.equal(photoHeaders('thumb').Accept, 'image/webp, image/png, image/jpeg, text/plain;q=0.5')
+  for (const [mime, bytes] of [
+    ['image/png', png],
+    ['image/jpeg', jpg],
+    ['image/webp', webp],
+  ] as const) {
+    const raw = new Response(bytes, { headers: { 'Content-Type': mime } })
+    assert.equal(await readPhoto(raw, signal, 'thumb'), uri(mime, bytes))
+    if (mime !== 'image/webp') {
+      const text = uri(mime, bytes)
+      assert.equal(await readPhoto(new Response(text), signal, 'thumb'), text)
+    }
+  }
+  assert.equal(getEventListeners(signal, 'abort').length, 0)
+})
+
+test('thumbnail signatures, lengths and allowed inline types are checked independently', async (t) => {
+  reader(t, 'read')
+  const { signal } = new AbortController()
+  const raw = (bytes: Uint8Array<ArrayBuffer>) =>
+    new Response(bytes, { headers: { 'Content-Type': 'image/webp' } })
+  await assert.rejects(readPhoto(raw(webp), signal), /Invalid photo/)
+  for (const at of [0, 4, 8, 12, 16]) {
+    const invalid = Uint8Array.from(webp)
+    invalid[at] = 255
+    await assert.rejects(readPhoto(raw(invalid), signal, 'thumb'), /Invalid photo/)
+  }
+  await assert.rejects(readPhoto(raw(webp.slice(0, 12)), signal, 'thumb'), /Invalid photo/)
+  await assert.rejects(readPhoto(raw(png), signal, 'thumb'), /Invalid photo/)
+  for (const src of [uri('image/webp', webp), uri('image/svg+xml', png), 'https://outside.invalid']) {
+    await assert.rejects(readPhoto(new Response(src), signal, 'thumb'), /Invalid photo/)
   }
 })
 

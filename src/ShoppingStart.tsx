@@ -299,7 +299,7 @@ function ClosetStep({
                 },
               ]}
             >
-              {newCloset ? <SamplePreview item={p} /> : <Photo item={p} />}
+              {newCloset ? <SamplePreview item={p} /> : <Photo thumbnail item={p} />}
             </View>
           ))}
         </View>
@@ -576,7 +576,7 @@ export function ShoppingStart(props: Props) {
                 ]}
               >
                 <View style={{ height: 60, width: small ? 48 : 62 }}>
-                  <Photo item={p} />
+                  <Photo thumbnail item={p} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
                   <T f="s" lines={2} size={14}>

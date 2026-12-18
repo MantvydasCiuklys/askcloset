@@ -67,7 +67,7 @@ export function RecentChecks({ checks, active, select, compare, clear }: RecentP
                   },
                 ]}
               >
-                <Photo item={item} />
+                <Photo thumbnail item={item} />
               </Tap>
             )
           })}

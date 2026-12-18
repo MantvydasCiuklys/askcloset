@@ -5,7 +5,7 @@ import { Data, Piece, Weather, Style, Look, partOf } from './stylist'
 import { initializeAccount, type Account } from './account'
 import { createWardrobeSync, SaveError } from './wardrobeSync'
 import { createPhotoCache } from './photoCache'
-import { photoHeaders, readPhoto } from './photoResponse'
+import { photoHeaders, photoPath, readPhoto } from './photoResponse'
 import { decodeGuestCatalog } from './guestChoices'
 import { restoreWardrobe } from './wardrobeState'
 import { MEDIA_REMOVALS } from './mediaCleanup'
@@ -249,20 +249,17 @@ export async function weatherAt(city: string): Promise<Weather> {
 export async function forecastAt(city: string): Promise<Record<string, Weather>> {
   return (await api('/forecast?city=' + encodeURIComponent(city.trim()))).json()
 }
-const photos = createPhotoCache(async (id, signal) => {
-  const response = await api(
-    '/photos/' + encodeURIComponent(id),
-    'GET',
-    undefined,
-    photoHeaders(),
-    signal,
-  )
-  return readPhoto(response, signal)
+const photos = createPhotoCache(async (id, signal, size) => {
+  const response = await api(photoPath(id, size), 'GET', undefined, photoHeaders(size), signal)
+  return readPhoto(response, signal, size)
 })
-export const lookup = photos.lookup
-export const requestPhoto = photos.request
-export function discardInvalidPhoto(id: string, src: string) {
-  if (photos.lookup(id) === src) photos.evict(id)
+// Native image decoders don't uniformly support transparent WebP. Normalize
+// before the cache, so a native grid and its detail view share one original.
+const photoSize = (size?: 'thumb') => (Platform.OS === 'web' ? size : undefined)
+export const lookup = (id: string, size?: 'thumb') => photos.lookup(id, photoSize(size))
+export const requestPhoto = (id: string, size?: 'thumb') => photos.request(id, photoSize(size))
+export function discardInvalidPhoto(id: string, src: string, size?: 'thumb') {
+  photos.discard(id, src, photoSize(size))
 }
 export function photoUrl(id: string) {
   return photos.request(id).promise
@@ -274,7 +271,7 @@ export async function upload(image: string): Promise<string> {
 }
 export async function deletePhoto(id: string) {
   photos.forget(id)
-  await api('/photos/' + id, 'DELETE')
+  await api(photoPath(id), 'DELETE')
 }
 export type Recognition = Omit<Piece, 'id'> & {
   isolation?: Bounds

@@ -57,7 +57,7 @@ function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
       <View
         style={[center, { width: 74, height: 82, padding: 8, borderRadius: 14, backgroundColor: tile }]}
       >
-        <Photo item={piece} />
+        <Photo thumbnail item={piece} />
       </View>
       <View style={{ flex: 1, gap: 5 }}>
         <T f="s" size={16} lines={2}>

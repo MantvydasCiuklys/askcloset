@@ -699,8 +699,9 @@ const assets: Record<string, number> = {
   trench: require('../assets/items/trench.webp'),
   utility: require('../assets/items/utility.webp'),
 }
-function StoredImage({ id, name }: { id: string; name: string }) {
-  const [uri, setUri] = useState<string | null | undefined>(() => lookup(id))
+type StoredImageProps = { id: string; name: string; size?: 'thumb' }
+function StoredImage({ id, name, size }: StoredImageProps) {
+  const [uri, setUri] = useState<string | null | undefined>(() => lookup(id, size))
   useEffect(() => {
     if (uri === null) {
       const retry = () => setUri(undefined)
@@ -715,7 +716,7 @@ function StoredImage({ id, name }: { id: string; name: string }) {
     }
     if (uri) return
     let mounted = true
-    const request = requestPhoto(id)
+    const request = requestPhoto(id, size)
     request.promise.then(
       (src) => {
         if (mounted) setUri(src)
@@ -728,7 +729,7 @@ function StoredImage({ id, name }: { id: string; name: string }) {
       mounted = false
       request.release()
     }
-  }, [id, uri])
+  }, [id, size, uri])
   if (uri === null)
     return (
       <View accessible accessibilityRole="image" accessibilityLabel={name + ' photo unavailable'}>
@@ -737,7 +738,7 @@ function StoredImage({ id, name }: { id: string; name: string }) {
     )
   if (!uri) return <ActivityIndicator color={accent} />
   const invalid = () => {
-    discardInvalidPhoto(id, uri)
+    discardInvalidPhoto(id, uri, size)
     setUri(null)
   }
   // RN Web duplicates a data URL into an image loader, a CSS background
@@ -764,16 +765,28 @@ function StoredImage({ id, name }: { id: string; name: string }) {
   )
 }
 
-function StoredPhoto({ id, name, frame }: { id: string; name: string; frame: StyleProp<ViewStyle> }) {
+function StoredPhoto({ id, name, frame, size }: StoredImageProps & { frame: StyleProp<ViewStyle> }) {
   const { ref, visible } = usePhotoVisibility()
   return (
     <View ref={ref} style={[frame, center]}>
-      {visible && <StoredImage key={id} id={id} name={name} />}
+      {visible && <StoredImage key={(size ?? 'full') + id} id={id} name={name} size={size} />}
     </View>
   )
 }
 
-export function Photo({ item, style, shadow = false }: { item: Piece; style?: any; shadow?: boolean }) {
+// Only opt in for small grid and strip tiles. Detail views, editing and
+// full-size outfit boards always ask for the original photo.
+export function Photo({
+  item,
+  style,
+  shadow = false,
+  thumbnail = false,
+}: {
+  item: Piece
+  style?: StyleProp<ViewStyle>
+  shadow?: boolean
+  thumbnail?: boolean
+}) {
   const filterId = 'cloth' + useId().replace(/[^a-z0-9]/gi, '')
   const id = item.photo
   const source = assets[item.template ?? item.id]
@@ -785,7 +798,8 @@ export function Photo({ item, style, shadow = false }: { item: Piece; style?: an
       : null,
     style,
   ]
-  if (id && !id.startsWith('data:')) return <StoredPhoto id={id} name={item.name} frame={frame} />
+  if (id && !id.startsWith('data:'))
+    return <StoredPhoto id={id} name={item.name} frame={frame} size={thumbnail ? 'thumb' : undefined} />
   if (tint && source)
     return (
       <View style={frame} accessible accessibilityRole="image" accessibilityLabel={item.name}>
