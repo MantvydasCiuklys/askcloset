@@ -18,8 +18,6 @@ import {
   Check,
   Shirt,
   Link2,
-  History,
-  CircleMinus,
   Columns2,
   Trash2,
 } from 'lucide-react-native'
@@ -36,6 +34,8 @@ import { Editor } from './Forms'
 import { ShoppingLook } from './ShoppingLook'
 import { WishlistComparison } from './WishlistComparison'
 import { OutfitBreakdown } from './OutfitBreakdown'
+import { FindActions } from './FindActions'
+import { FindValue } from './FindValue'
 import { FirstCheck } from './FirstCheck'
 import type { BasicChoice } from './basics'
 import { Comparison } from './Comparison'
@@ -112,6 +112,7 @@ type Panel =
   | 'compare'
   | 'match'
   | 'wish'
+  | 'value'
   | 'skipped'
   | 'link'
   | 'store'
@@ -1087,59 +1088,22 @@ export function Shopping({
                       )}
                     </View>
                   </View>
-                  <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-                    <Action
-                      secondary
-                      icon={Bookmark}
-                      label={savedFind ? 'Wishlisted' : onWishlist ? 'Update' : 'Wishlist'}
-                      on={() => setPanel('wish')}
-                      style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
-                    />
-                    <Action
-                      secondary
-                      icon={CircleMinus}
-                      label={existing?.status === 'skipped' && !changedFind ? 'Skipped' : 'Skip'}
-                      on={() => setPanel('skipped')}
-                      style={{ height: 44, paddingHorizontal: 14, flex: small ? 1 : undefined }}
-                    />
-                    <Round
-                      icon={History}
-                      label="Shopping history and wishlist"
-                      size={44}
-                      style={{ borderRadius: 14 }}
-                      on={openJournal}
-                    />
-                    {check && !small && (
-                      <Action
-                        icon={Plus}
-                        label="Add to wardrobe"
-                        caption="I bought it"
-                        secondary
-                        on={buy}
-                        style={{ height: 44, paddingHorizontal: 15 }}
-                      />
-                    )}
-                  </View>
+                  <FindActions
+                    status={existing?.status}
+                    changed={changedFind}
+                    wish={() => setPanel('wish')}
+                    skip={() => setPanel('skipped')}
+                    journal={openJournal}
+                    paid={
+                      check && {
+                        price: checkPrice(session, existing),
+                        wears: session.estimatedWears,
+                        estimate: () => setPanel('value'),
+                        buy,
+                      }
+                    }
+                  />
                 </View>
-                {check && small && (
-                  <View style={[row, { gap: 10 }]}>
-                    {small && (
-                      <Action
-                        label="Add to wardrobe"
-                        caption="I bought it"
-                        secondary
-                        icon={Plus}
-                        on={buy}
-                        style={{ flex: 1, height: 43 }}
-                      />
-                    )}
-                    <Tap label="Discard" on={discard} style={{ padding: 7 }}>
-                      <T size={14} color={muted}>
-                        Discard
-                      </T>
-                    </Tap>
-                  </View>
-                )}
               </View>
               {!!count && (
                 <View
@@ -1387,6 +1351,7 @@ export function Shopping({
             const draftCheck = {
               check: { piece, original: '' },
               priceCents: priceCents ?? (same ? null : undefined),
+              estimatedWears: same ? session.estimatedWears : undefined,
               url: same ? session.url : draftUrl,
               samples: same ? session.samples : undefined,
             }
@@ -1410,6 +1375,19 @@ export function Shopping({
             setDraftUrl(url)
             setPanel('describe')
           }}
+        />
+      )}
+      {panel === 'value' && check && (
+        <FindValue
+          piece={candidate}
+          price={checkPrice(session, existing)}
+          wears={session.estimatedWears}
+          similar={demo ? undefined : closest?.piece}
+          history={data.worn}
+          close={close}
+          apply={(price, estimatedWears) =>
+            change({ ...changePrice(session, candidate.id, price), estimatedWears })
+          }
         />
       )}
       {(panel === 'wish' || panel === 'skipped') && (
@@ -1558,6 +1536,7 @@ export function Shopping({
                   url: draftUrl,
                   samples: same ? session.samples : undefined,
                   priceCents: same ? session.priceCents : undefined,
+                  estimatedWears: same ? session.estimatedWears : undefined,
                 }),
               )
               setDraft(undefined)

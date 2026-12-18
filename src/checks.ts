@@ -12,6 +12,8 @@ export type Check = {
   samples?: boolean
   // Undefined inherits the saved price. Null deliberately clears it on a pending edit.
   priceCents?: number | null
+  // Personal what-if scenario. Only the price goes into shopping history.
+  estimatedWears?: number
 }
 export type Session = Partial<Check> & {
   index: number
@@ -24,9 +26,18 @@ export const checkLimit = 4
 export const checkId = (photo: Check) => photo.check.piece.id
 
 export function orderedChecks(s: Session) {
-  const { check, focus, url, page, samples, priceCents, others, position } = s
+  const { check, focus, url, page, samples, priceCents, estimatedWears, others, position } = s
   const rows = [...(others ?? [])]
-  if (check) rows.splice(position ?? rows.length, 0, { check, focus, url, page, samples, priceCents })
+  if (check)
+    rows.splice(position ?? rows.length, 0, {
+      check,
+      focus,
+      url,
+      page,
+      samples,
+      priceCents,
+      ...(estimatedWears && { estimatedWears }),
+    })
   return rows
 }
 
