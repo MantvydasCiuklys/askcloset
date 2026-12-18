@@ -101,9 +101,10 @@ request.Headers.Authorization = "Bearer " + Jwt("user_A", tokenIssuer: liveIssue
 Check(await production.Owner(request) == null, "Production accepted a test origin.");
 
 async Task<WebApplication> Start(ClerkSessions? sessions) {
-    var builder = WebApplication.CreateBuilder();
+    var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = MediaTests.Root });
     builder.WebHost.UseUrls("http://127.0.0.1:0");
     builder.Logging.ClearProviders();
+    builder.Services.AddSingleton<PhotoThumbnails>();
     var app = builder.Build();
     await WardrobeApi.Initialize(db, sessions);
     app.MapWardrobes(db, sessions, null);
@@ -180,6 +181,7 @@ try {
     var scope = auth.GetProperty("scope").GetString();
     Check(scope != null && scope.StartsWith("clerk:"), "Missing scope");
     owner.DefaultRequestHeaders.Add("X-Account-Scope", scope);
+    await MediaTests.Thumbnails(db, owner, stranger);
     stranger.DefaultRequestHeaders.Add("X-Account-Scope", scope);
     await Expect(stranger.GetAsync("state"), 401);
     stranger.DefaultRequestHeaders.Remove("X-Account-Scope");

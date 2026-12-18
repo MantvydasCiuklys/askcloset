@@ -28,6 +28,7 @@ Directory.CreateDirectory(webRoot);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 8 * 1024 * 1024);
 builder.Logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
 builder.Services.AddSingleton<PhotoWorkers>();
+builder.Services.AddSingleton<PhotoThumbnails>();
 builder.Services.AddPublicAssetCompression();
 var app = builder.Build();
 var config = app.Configuration;

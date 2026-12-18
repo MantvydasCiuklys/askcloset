@@ -33,6 +33,7 @@ static class WardrobeApi
     public static void MapWardrobes(this WebApplication app, NpgsqlDataSource db,
                                     ClerkSessions? clerk, BlobContainerClient? container)
     {
+        var thumbnails = app.Services.GetRequiredService<PhotoThumbnails>();
         app.Use(async (ctx,next)=>{
             if (ctx.Request.Path.StartsWithSegments("/api")) {
                 ctx.Response.Headers.CacheControl="private, no-store";
@@ -115,11 +116,27 @@ static class WardrobeApi
 
         async Task<IResult> ReadMedia(HttpContext ctx, Guid id, bool model)
         {
-            await using var q = db.CreateCommand("select content from photos where id=$1 and owner=$2");
+            var owner = Owner(ctx);
+            var accept = model ? null : ctx.Request.GetTypedHeaders().Accept;
+            bool Accepts(string type) => accept?.Any(a => a.Quality != 0 &&
+                a.MediaType.Equals(type, StringComparison.OrdinalIgnoreCase)) == true;
+            var thumb = !model && ctx.Request.Query["size"] == "thumb" && Accepts("image/webp");
+            var cached = thumb ? thumbnails.Lookup(owner, id) : null;
+            // Even a warm preview needs a live ownership check after deletion or transfer.
+            await using var q = db.CreateCommand(cached == null
+                ? "select content from photos where id=$1 and owner=$2"
+                : "select 1 from photos where id=$1 and owner=$2");
             q.Parameters.AddWithValue(id);
-            q.Parameters.AddWithValue(Owner(ctx));
+            q.Parameters.AddWithValue(owner);
             var stop = ctx.RequestAborted;
             var value = await q.ExecuteScalarAsync(stop);
+            if (value == null) {
+                if (cached != null) thumbnails.Forget(owner, id);
+                return Results.NotFound();
+            }
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            if (!model) ctx.Response.Headers.Append("Vary", "Accept");
+            if (cached != null) return Results.Bytes(cached, "image/webp");
             ReadOnlyMemory<byte> bytes;
             if (value is byte[] data) bytes = data;
             else if (value is DBNull && container != null) {
@@ -128,23 +145,21 @@ static class WardrobeApi
             } else return Results.NotFound();
             stop.ThrowIfCancellationRequested();
             if (bytes.Span.StartsWith("glTF"u8) != model) return Results.NotFound();
-            ctx.Response.Headers.XContentTypeOptions = "nosniff";
             if (model) return Results.Bytes(bytes, "model/gltf-binary");
             var mime = ImageType(bytes.Span);
             if (mime is null) return Results.NotFound();
+            if (thumb && await thumbnails.Create(owner, id, bytes, stop) is byte[] preview)
+                return Results.Bytes(preview, "image/webp");
             // Legacy clients send */* and expect a data URI. Only an explicit
             // request for this exact image format opts in to raw bytes.
-            ctx.Response.Headers.Append("Vary", "Accept");
-            if (ctx.Request.GetTypedHeaders().Accept?.Any(a => a.Quality != 0 &&
-                a.MediaType.Equals(mime, StringComparison.OrdinalIgnoreCase)) == true)
-                return Results.Bytes(bytes, mime);
+            if (Accepts(mime)) return Results.Bytes(bytes, mime);
             return Results.Text("data:" + mime + ";base64," + Convert.ToBase64String(bytes.Span));
         }
         app.MapGet("/api/photos/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, false));
         app.MapGet("/api/models/{id:guid}", (HttpContext ctx, Guid id) => ReadMedia(ctx, id, true));
 
         app.MapDelete("/api/photos/{id:guid}", (HttpContext ctx, Guid id) =>
-            RemoveMedia(db, container, Owner(ctx), id, ctx.RequestAborted));
+            RemoveMedia(db, container, thumbnails, Owner(ctx), id, ctx.RequestAborted));
     }
 
     static string? ImageType(ReadOnlySpan<byte> bytes) => bytes switch {
@@ -200,7 +215,7 @@ static class WardrobeApi
     // Both photos and models use this route. A delayed cleanup request from
     // another session must never remove a file that's back in the wardrobe.
     static async Task<IResult> RemoveMedia(NpgsqlDataSource db, BlobContainerClient? container,
-                                            string owner, Guid id, CancellationToken stop)
+                                            PhotoThumbnails thumbnails, string owner, Guid id, CancellationToken stop)
     {
         await using var connection = await db.OpenConnectionAsync(stop);
         await using var transaction = await connection.BeginTransactionAsync(stop);
@@ -226,6 +241,7 @@ static class WardrobeApi
             await container.GetBlobClient(id.ToString()).DeleteIfExistsAsync(cancellationToken: stop);
         }
         await transaction.CommitAsync(stop);
+        thumbnails.Forget(owner, id);
         return Results.NoContent();
     }
 

@@ -21,6 +21,7 @@ static class PublicAssetsTests
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
+            builder.Services.AddSingleton<PhotoThumbnails>();
             builder.Services.AddPublicAssetCompression();
             await using var app = builder.Build();
             app.Use((ctx, next) => {

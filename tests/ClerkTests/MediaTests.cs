@@ -8,6 +8,8 @@ using Npgsql;
 static class MediaTests
 {
     const string Accept = "image/png, image/jpeg, text/plain;q=0.5";
+    const string Preview = "image/webp, " + Accept;
+    public static readonly string Root = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
     static void Check(bool ok, string message)
     {
         if (!ok) throw new Exception(message);
@@ -18,6 +20,43 @@ static class MediaTests
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Accept.ParseAdd(accept);
         return await client.SendAsync(request);
+    }
+
+    public static async Task Thumbnails(NpgsqlDataSource db, HttpClient client, HttpClient other, Func<int>? reads = null)
+    {
+        var png = await File.ReadAllBytesAsync(Path.Combine(Root, "public/models/cardigan.png"));
+        using var upload = await client.PostAsJsonAsync("photos", new { image = Convert.ToBase64String(png) });
+        var id = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var path = "photos/" + id;
+        var thumb = path + "?size=thumb";
+        using var first = await Get(client, thumb, Preview);
+        var bytes = await first.Content.ReadAsByteArrayAsync();
+        Check(first.IsSuccessStatusCode && first.Headers.CacheControl is { Private: true, NoStore: true } &&
+              first.Headers.Vary.Contains("Accept") && first.Headers.GetValues("X-Content-Type-Options").Single() == "nosniff",
+              "Missing private preview headers.");
+        // The account suite also runs on machines without the optional local Python environment.
+        if (Environment.GetEnvironmentVariable("FORMA_PYTHON") != null || File.Exists(Path.Combine(Root, ".venv/bin/python"))) {
+            Check(first.Content.Headers.ContentType?.MediaType == "image/webp" && bytes.Length < png.Length &&
+                  bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8), "Expected a smaller WebP preview.");
+            using var warm = await Get(client, thumb, Preview);
+            Check((await warm.Content.ReadAsByteArrayAsync()).SequenceEqual(bytes) && (reads == null || reads() == 1),
+                  "A warm thumbnail read the original blob again.");
+        } else Check(bytes.SequenceEqual(png), "Missing decoder lost the original.");
+
+        using var foreign = await Get(other, thumb, Preview);
+        Check(foreign.StatusCode == HttpStatusCode.NotFound && (reads == null || reads() == 1),
+              "Another owner accessed the thumbnail or downloaded the blob.");
+        foreach (var (url, accept) in new[] { (path, Preview), (thumb, Accept), (thumb, "image/webp;q=0, " + Accept) }) {
+            using var full = await Get(client, url, accept);
+            Check(full.Content.Headers.ContentType?.MediaType == "image/png" &&
+                  (await full.Content.ReadAsByteArrayAsync()).SequenceEqual(png), "Unexpected thumbnail negotiation.");
+        }
+        // A deletion outside this app instance leaves its local cache warm.
+        await using var delete = db.CreateCommand("delete from photos where id=$1");
+        delete.Parameters.AddWithValue(id);
+        Check(await delete.ExecuteNonQueryAsync() == 1, "Missing test image.");
+        using var removed = await Get(client, thumb, Preview);
+        Check(removed.StatusCode == HttpStatusCode.NotFound, "Warm thumbnail outlived its ownership row.");
     }
 
     public static async Task Run(NpgsqlDataSource db, HttpClient legacy, HttpClient other, string jpeg)
@@ -33,20 +72,26 @@ static class MediaTests
               (await binary.Content.ReadAsByteArrayAsync()).SequenceEqual(jpg), "JPEG changed.");
         Check(binary.Headers.CacheControl is { Private: true, NoStore: true } &&
               binary.Headers.Vary.Contains("Accept"), "Private photo cache headers missing.");
+        using var tiny = await Get(legacy, jpeg + "?size=thumb", Preview);
+        Check((await tiny.Content.ReadAsByteArrayAsync()).SequenceEqual(jpg), "Tiny JPEG was not preserved.");
         using var denied = await Get(other, jpeg, Accept);
         Check(denied.StatusCode == HttpStatusCode.NotFound, "Binary response escaped the owner's wardrobe.");
 
         // One isolated instance with in-memory Azure clients. The rest of the
         // suite continues to exercise the normal database-backed storage path.
         var storage = new Storage();
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = Root });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<PhotoThumbnails>();
         await using var app = builder.Build();
         app.MapWardrobes(db, null, storage);
         await app.StartAsync();
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single() + "/api/") };
         client.DefaultRequestHeaders.Add("X-Wardrobe", Guid.NewGuid().ToString());
+        using var stranger = new HttpClient { BaseAddress = client.BaseAddress };
+        stranger.DefaultRequestHeaders.Add("X-Wardrobe", Guid.NewGuid().ToString());
+        await Thumbnails(db, client, stranger, () => storage.Last.Reads);
         client.DefaultRequestHeaders.Accept.ParseAdd(Accept);
         byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 0];
         var photo = new { image = Convert.ToBase64String(png) };
