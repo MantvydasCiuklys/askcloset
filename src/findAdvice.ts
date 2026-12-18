@@ -117,9 +117,14 @@ export function findAdvice(
   if (alternative && covered && (sample || decision.fallbackSwap)) {
     const looks = count === covered ? 'all ' + count : covered + ' of ' + count
     const hue = color(candidate)
-    const same = sameColor(candidate, alternative)
     const buttoned = hasButtons(candidate) && hasButtons(alternative)
-    if (focus === 'both' && buttoned && !same && hue && color(alternative)) {
+    if (
+      focus === 'both' &&
+      buttoned &&
+      !sameColor(candidate, alternative) &&
+      hue &&
+      color(alternative)
+    ) {
       const other = coverage.rows
         .flatMap((r) => (r.complete ? r.alternatives : []))
         .find(
@@ -141,15 +146,10 @@ export function findAdvice(
             ' and buttons.',
         }
     }
-    const subject =
-      focus === 'color' && same
-        ? hue[0].toUpperCase() + hue.slice(1)
-        : focus === 'feature' && buttoned
-          ? 'Buttons'
-          : 'A swap'
+    const range = count === 1 ? 'this look' : looks + ' looks'
     return {
       ...decision,
-      headline: count === 1 ? 'One possible swap.' : subject + ' in ' + looks + ' looks.',
+      headline: 'A swap for ' + range + '.',
       explanation: describeSwap(candidate, alternative, sample, focus),
     }
   }
