@@ -844,6 +844,27 @@ function decide(
         'Compare the fit and fabric with your ' + garment(listed.piece) + ' before buying.',
       )
     }
+    // One outfit can't justify a purchase verdict. It can still show how
+    // to wear the same pieces today with a verified, available alternative.
+    if (count === 1 && best?.covered && pairing) {
+      const owned = garment(best.piece)
+      const cardigan =
+        buttons &&
+        /\bcardigan\b/i.test(candidate.name) &&
+        /\b(sweater|jumper|pullover)\b/i.test(best.piece.name) &&
+        !hasButtons(best.piece)
+      const shade = best.hue && shadeShift(candidate, best.piece)
+      const detail = shade
+        ? ' The store photo looks ' + shade + '. Compare the shades in daylight.'
+        : cardigan
+          ? ' The cardigan can also be worn open over a tee.'
+          : ''
+      return answer(
+        missing,
+        cardigan && best.hue ? 'You have a similar knit.' : 'You can recreate this look.',
+        'Try your ' + owned + ' with your ' + pairing + '.' + detail,
+      )
+    }
     return answer(
       missing,
       count

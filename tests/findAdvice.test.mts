@@ -257,3 +257,22 @@ test('unverified fabrics and repeated labels do not imply two distinct buying op
   assert.equal(result.coverage.complete, 1)
   assert.equal(result.decision('color').verdict, 'Need more information')
 })
+
+test('one outfit answers the shopping question without guessing a purchase verdict', () => {
+  const cardigan = { ...examples[0], id: 'shop', photo: 'photo', buttonFront: true }
+  const sweater = basicPiece('knit', 'Red', 'sweater')
+  const result = advice(cardigan, [sweater, jeans, shoes])
+  assert.equal(result.covered, 1)
+  assert.equal(result.verdict, 'Need more information')
+  assert.equal(result.headline, 'You have a similar knit.')
+  assert.match(result.explanation, /your red sweater with your blue jeans and white sneakers/i)
+  assert.match(result.explanation, /open over a tee/)
+  const plain = advice({ ...cardigan, buttonFront: false }, [sweater, jeans, shoes])
+  assert.doesNotMatch(plain.explanation, /open over a tee/)
+  const dirty = advice(cardigan, [{ ...sweater, laundry: true }, jeans, shoes])
+  assert.match(dirty.headline, /laundry/)
+  assert.equal(dirty.covered, 0)
+  const incomplete = advice(cardigan, [sweater, jeans])
+  assert.equal(incomplete.covered, 0)
+  assert.doesNotMatch(incomplete.explanation, /sneakers/)
+})
