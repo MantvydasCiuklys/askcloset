@@ -23,16 +23,13 @@ import type { Account } from './account'
 import {
   Box,
   Camera,
-  CalendarPlus,
   ChevronRight,
-  Heart,
   Plus,
   Shirt,
   Sparkles,
   Trash2,
   Pencil,
   WashingMachine,
-  Repeat2,
 } from 'lucide-react-native'
 import {
   Tap,
@@ -41,7 +38,6 @@ import {
   Action,
   Round,
   Sheet,
-  SheetFooter,
   row,
   spread,
   center,
@@ -66,7 +62,7 @@ import {
   partOf,
   removePieces,
   stylingItems,
-  wardrobeHint,
+  wardrobeGap,
 } from './stylist'
 import {
   load,
@@ -81,11 +77,19 @@ import {
   forecastAt,
   refine,
 } from './service'
-import { DailyCard, Collage } from './Outfit'
+import { DailyCard } from './Outfit'
+import { LookDetails } from './LookDetails'
+import { FinishLook } from './FinishLook'
+import { LaundrySheet } from './WardrobeGrid'
 import { outfitSignature } from './dailyRanking'
-import { Clothes, Saved, Calendar, Empty } from './Collection'
-import { WeekPlanner, prunePacking } from './WeekPlanner'
-import { WearHistory, WearSummary, WearAction } from './WearHistory'
+import { Clothes, Saved, Empty } from './Collection'
+import { acceptSuggestions } from './planChanges'
+import { completeOutfit } from './outfitBase'
+import { PlanOutfit } from './PlanOutfit'
+import { dayLabel as labelForDay, swapLocks } from './planDates'
+import { WeekPlanner } from './WeekPlanner'
+import { prunePacking, rememberTrip } from './packing'
+import { WearHistory, WearSummary } from './WearHistory'
 import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
 import { StillCamera } from './stillCamera'
@@ -95,8 +99,8 @@ import { Basics } from './BasicsPicker'
 import { applyImport } from './basicPhotos'
 import { Editor, Profile } from './Forms'
 import { GarmentScan } from './GarmentScan'
-import { GuestImport } from './GuestImport'
 import { GuestChecks } from './GuestChecks'
+import { GuestImport } from './GuestImport'
 import { ModelPreview } from './ModelPreview'
 
 import { TodayHeader, useClock, useWeatherUpdate } from './TodayHeader'
@@ -113,6 +117,7 @@ import { useFieldVisibility } from './useFieldVisibility'
 type ModalName =
   | 'look'
   | 'plan'
+  | 'laundry'
   | 'profile'
   | 'item'
   | 'weather'
@@ -287,7 +292,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const [item, select] = useState<Piece>()
   const [detail, setDetail] = useState<Look>()
   const [editingDay, editDay] = useState<{ day: string; original: Look }>()
-  const [date, setDate] = useState(localDate())
+  const [picking, pickFor] = useState<string>()
+  const [plannerDate, focusDate] = useState<string>()
   const { notice, notify, clearNotice } = useNotice(
     tab === 'Shopping'
       ? (session.check?.piece.id ?? (session.example ? 'example-' + session.index : 'shopping'))
@@ -311,22 +317,17 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   }
   const look = looks[index]
   const current = detail ?? look
-  const planned = tab === 'Planner' && detail ? editingDay : undefined
-  const swapped = planned && keyFor(planned.original) !== keyFor(current)
-  const dayLabel =
-    planned &&
-    new Date(planned.day + 'T12:00:00').toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    })
+  const planned = detail ? editingDay : undefined
   const personal = data.items.filter(isPersonal)
   const samples = data.items.filter((p) => !isPersonal(p))
   const viewingSamples = !!samples.length && (browseSamples || !personal.length)
   const collection = viewingSamples ? samples : personal
   const todayItems = stylingItems(data.items, pin ?? look?.ids[0])
   const todaySamples = !!todayItems.length && !isPersonal(todayItems[0])
-  const hint = !todaySamples && wardrobeHint(todayItems, pin ? [pin, ...kept] : kept)
+  const gap = todaySamples ? undefined : wardrobeGap(todayItems, pin ? [pin, ...kept] : kept)
+  const hint = gap?.hint
+  const washed = todayItems.some((p) => p.laundry)
+  const reviewLaundry = () => open('laundry')
   const swapPool = item
     ? stylingItems(data.items, item.id).filter(
         (p) => !p.laundry && p.category === item.category && p.id !== item.id,
@@ -400,8 +401,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     const noun = changed.size === 1 ? '1 item' : changed.size + ' items'
     reversible(next, noun + (laundry ? ' in the laundry' : ' ready to wear'), true)
   }
-  function go(t: Tab) {
+  function go(t: Tab, target?: string) {
     cancelStyling()
+    pickFor(t === 'Today' ? target : undefined)
+    focusDate(t === 'Planner' ? target : undefined)
+    editDay(undefined)
     close()
     setTab(t)
     setDetail(undefined)
@@ -515,10 +519,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     if (modal || notice || generating || issue || tab !== 'Today') return
     const weather = latestWeather?.updated
     const newDay = displayedDay.current !== day
-    if (newDay) {
-      if (date === displayedDay.current || date < day) setDate(day)
-      displayedDay.current = day
-    }
+    if (newDay) displayedDay.current = day
     if (!weather && !newDay) return
     const next = weather ? { ...data, weather } : data
     if (weather) change(next)
@@ -527,7 +528,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       (weather && (weather.temp !== data.weather.temp || weather.condition !== data.weather.condition))
     )
       refresh(next, style, pin)
-  }, [tab, data, style, pin, date, day, kept, latestWeather, modal, notice, generating, issue])
+  }, [tab, data, style, pin, day, kept, latestWeather, modal, notice, generating, issue])
   function toggle(l: Look) {
     const saved = data.saved.filter((s) => keyFor(s) !== keyFor(l))
     const add = saved.length === data.saved.length
@@ -565,6 +566,19 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   function inspect(p: Piece) {
     select(p)
     open('item')
+  }
+  function inspectPlan(look: Look, day: string) {
+    editDay({ day, original: look })
+    setDetail(look)
+    open('look')
+  }
+  function confirmPlan(target: string, outfit: Look) {
+    reversible(
+      { ...data, plan: { ...data.plan, [target]: outfit } },
+      'Planned for ' + labelForDay(target),
+    )
+    if (picking) go('Planner', target)
+    else close()
   }
   function inspectLook(l: Look) {
     editDay(undefined)
@@ -794,7 +808,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               saveLook={toggle}
               planLook={(look) => {
                 setDetail(look)
-                setDate(localDate())
+                editDay(undefined)
                 open('plan')
               }}
               add={add}
@@ -816,16 +830,38 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           )}
           {tab === 'Today' && (
             <>
-              <TodayHeader
-                shown={look}
-                data={data}
-                now={now}
-                stale={!!latestWeather && !latestWeather.updated}
-                samples={todaySamples}
-                view={inspectLook}
-                wear={wearToday}
-                changeWeather={() => open('weather')}
-              />
+              {picking ? (
+                <View style={[spread, { marginBottom: small ? 12 : 18, gap: 10 }]}>
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <T f="h" heading size={small ? 24 : 34}>
+                      Pick for {labelForDay(picking)}
+                    </T>
+                    <T color={muted} size={14}>
+                      Using your current weather setting
+                    </T>
+                  </View>
+                  <Tap
+                    on={() => go('Planner', picking)}
+                    label="Cancel picking outfit"
+                    style={[center, { minHeight: 44, paddingHorizontal: 8 }]}
+                  >
+                    <T size={15} f="s" color={accent}>
+                      Cancel
+                    </T>
+                  </Tap>
+                </View>
+              ) : (
+                <TodayHeader
+                  shown={look}
+                  data={data}
+                  now={now}
+                  weatherUpdate={latestWeather}
+                  samples={todaySamples}
+                  view={(look) => inspectPlan(look, day)}
+                  wear={wearToday}
+                  changeWeather={() => open('weather')}
+                />
+              )}
               {look && (todaySamples || hint) && (
                 <View
                   style={[
@@ -840,7 +876,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                     },
                   ]}
                 >
-                  <Shirt size={18} color={accent} />
+                  {gap?.laundry ? (
+                    <WashingMachine size={18} color={accent} />
+                  ) : (
+                    <Shirt size={18} color={accent} />
+                  )}
                   <T size={14} f="m" style={{ flex: 1, lineHeight: 20 }}>
                     {todaySamples ? (small ? 'Sample wardrobe' : 'Styling the sample wardrobe') : hint}
                   </T>
@@ -855,9 +895,25 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                       </T>
                     </Tap>
                   ) : (
-                    <Tap label="Add clothes for Today" on={add} style={{ padding: 5 }}>
+                    <Tap
+                      label={gap?.laundry ? 'Review laundry' : 'Add clothes for Today'}
+                      on={
+                        gap?.laundry
+                          ? reviewLaundry
+                          : gap?.category
+                            ? () => pickBasics(gap.category)
+                            : add
+                      }
+                      style={{ padding: 5, minHeight: 44, justifyContent: 'center' }}
+                    >
                       <T color={accent} size={14} f="s">
-                        {todaySamples ? 'Add yours' : 'Add clothes'}
+                        {todaySamples
+                          ? 'Add yours'
+                          : gap?.laundry
+                            ? 'Laundry'
+                            : gap?.category
+                              ? gap.action
+                              : 'Add clothes'}
                       </T>
                     </Tap>
                   )}
@@ -885,7 +941,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                     inspect(p)
                   }}
                   rate={rate}
-                  wear={todaySamples ? undefined : () => wearToday(look)}
+                  wear={todaySamples || picking ? undefined : () => wearToday(look)}
+                  target={picking}
                   kept={kept}
                   toggleKeep={(id) => {
                     if (pin === id) choosePieces(kept, undefined)
@@ -903,16 +960,28 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   open={(v) => {
                     cancelStyling()
                     setDetail(undefined)
-                    open(v)
+                    editDay(undefined)
+                    if (
+                      v === 'plan' &&
+                      picking &&
+                      !data.plan[picking] &&
+                      completeOutfit(partOf(data.items, look))
+                    )
+                      confirmPlan(picking, look)
+                    else open(v)
                   }}
                 />
               ) : (
                 <Empty
-                  icon={Shirt}
-                  title="Ready for a new look?"
-                  body="Add your clothes or mark items as clean to get a recommendation."
-                  label="Add item"
-                  on={add}
+                  icon={washed ? WashingMachine : Shirt}
+                  title={washed ? 'Everything’s in the laundry' : 'Ready for a new look?'}
+                  body={
+                    washed
+                      ? 'Mark the pieces you’ve washed as clean to get a new look.'
+                      : 'Add a top, bottoms and shoes or try a dress with shoes.'
+                  }
+                  label={washed ? 'Review laundry' : 'Add item'}
+                  on={washed ? reviewLaundry : add}
                 />
               )}
               {!!todayItems.length && (
@@ -1052,36 +1121,30 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           )}
           {tab === 'Planner' && (
             <WeekPlanner
+              today={day}
+              initialDate={plannerDate}
               onPacking={(packing) => change({ ...data, packing })}
+              markClean={(id) => changeLaundry([id], false)}
               wardrobe={() => go('Wardrobe')}
               data={data}
               forecast={account.kind === 'demo' ? undefined : forecastAt}
               add={add}
               basics={pickBasics}
-              save={(additions) => {
-                const plan = { ...data.plan }
-                let count = 0
-                for (const [day, planned] of Object.entries(additions)) {
-                  if (plan[day]) continue
-                  plan[day] = planned
-                  count++
-                }
-                if (!count) return notify('These days already have outfits')
+              save={(suggestions) => {
+                const { plan, changed } = acceptSuggestions(data, suggestions)
+                if (!changed.length)
+                  return notify('These plans have changed. Check the dates and try again.')
+                const next = { ...data, plan }
+                const range = suggestions.trip
                 reversible(
-                  { ...data, plan },
-                  count === 1 ? '1 outfit planned' : count + ' outfits planned',
+                  range ? rememberTrip(next, range, range.sample) : next,
+                  changed.length === 1
+                    ? 'Planned for ' + labelForDay(changed[0])
+                    : changed.length + ' days planned',
                 )
               }}
-              open={(outfit, day) => {
-                editDay({ day, original: outfit })
-                setDetail(outfit)
-                open('look')
-              }}
-              generate={(d) => {
-                setDate(d)
-                go('Today')
-                notify('Use the calendar button to plan this look')
-              }}
+              open={inspectPlan}
+              generate={(d) => go('Today', d)}
               remove={(d) => {
                 const plan = { ...data.plan }
                 delete plan[d]
@@ -1096,6 +1159,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       {modal === 'weather' && (
         <Sheet title="Weather" close={close}>
           <WeatherForm
+            weatherUpdate={latestWeather}
             guest={account.kind === 'demo'}
             weather={data.weather}
             on={(weather) => {
@@ -1183,130 +1247,59 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           <Action label="Cancel" secondary on={close} />
         </Sheet>
       )}
-      {modal === 'plan' && current && (
-        <Sheet title="Plan outfit" close={close}>
-          <View style={[row, { gap: 15 }]}>
-            <Collage
-              items={partOf(data.items, current)}
-              style={{ width: 103, height: 76, borderRadius: 12 }}
-            />
-            <T f="h" size={21} lines={2} style={{ flex: 1 }}>
-              {current.title}
-            </T>
-          </View>
-          <Calendar data={data} selected={date} on={setDate} />
-          {data.plan[date] && <T color={muted}>This will replace “{data.plan[date].title}”.</T>}
-          <Action
-            icon={CalendarPlus}
-            label={
-              'Plan for ' +
-              new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })
-            }
-            on={() => {
-              reversible({ ...data, plan: { ...data.plan, [date]: current } }, 'Outfit added to planner')
-              close()
-              setDate(localDate())
+      {modal === 'laundry' && (
+        <LaundrySheet
+          items={todayItems}
+          filtered={todayItems}
+          restore
+          onApply={changeLaundry}
+          close={close}
+        />
+      )}
+      {modal === 'plan' &&
+        current &&
+        (completeOutfit(partOf(data.items, current)) ? (
+          <PlanOutfit
+            data={data}
+            look={current}
+            today={day}
+            target={picking}
+            another={planned?.day}
+            close={close}
+            save={(d) => confirmPlan(d, current)}
+          />
+        ) : (
+          <FinishLook
+            data={data}
+            look={current}
+            close={close}
+            basics={pickBasics}
+            laundry={reviewLaundry}
+            restyle={() => {
+              go('Today', picking)
+              refresh(data, style, current.ids[0], current.ids.slice(1))
             }}
           />
-        </Sheet>
-      )}
+        ))}
       {modal === 'look' && current && (
         <Sheet title={current.title} close={close} width={516}>
-          <Collage
-            items={partOf(data.items, current)}
-            style={{ aspectRatio: 1.75, width: '100%', borderRadius: 18 }}
+          <LookDetails
+            data={data}
+            look={current}
+            today={day}
+            picking={picking}
+            planned={planned}
+            inspect={inspect}
+            swap={(p) => {
+              select(p)
+              open('swap')
+            }}
+            undo={setDetail}
+            wear={wearToday}
+            save={toggle}
+            plan={() => open('plan')}
+            confirm={confirmPlan}
           />
-          {partOf(data.items, current).map((p) => (
-            <View key={p.id} style={[row, { gap: 12 }]}>
-              <Tap label={p.name} on={() => inspect(p)} style={[row, { flex: 1, gap: 12 }]}>
-                <View
-                  style={{ width: 53, height: 53, padding: 5, backgroundColor: tile, borderRadius: 10 }}
-                >
-                  <Photo item={p} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T f="s" lines={1}>
-                    {p.name}
-                  </T>
-                  <T size={13} color={muted}>
-                    {p.laundry ? 'In laundry' : fabricLabel(p)}
-                  </T>
-                </View>
-              </Tap>
-              <Round
-                label={'Swap ' + p.name}
-                on={() => {
-                  select(p)
-                  open('swap')
-                }}
-                icon={Repeat2}
-                size={36}
-              />
-            </View>
-          ))}
-          {(!planned || planned.day === day) && (
-            <WearAction data={data} look={current} onWear={wearToday} />
-          )}
-          <SheetFooter>
-            <View style={{ gap: 8 }}>
-              {!!planned && (
-                <View style={[spread, { gap: 8 }]}>
-                  <T f="s" size={14} color={muted}>
-                    {dayLabel} · {swapped ? 'Preview' : data.plan[planned.day] ? 'Planned' : 'Suggested'}
-                  </T>
-                  {swapped && (
-                    <Tap
-                      label="Undo swaps"
-                      on={() => setDetail(planned.original)}
-                      style={[row, { minHeight: 35 }]}
-                    >
-                      <T f="s" size={14} color={accent}>
-                        Undo swaps
-                      </T>
-                    </Tap>
-                  )}
-                </View>
-              )}
-              <View style={[row, { gap: 10 }]}>
-                {planned && (swapped || !data.plan[planned.day]) ? (
-                  <Action
-                    label={(data.plan[planned.day] ? 'Update ' : 'Plan for ') + dayLabel}
-                    icon={w > 355 ? CalendarPlus : undefined}
-                    on={() => {
-                      reversible(
-                        { ...data, plan: { ...data.plan, [planned.day]: current } },
-                        'Outfit planned for ' + dayLabel,
-                      )
-                      close()
-                    }}
-                    style={{ flex: 1, paddingHorizontal: 8 }}
-                  />
-                ) : (
-                  <Action
-                    label={planned ? 'Plan another day' : 'Plan outfit'}
-                    icon={CalendarPlus}
-                    secondary={!!planned}
-                    on={() => {
-                      if (planned) setDate(planned.day)
-                      open('plan')
-                    }}
-                    style={{ flex: 1, paddingHorizontal: 8 }}
-                  />
-                )}
-                <Round
-                  label="Toggle saved"
-                  icon={Heart}
-                  active={data.saved.some((s) => keyFor(s) === keyFor(current))}
-                  fill
-                  size={48}
-                  on={() => toggle(current)}
-                />
-              </View>
-            </View>
-          </SheetFooter>
         </Sheet>
       )}
       {modal === 'swap' && current && item && (
@@ -1319,6 +1312,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 const next = makeLook(
                   partOf(data.items, current).map((x) => (x.id === item.id ? p : x)),
                   current.occasion,
+                  planned && planned.day !== day ? undefined : data.weather,
                 )
                 if (planned) {
                   // A swap is a local preview until the shopper confirms the
@@ -1327,21 +1321,22 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   open('look')
                   return
                 }
-                setLooks([
-                  next,
-                  ...looks
-                    .filter(
-                      (l) =>
-                        keyFor(l) !== keyFor(next) &&
-                        partOf(data.items, l).every((x) => isPersonal(x) === isPersonal(p)),
-                    )
-                    .slice(0, 4),
-                ])
+                const locks = swapLocks(current, item.id, p.id, pin, kept)
+                const deck = recommend(data, style, locks.fixed, 0, picking ?? day, locks.kept)
+                const required = new Set(locks.fixed ? [locks.fixed, ...locks.kept] : locks.kept)
+                const signature = (look: Look) => outfitSignature(partOf(data.items, look), required)
+                const first = signature(next)
+                const others = deck.filter(
+                  (l) =>
+                    signature(l) !== first &&
+                    partOf(data.items, l).every((x) => isPersonal(x) === isPersonal(p)),
+                )
+                setLooks([next, ...others.slice(0, 4)])
                 setIndex(0)
-                setPin(undefined)
-                setKept([])
+                setPin(locks.fixed)
+                setKept(locks.kept)
                 round.current = 0
-                go('Today')
+                go('Today', picking)
                 notify('Outfit updated')
               }}
               style={[row, { gap: 15 }]}

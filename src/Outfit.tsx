@@ -35,6 +35,7 @@ import {
   keyFor,
   localDate,
 } from './stylist'
+import { shortDate } from './planDates'
 import { ChoiceField } from './ChoiceField'
 import { useReducedMotion } from './motion'
 import { wasWorn, wearOf } from './wear'
@@ -221,6 +222,7 @@ type TodayProps = KeepControls & {
   rate: (n: number) => void
   save: () => void
   wear?: () => void
+  target?: string
   open: (what: 'look' | 'plan') => void
   chooseOccasion: (value: Occasion) => void
   chooseStyle: (value: Style) => void
@@ -319,7 +321,7 @@ export function DailyCard(props: TodayProps) {
   const stack = w < 920,
     small = w < 600,
     narrow = w < 1120
-  const arrow = small ? 32 : 40
+  const arrow = small ? 40 : 44
   const reduced = useReducedMotion()
   const transition = useRef(new Animated.Value(1)).current
   useEffect(() => {
@@ -346,7 +348,7 @@ export function DailyCard(props: TodayProps) {
     },
   })
   const today = data.plan[localDate()]
-  const plannedToday = today && keyFor(today) === key
+  const plannedToday = !props.target && today && keyFor(today) === key
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
   const preferences = (
     <View style={[row, { gap: small ? 10 : 14, marginTop: small ? 12 : 17 }]}>
@@ -366,7 +368,7 @@ export function DailyCard(props: TodayProps) {
       />
     </View>
   )
-  const plan = (
+  const plan = !props.target && (
     <Round
       icon={planned ? Check : CalendarPlus}
       label="Plan outfit"
@@ -374,7 +376,7 @@ export function DailyCard(props: TodayProps) {
       glyph={20}
       plain
       active={planned}
-      size={34}
+      size={42}
       style={{ marginRight: -5 }}
     />
   )
@@ -430,7 +432,12 @@ export function DailyCard(props: TodayProps) {
               style={[
                 row,
                 center,
-                { position: 'absolute', bottom: small ? 6 : 15, alignSelf: 'center' },
+                {
+                  position: 'absolute',
+                  bottom: small ? 4 : 12,
+                  alignSelf: 'center',
+                  ...(w < 475 && { right: 9 }),
+                },
               ]}
             >
               {looks.map((_, i) => (
@@ -439,7 +446,7 @@ export function DailyCard(props: TodayProps) {
                   label={'Show look ' + (i + 1)}
                   selected={index === i}
                   on={() => setIndex(i)}
-                  style={[center, { padding: 5, height: 26 }]}
+                  style={[center, { width: w < 365 ? 27 : 32, height: 40 }]}
                 >
                   <View
                     style={{
@@ -461,13 +468,13 @@ export function DailyCard(props: TodayProps) {
             row,
             {
               position: 'absolute',
-              bottom: small ? 10 : 21,
+              bottom: small ? 5 : 12,
               left: small ? 12 : 22,
               borderRadius: 30,
               gap: 6,
               backgroundColor: '#ffffffeb',
               paddingHorizontal: small ? 7 : 10,
-              height: small ? 29 : 34,
+              height: 40,
             },
           ]}
         >
@@ -486,7 +493,7 @@ export function DailyCard(props: TodayProps) {
           paddingVertical: small ? 15 : narrow ? 17 : 22,
         }}
       >
-        {(!small || pinned || plannedToday) && (
+        {((!small && !props.target) || pinned || plannedToday) && (
           <View style={[spread, { marginBottom: small ? 7 : 6 }]}>
             <View style={[row, { gap: 8, flexShrink: 1 }]}>
               <Sparkles color={accent} fill="#e1d4ff" size={19} strokeWidth={1.8} />
@@ -499,7 +506,7 @@ export function DailyCard(props: TodayProps) {
                       ? 'TODAY’S PICK'
                       : 'FOR YOU'}
               </T>
-              {pinned && <Round label="Unpin item" icon={X} size={25} glyph={16} on={unpin} />}
+              {pinned && <Round label="Unpin item" icon={X} size={38} glyph={16} on={unpin} />}
             </View>
             {!small && plan}
           </View>
@@ -530,6 +537,15 @@ export function DailyCard(props: TodayProps) {
           clearKept={props.clearKept}
         />
         <View style={[row, { gap: small ? 7 : 12, marginTop: small ? 15 : 20 }]}>
+          {props.target && (
+            <Action
+              label="Plan outfit"
+              caption={'Plan ' + shortDate(props.target)}
+              icon={w < 415 ? undefined : CalendarPlus}
+              on={() => open('plan')}
+              style={{ flex: 1.26, gap: 6, height: small ? 47 : 51, paddingHorizontal: 3 }}
+            />
+          )}
           {props.wear && (
             <Action
               label={worn ? 'Remove from today’s wear history' : 'Wear today'}
@@ -548,9 +564,9 @@ export function DailyCard(props: TodayProps) {
           <Action
             disabled={props.generating}
             label={props.generating ? 'Styling…' : 'Generate outfit'}
-            caption={props.wear && !props.generating ? 'New look' : undefined}
-            icon={w < 375 && props.wear ? undefined : Sparkles}
-            secondary={!!props.wear}
+            caption={(props.wear || props.target) && !props.generating ? 'New look' : undefined}
+            icon={w < 375 && (props.wear || props.target) ? undefined : Sparkles}
+            secondary={!!(props.wear || props.target)}
             on={generate}
             style={{ flex: 1, gap: 5, height: small ? 47 : 51, borderRadius: 14, paddingHorizontal: 3 }}
           />

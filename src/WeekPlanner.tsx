@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { View, useWindowDimensions, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -18,6 +18,9 @@ import {
   Undo2,
   WashingMachine,
 } from 'lucide-react-native'
+import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom } from './planDates'
+import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges'
+import { includesDay, validTrip, type Trip, type DateRange } from './packing'
 import { Calendar } from './Collection'
 import { Collage } from './Outfit'
 import {
@@ -60,30 +63,20 @@ import {
 type Forecast = Record<string, Weather>
 type Props = {
   data: Data
+  today: string
+  initialDate?: string
   open: (look: Look, date: string) => void
   generate: (date: string) => void
   remove: (date: string) => void
-  save: (additions: Record<string, Look>) => void
+  save: (change: PlanChange) => void
   onPacking: (packing: Data['packing']) => void
+  markClean: (id: string) => void
   add?: () => void
   basics?: (category?: Category) => void
   wardrobe?: () => void
   forecast?: (city: string) => Promise<Forecast>
 }
 
-const dateOf = (date: string) => new Date(date + 'T12:00:00')
-const format = (date: string, format: Intl.DateTimeFormatOptions) =>
-  dateOf(date).toLocaleDateString('en-US', format)
-const longDate = (date: string) => format(date, { weekday: 'long', month: 'long', day: 'numeric' })
-const shortDate = (date: string) => format(date, { month: 'short', day: 'numeric' })
-const weekday = (date: string) => format(date, { weekday: 'short' })
-const offset = (date: string, n: number) => {
-  const d = dateOf(date)
-  d.setDate(d.getDate() + n)
-  return localDate(d)
-}
-const daysFrom = (start: string, count: number) =>
-  Array.from({ length: count }, (_, i) => offset(start, i))
 const rangeLabel = (start: string, count: number) => {
   if (count === 1) return shortDate(start)
   const end = offset(start, count - 1)
@@ -100,54 +93,6 @@ const panel: ViewStyle = { borderRadius: 22, borderWidth: 1, borderColor: line }
 const link: ViewStyle = { ...row, gap: 6, minHeight: 40 }
 const shortPlanner = (width: number, height: number) =>
   height < (width >= 600 && width < 880 ? 640 : 550)
-
-type Trip = NonNullable<Data['packing']>[number]
-type DateRange = Pick<Trip, 'start' | 'count'>
-const includesDay = ({ start, count }: DateRange, date: string) =>
-  date >= start && date <= offset(start, count - 1)
-const validTrip = (trip: Trip) =>
-  Number.isInteger(trip?.count) &&
-  trip.count >= 1 &&
-  trip.count <= 7 &&
-  typeof trip.start === 'string' &&
-  localDate(dateOf(trip.start)) === trip.start &&
-  Array.isArray(trip.checked) &&
-  trip.days &&
-  Object.values(trip.days).every(Array.isArray)
-
-// A packed piece stays in the suitcase across outfit edits, as long as one
-// available look still uses it. A never-saved day may be part of a preview.
-export function prunePacking(next: Data, previous: Data): Data {
-  if (
-    !Array.isArray(next.packing) ||
-    !next.packing.length ||
-    (next.items === previous.items && next.plan === previous.plan)
-  )
-    return next
-  const items = new Map(next.items.map((p) => [p.id, p]))
-  const packing: Trip[] = []
-  for (const trip of next.packing) {
-    if (!validTrip(trip)) continue
-    const days: Trip['days'] = {}
-    const available = new Set<string>()
-    for (const date of daysFrom(trip.start, trip.count)) {
-      const ids = next.plan[date]?.ids ?? (previous.plan[date] ? undefined : trip.days[date])
-      if (!ids?.length) continue
-      if (
-        !ids.every((id) => {
-          const p = items.get(id)
-          return p && !p.laundry && isPersonal(p) !== trip.sample
-        })
-      )
-        continue
-      days[date] = ids
-      ids.forEach((id) => available.add(id))
-    }
-    const checked = trip.checked.filter((id) => available.has(id))
-    if (checked.length) packing.push({ ...trip, days, checked })
-  }
-  return { ...next, packing: packing.length ? packing : undefined }
-}
 
 function WeekStrip({
   data,
@@ -248,8 +193,10 @@ function PlannerPrompt({
   wardrobe,
   close,
   remove,
+  repair,
 }: Pick<Props, 'data' | 'add' | 'basics' | 'wardrobe'> & {
   existing: boolean
+  repair?: () => void
   hint?: string
   close?: () => void
   remove?: React.ReactNode
@@ -270,7 +217,7 @@ function PlannerPrompt({
   let title = 'Build a look'
   let body = 'Pick a dress and shoes, or a top, bottoms and shoes.'
   if (existing) {
-    title = 'Check your plan'
+    title = repair ? 'Plan needs a swap' : 'Check your plan'
     body = hint ?? 'Check the items in your planned outfit.'
   } else if (laundry) {
     title = 'Check the laundry'
@@ -293,7 +240,11 @@ function PlannerPrompt({
     }
   }
   const Icon = laundry ? WashingMachine : Shirt
-  const label = check ? 'View wardrobe' : action || (basics ? 'Pick basics' : 'Add clothes')
+  const label = repair
+    ? 'Review and swap'
+    : check
+      ? 'View wardrobe'
+      : action || (basics ? 'Pick basics' : 'Add clothes')
   const frame = { width: small ? 70 : 106, height: small ? 64 : 86, borderRadius: 13 }
   return (
     <View
@@ -339,7 +290,8 @@ function PlannerPrompt({
           style={{ flex: 1, height: short ? 42 : small ? 44 : 48, paddingHorizontal: short ? 8 : 17 }}
           on={() => {
             close?.()
-            if (check) wardrobe()
+            if (repair) repair()
+            else if (check) wardrobe()
             else if (basics) basics(example ? undefined : gap?.category)
             else add?.()
           }}
@@ -352,6 +304,9 @@ function PlannerPrompt({
 
 export function WeekPlanner({
   data: current,
+  markClean,
+  today,
+  initialDate,
   onPacking,
   open,
   generate,
@@ -369,6 +324,7 @@ export function WeekPlanner({
     items,
     plan,
     saved: favoriteLooks,
+    worn,
     weather,
     ratings,
     preference,
@@ -381,6 +337,7 @@ export function WeekPlanner({
       items,
       plan,
       saved: favoriteLooks,
+      worn,
       weather,
       ratings,
       preference,
@@ -388,21 +345,27 @@ export function WeekPlanner({
       name,
       occasion,
     }),
-    [items, plan, favoriteLooks, weather, ratings, preference, firstDay, name, occasion],
+    [items, plan, favoriteLooks, worn, weather, ratings, preference, firstDay, name, occasion],
   )
   const sample = useMemo(() => !items.some(isPersonal), [items])
   const trips = Array.isArray(current.packing) ? current.packing.filter(validTrip) : []
-  const [{ date, trip }, focus] = useState<{ date: string; trip?: DateRange }>(() => {
-    const today = localDate()
-    const recent = trips.find((t) => t.sample === sample && offset(t.start, t.count - 1) >= today)
-    if (recent) return { date: recent.start, trip: { start: recent.start, count: recent.count } }
-    return {
-      date:
+  const [{ date, trip, follow }, focus] = useState<{ date: string; trip?: DateRange; follow?: boolean }>(
+    () => {
+      const active = trips.find(
+        (t) =>
+          t.sample === sample &&
+          (initialDate ? includesDay(t, initialDate) : offset(t.start, t.count - 1) >= today),
+      )
+      const range = active && { start: active.start, count: active.count }
+      if (initialDate) return { date: initialDate, trip: range }
+      if (active) return { date: active.start < today ? today : active.start, trip: range }
+      const date =
         Object.keys(data.plan)
           .sort()
-          .find((d) => d >= today) ?? today,
-    }
-  })
+          .find((d) => d >= today) ?? today
+      return { date, follow: date === today }
+    },
+  )
   // Browsing Thursday's outfit shouldn't start a second suitcase on Thursday.
   // Keep the selected date independent from the trip's start and duration.
   function select(next: string) {
@@ -416,10 +379,17 @@ export function WeekPlanner({
     focus({ date: includesDay(range, date) ? date : range.start, trip: range })
   }
   const [mode, show] = useState<'week' | 'saved'>()
-  const range = trip && (mode !== 'week' || trip.start === date) ? trip : { start: date, count: 7 }
+  // Follow the user's clock only for an implicit default. Leave a date
+  // chosen on purpose and any open week preview untouched at midnight.
+  useEffect(() => {
+    if (follow && !mode && date !== today) focus({ date: today, follow: true })
+  }, [date, today, follow, mode])
+  const range = trip ?? { start: date, count: 7 }
+  const view = useMemo(() => previewWardrobe(data, [date]), [data, date])
+  const replacing = !!view.replaceSamples.length
   const preview = useMemo(
-    () => planWeek(data, [{ date, occasion: defaultOccasion(date) }]),
-    [data, date],
+    () => planWeek(view.data, [{ date, occasion: defaultOccasion(date) }]),
+    [view, date],
   )
   const day = preview.days[0]
   const look = day?.look
@@ -428,16 +398,23 @@ export function WeekPlanner({
   const compact = width < 880 || sideways
   const earlyAction = compact && height < 720
   const topPacking = !small || (sideways && width >= 530)
-  const existing = !!data.plan[date]
-  const saved = daysFrom(range.start, range.count).some((d) => data.plan[d])
+  const existing = !!view.data.plan[date]
+  const laundry = existing
+    ? data.items.filter(
+        (p) => p.laundry && isPersonal(p) !== sample && data.plan[date].ids.includes(p.id),
+      )
+    : []
+  const saved = daysFrom(range.start, range.count).some((d) =>
+    data.plan[d]?.ids.some((id) => data.items.some((p) => p.id === id && isPersonal(p) !== sample)),
+  )
   const addLook = look && !existing && (
     <Action
-      label="Add to planner"
-      on={() => save({ [date]: look })}
+      label={replacing ? 'Replace sample' : 'Add to planner'}
+      on={() => save({ additions: { [date]: look }, replaceSamples: view.replaceSamples })}
       style={{ height: 44, paddingHorizontal: sideways ? 9 : 13 }}
     />
   )
-  const removeLook = existing && (
+  const removeLook = data.plan[date] && (
     <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
   )
   const packing = saved && (
@@ -481,7 +458,7 @@ export function WeekPlanner({
           </View>
         ) : (
           <View style={[panel, { padding: 24, width: '41%' }]}>
-            <Calendar key={date.slice(0, 7)} data={data} selected={date} on={select} />
+            <Calendar data={data} selected={date} on={select} />
           </View>
         )}
         <View style={{ flexGrow: 1, flexBasis: compact && !sideways ? 'auto' : 0, gap: short ? 8 : 14 }}>
@@ -495,13 +472,13 @@ export function WeekPlanner({
                       ? weekday(date) + ', ' + shortDate(date)
                       : longDate(date)}
                 </T>
-                {earlyAction && preview.sample && addLook && (
+                {!replacing && earlyAction && preview.sample && addLook && (
                   <T f="s" color={accent} size={13}>
                     Sample look
                   </T>
                 )}
               </View>
-              {existing
+              {existing || replacing
                 ? removeLook
                 : earlyAction
                   ? addLook
@@ -512,8 +489,26 @@ export function WeekPlanner({
                     )}
             </View>
           )}
+          {replacing && (
+            <View style={[row, { gap: 12, backgroundColor: lilac, padding: 12, borderRadius: 16 }]}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <T f="s" size={14}>
+                  Sample outfit planned
+                </T>
+                <T color={muted} size={14} lines={2}>
+                  {data.plan[date].title}
+                </T>
+              </View>
+              {addLook}
+            </View>
+          )}
           {look ? (
             <>
+              {replacing && (
+                <T f="s" size={14} color={accent}>
+                  With your clothes
+                </T>
+              )}
               <Tap label={look.title} on={() => open(look, date)}>
                 <Collage
                   items={day.pieces}
@@ -533,7 +528,7 @@ export function WeekPlanner({
                     {look.occasion} · {countLabel(day.pieces.length, 'piece')}
                   </T>
                 </View>
-                {!earlyAction && addLook}
+                {!earlyAction && !replacing && addLook}
                 {!topPacking && existing && packing}
               </View>
               <T color={muted} style={{ lineHeight: 22 }}>
@@ -544,7 +539,12 @@ export function WeekPlanner({
             <PlannerPrompt
               data={data}
               existing={existing}
-              hint={day?.hint ?? preview.hint}
+              hint={
+                laundry.length
+                  ? 'In laundry · ' + laundry.map((p) => p.name).join(', ')
+                  : (day?.hint ?? preview.hint)
+              }
+              repair={laundry.length ? () => open(data.plan[date], date) : undefined}
               add={add ?? (() => generate(date))}
               basics={basics}
               wardrobe={wardrobe}
@@ -570,6 +570,7 @@ export function WeekPlanner({
           start={range.start}
           count={range.count}
           packing={trips}
+          markClean={markClean}
           onRange={mode === 'week' ? (trip) => focus({ date: trip.start, trip }) : selectRange}
           onPacking={(next, range) => {
             selectRange(range)
@@ -581,10 +582,10 @@ export function WeekPlanner({
           basics={basics}
           wardrobe={wardrobe}
           close={() => show(undefined)}
-          save={(entries, start, length) => {
-            focus({ date: start, trip: { start, count: length } })
+          save={(change) => {
+            if (change.trip) selectRange(change.trip)
             show(undefined)
-            save(entries)
+            save(change)
           }}
         />
       )}
@@ -592,7 +593,7 @@ export function WeekPlanner({
   )
 }
 
-type EditorProps = Pick<Props, 'data' | 'add' | 'basics' | 'wardrobe' | 'forecast'> & {
+type EditorProps = Pick<Props, 'data' | 'markClean' | 'add' | 'basics' | 'wardrobe' | 'forecast'> & {
   start: string
   count: number
   packing: Trip[]
@@ -600,7 +601,7 @@ type EditorProps = Pick<Props, 'data' | 'add' | 'basics' | 'wardrobe' | 'forecas
   onPacking: (next: Data['packing'], range: Settings['range']) => void
   savedOnly: boolean
   close: () => void
-  save: (entries: Record<string, Look>, start: string, count: number) => void
+  save: Props['save']
 }
 
 type Destination = { city: string; days: Forecast }
@@ -615,6 +616,7 @@ type Page = 'week' | 'dates' | 'occasions' | 'weather' | 'look' | 'packing'
 
 function WeekEditor({
   data,
+  markClean,
   packing,
   onRange,
   onPacking,
@@ -636,12 +638,13 @@ function WeekEditor({
   const [chosen, setChosen] = useState<string>()
   const [adjusted, adjust] = useState<{ source: WeekPlan; plan: WeekPlan }>()
 
+  const view = useMemo(() => previewWardrobe(data, daysFrom(range.start, range.count)), [data, range])
   const source = useMemo(
     () =>
       planWeek(
-        data,
+        view.data,
         daysFrom(range.start, range.count)
-          .filter((date) => !savedOnly || data.plan[date])
+          .filter((date) => !savedOnly || view.data.plan[date])
           .map((date) => ({
             date,
             occasion: byDate[date] ?? defaults ?? defaultOccasion(date),
@@ -649,7 +652,7 @@ function WeekEditor({
           })),
         { reuse },
       ),
-    [data, range, defaults, byDate, destination, reuse, savedOnly],
+    [view, range, defaults, byDate, destination, reuse, savedOnly],
   )
 
   // An individual edit preserves the other six looks. A new range, wardrobe or
@@ -666,12 +669,14 @@ function WeekEditor({
   const toSave: Record<string, Look> = {}
   for (const d of plan.days) if (d.look && !d.existing) toSave[d.date] = d.look
   const n = Object.keys(toSave).length
+  const replacing = view.replaceSamples.filter((date) => toSave[date])
+  const distinct = distinctOutfits(Object.values(toSave))
   const existing = plan.days.filter((d) => d.existing).length
   const available = plan.days.filter((d) => d.look).length
   const highs = plan.days.filter((d) => destination?.days[d.date]).length
   const back = () => show(savedOnly ? 'packing' : 'week')
   const changeDay = (date: string, occasion?: Occasion) =>
-    adjust({ source, plan: refreshDay(data, plan, date, occasion) })
+    adjust({ source, plan: refreshDay(view.data, plan, date, occasion) })
   const openDay = (date: string | undefined, target: 'look' | 'occasions') => {
     setChosen(date)
     show(target)
@@ -764,6 +769,8 @@ function WeekEditor({
     return (
       <Sheet title="Packing list" width={630} close={savedOnly ? close : back}>
         <Packing
+          data={data}
+          markClean={markClean}
           plan={plan}
           range={range}
           packing={packing}
@@ -864,6 +871,19 @@ function WeekEditor({
         />
       ) : (
         <>
+          {!!replacing.length && (
+            <View style={{ backgroundColor: lilac, borderRadius: 14, gap: 5, padding: 12 }}>
+              <T size={14} f="s">
+                Replace {countLabel(replacing.length, 'sample outfit')}?
+              </T>
+              <T size={14} color={muted} style={{ lineHeight: 20 }}>
+                {replacing.length === range.count
+                  ? rangeLabel(range.start, range.count)
+                  : replacing.map(shortDate).join(' · ')}{' '}
+                · Your personal plans stay as they are.
+              </T>
+            </View>
+          )}
           {plan.hint && (
             <T size={14} color={muted}>
               {plan.hint}
@@ -896,10 +916,11 @@ function WeekEditor({
             <View style={{ gap: 9 }}>
               <T size={13} color={muted} style={{ textAlign: 'center' }}>
                 {plan.sample ? 'Sample wardrobe · ' : ''}
-                {countLabel(plan.packed.length, 'piece')}
-                {existing
-                  ? ' · ' + existing + ' already planned'
-                  : ' for ' + countLabel(available, 'day')}
+                {distinct < n
+                  ? countLabel(distinct, 'look') + ' for ' + countLabel(n, 'day')
+                  : countLabel(plan.packed.length, 'piece') +
+                    (existing ? '' : ' for ' + countLabel(available, 'day'))}
+                {existing ? ' · ' + existing + ' already planned' : ''}
               </T>
               <View style={[row, { gap: 10 }]}>
                 {!!plan.packed.length && (
@@ -912,8 +933,27 @@ function WeekEditor({
                   />
                 )}
                 <Action
-                  label={n ? 'Save ' + countLabel(n, 'outfit') : 'Done'}
-                  on={n ? () => save(toSave, range.start, range.count) : close}
+                  label={
+                    replacing.length
+                      ? n === replacing.length
+                        ? n === 1
+                          ? 'Replace sample'
+                          : 'Replace samples'
+                        : 'Update ' + countLabel(n, 'day')
+                      : n
+                        ? 'Save ' + countLabel(n, 'day')
+                        : 'Done'
+                  }
+                  on={
+                    n
+                      ? () =>
+                          save({
+                            additions: toSave,
+                            replaceSamples: replacing,
+                            trip: { ...range, sample: plan.sample },
+                          })
+                      : close
+                  }
                   style={{ flex: 1.1, paddingHorizontal: 6 }}
                 />
               </View>
@@ -1010,6 +1050,7 @@ function Dates({
 }) {
   const [date, select] = useState(start)
   const [length, setLength] = useState(count)
+  const [month, browse] = useState(start.slice(0, 7))
   const { width, height } = useWindowDimensions()
   const safe = useSafeAreaInsets()
   const sideways = height < 540 && width >= 460
@@ -1020,12 +1061,20 @@ function Dates({
   // through the week strip instead of shrinking the dates into tiny buttons.
   const room =
     Math.floor(height * 0.91) - (sideways ? (mobile ? 116 : 102) : 252 + (mobile ? safe.bottom : 0))
-  const calendar =
-    split || room < (sideways ? 214 : 245) ? (
-      <WeekStrip data={data} date={date} duration={length} select={select} />
-    ) : (
-      <Calendar data={data} selected={date} duration={length} on={select} maxHeight={room} />
-    )
+  const strip = split || room < (sideways ? 214 : 245)
+  const hidden = !strip && month !== date.slice(0, 7)
+  const calendar = strip ? (
+    <WeekStrip data={data} date={date} duration={length} select={select} />
+  ) : (
+    <Calendar
+      data={data}
+      selected={date}
+      duration={length}
+      on={select}
+      onMonthChange={browse}
+      maxHeight={room}
+    />
+  )
   const controls = (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 8 }}>
@@ -1069,7 +1118,12 @@ function Dates({
           ))}
         </View>
       </View>
-      <Action label="Apply dates" on={() => apply(date, length)} style={{ height: 46 }} />
+      <Action
+        label={hidden ? 'Choose a start date' : 'Apply dates'}
+        disabled={hidden}
+        on={() => apply(date, length)}
+        style={{ height: 46 }}
+      />
     </View>
   )
   return (
@@ -1172,13 +1226,15 @@ function WeatherPicker({
 }
 
 function Packing({
+  data,
+  markClean,
   plan,
   range,
   packing,
   onPacking,
   dates,
   done,
-}: Pick<EditorProps, 'packing' | 'onPacking'> & {
+}: Pick<EditorProps, 'packing' | 'onPacking' | 'data' | 'markClean'> & {
   plan: WeekPlan
   range: Settings['range']
   dates?: React.ReactNode
@@ -1186,18 +1242,35 @@ function Packing({
 }) {
   const [reset, remember] = useState<{ plan: WeekPlan; checked: string[] }>()
   const undo = reset?.plan === plan ? reset.checked : undefined
-  const days = plan.days.filter((d) => d.look)
-  const skipped = plan.days.filter((d) => !d.look)
+  // An outfit in the wash still belongs to the trip. Keep clean garments
+  // visible and checked and offer a direct way to mark each washed item ready.
+  const available = new Map(
+    data.items.filter((p) => isPersonal(p) !== plan.sample).map((p) => [p.id, p]),
+  )
+  const days = plan.days.flatMap((d) => {
+    const look = d.look ?? (d.existing ? data.plan[d.date] : undefined)
+    if (!look?.ids.length || look.ids.some((id) => !available.has(id))) return []
+    return [{ date: d.date, existing: d.existing, look }]
+  })
+  const skipped = plan.days.filter((d) => !days.some((row) => row.date === d.date))
+  const ids = [...new Set(days.flatMap((d) => d.look.ids))]
+  const contents = ids.map((id) => available.get(id)!)
+  const dirty = contents.filter((p) => p.laundry)
+  const styles = distinctOutfits(days.map((d) => d.look))
+  const summary =
+    styles < days.length
+      ? countLabel(styles, 'look') + ' for ' + countLabel(days.length, 'day')
+      : countLabel(days.length, 'outfit')
   const matches = (t: Trip) =>
     t.sample === plan.sample && t.start === range.start && t.count === range.count
   const prior = packing.find(matches)
-  const checked = prior?.checked.filter((id) => plan.packed.some((p) => p.id === id)) ?? []
+  const checked = prior?.checked.filter((id) => contents.some((p) => p.id === id && !p.laundry)) ?? []
   const packed = checked.length
   function check(next: string[]) {
     const remaining = packing.filter((t) => !matches(t))
-    if (next.length) {
+    if (next.length || days.some((d) => d.existing)) {
       const looks: Trip['days'] = {}
-      for (const d of days) if (d.look) looks[d.date] = d.look.ids
+      for (const d of days) looks[d.date] = d.look.ids
       remaining.unshift({ ...range, sample: plan.sample, days: looks, checked: next })
     }
     remember(undefined)
@@ -1207,23 +1280,23 @@ function Packing({
     <>
       <View style={{ gap: 10 }}>
         <View style={[spread, { gap: 6 }]}>
-          {dates ?? <T f="s">{countLabel(days.length, 'outfit')}</T>}
-          {!!plan.packed.length && (
+          {dates ?? <T f="s">{summary}</T>}
+          {!!contents.length && (
             <View accessibilityLiveRegion="polite">
               <T size={14} f="s" color={accent}>
-                {packed} of {plan.packed.length} packed
+                {packed} of {contents.length} packed
               </T>
             </View>
           )}
         </View>
-        {!!plan.packed.length && (
+        {!!contents.length && (
           <View style={{ height: 6, backgroundColor: lilac, borderRadius: 6 }}>
             <View
               style={{
                 height: 6,
                 backgroundColor: accent,
                 borderRadius: 6,
-                width: `${(packed / plan.packed.length) * 100}%`,
+                width: `${(packed / contents.length) * 100}%`,
               }}
             />
           </View>
@@ -1233,10 +1306,20 @@ function Packing({
             {plan.sample ? 'Sample wardrobe · ' : ''}
             {days.length === 1 || offset(days[0].date, days.length - 1) === days[days.length - 1].date
               ? dates
-                ? countLabel(days.length, 'outfit')
+                ? summary
                 : rangeLabel(days[0].date, days.length)
               : days.map((d) => shortDate(d.date)).join(' · ')}
           </T>
+        )}
+        {!!dirty.length && (
+          <View style={{ backgroundColor: lilac, padding: 12, borderRadius: 14, gap: 6 }}>
+            <T size={14} f="s">
+              {countLabel(dirty.length, 'item')} in the laundry
+            </T>
+            <T size={14} color={muted}>
+              Mark washed items clean before packing them.
+            </T>
+          </View>
         )}
         {!plan.days.length && (
           <T color={muted}>No outfits planned for these dates. Choose a different range.</T>
@@ -1259,7 +1342,7 @@ function Packing({
             ))}
       </View>
       {categories.map((category) => {
-        const items = plan.packed.filter((p) => p.category === category)
+        const items = contents.filter((p) => p.category === category)
         if (!items.length) return null
         return (
           <View key={category} style={{ gap: 4 }}>
@@ -1272,10 +1355,12 @@ function Packing({
               return (
                 <Tap
                   key={item.id}
-                  label={(selected ? 'Unpack ' : 'Pack ') + item.name}
+                  label={(item.laundry ? 'Mark clean ' : selected ? 'Unpack ' : 'Pack ') + item.name}
                   selected={selected}
                   on={() =>
-                    check(selected ? checked.filter((id) => id !== item.id) : [...checked, item.id])
+                    item.laundry
+                      ? markClean(item.id)
+                      : check(selected ? checked.filter((id) => id !== item.id) : [...checked, item.id])
                   }
                   style={[row, { gap: 12, paddingVertical: 5, borderRadius: 12 }]}
                   hover={{ backgroundColor: tile }}
@@ -1299,21 +1384,30 @@ function Packing({
                       {worn.map((d) => weekday(d.date)).join(' · ')}
                     </T>
                   </View>
-                  <View
-                    style={[
-                      center,
-                      {
-                        height: 25,
-                        width: 25,
-                        borderRadius: 9,
-                        borderWidth: 1,
-                        borderColor: selected ? accent : '#c7c1ce',
-                        backgroundColor: selected ? accent : paper,
-                      },
-                    ]}
-                  >
-                    {selected && <Check size={17} color={paper} />}
-                  </View>
+                  {item.laundry ? (
+                    <View style={[row, { gap: 5 }]}>
+                      <WashingMachine size={16} color={accent} />
+                      <T f="s" size={14} color={accent}>
+                        Mark clean
+                      </T>
+                    </View>
+                  ) : (
+                    <View
+                      style={[
+                        center,
+                        {
+                          height: 25,
+                          width: 25,
+                          borderRadius: 9,
+                          borderWidth: 1,
+                          borderColor: selected ? accent : '#c7c1ce',
+                          backgroundColor: selected ? accent : paper,
+                        },
+                      ]}
+                    >
+                      {selected && <Check size={17} color={paper} />}
+                    </View>
+                  )}
                 </Tap>
               )
             })}
@@ -1322,7 +1416,7 @@ function Packing({
       })}
       <SheetFooter>
         <View style={[row, { gap: 10 }]}>
-          {!!plan.packed.length && (
+          {!!contents.length && (
             <Tap
               label={undo ? 'Undo packing reset' : 'Reset packing list'}
               disabled={!undo && !packed}

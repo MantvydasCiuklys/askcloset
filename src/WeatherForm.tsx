@@ -20,6 +20,7 @@ import {
   useSheetWidth,
 } from './ui'
 import { weatherAt } from './service'
+import { cityName, cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
 import { belowZero, readTemperature, toggleSign } from './weatherInput'
 
 const provider = 'https://open-meteo.com/'
@@ -161,10 +162,12 @@ function WeatherField({
 
 export function WeatherForm({
   weather,
+  weatherUpdate,
   on,
   guest,
 }: {
   weather: Weather
+  weatherUpdate?: WeatherUpdate
   guest: boolean
   on: (w: Weather) => void
 }) {
@@ -173,9 +176,32 @@ export function WeatherForm({
   const [city, setCity] = useState(weather.city ?? '')
   const initial = guest || !weather.city ? 'manual' : 'city'
   const [mode, setMode] = useState<Mode>(initial)
-  const busy = mode === 'loading'
+  const name = cityName(city)
+  const sameCity = name.toLowerCase() === cityName(weather.city ?? '').toLowerCase()
+  const background = !guest && sameCity ? weatherUpdate : undefined
+  const busy = mode === 'loading' || background?.status === 'loading'
+  const failed = background?.status === 'failed'
+  const fresh = background?.updated
+  const cityAction = busy
+    ? 'Checking weather…'
+    : failed
+      ? 'Retry weather update'
+      : fresh
+        ? 'Use updated weather'
+        : 'Use current weather'
+  const age = staleWeather(weather, Date.now())
+  const detail =
+    mode === 'manual' || !sameCity || !age
+      ? undefined
+      : fresh
+        ? 'Now ' + fresh.temp + '°C · ' + fresh.condition
+        : failed
+          ? 'Couldn’t refresh. ' + age + '.'
+          : age
   const error =
-    mode === 'error' ? 'Couldn’t load weather. Check the city or set conditions manually.' : undefined
+    mode === 'error' && !failed
+      ? 'Couldn’t load weather. Check the city or set conditions manually.'
+      : undefined
   const { fontScale, width, height } = useWindowDimensions()
   const compact = height < 630
   const sideBySide = !guest && width >= 650 && height < 540 && fontScale <= 1.05
@@ -184,7 +210,7 @@ export function WeatherForm({
   // Each edit immediately supersedes the lookup, including a change back to
   // the same city. Reuse an outstanding request only on explicit resubmission.
   const active = useRef<symbol | undefined>(undefined)
-  const pending = useRef(new Map<string, Promise<Weather>>()).current
+  const pending = useRef(new Map<string, Promise<Weather | undefined>>()).current
   useLayoutEffect(() => {
     setMode(initial)
     return () => {
@@ -199,25 +225,20 @@ export function WeatherForm({
   }
 
   async function update() {
-    const name = city.trim().replace(/\s+/g, ' ')
-    if (guest || !name || active.current) return
+    if (guest || !name || active.current || busy) return
     const id = Symbol()
     active.current = id
     setMode('loading')
     const key = name.toLowerCase()
-    const result = pending.get(key) ?? weatherAt(name)
+    const result =
+      pending.get(key) ??
+      (failed ? background.retry() : fresh ? Promise.resolve(fresh) : cityWeather(name, weatherAt))
     pending.set(key, result)
-    const current = await result.catch(() => undefined)
+    const current = await result
     if (pending.get(key) === result) pending.delete(key)
     if (active.current !== id) return
     active.current = undefined
-    if (
-      !current ||
-      !Number.isFinite(current.temp) ||
-      !conditions.includes(current.condition) ||
-      typeof current.city !== 'string' ||
-      !current.city.trim()
-    ) {
+    if (!current) {
       setMode('error')
       return
     }
@@ -244,10 +265,10 @@ export function WeatherForm({
 
   const narrow = Math.min(width - 40, 430) / fontScale < 280
   return (
-    <View style={sideBySide ? { flexDirection: 'row', gap: 16 } : { gap: compact ? 12 : 18 }}>
+    <View style={sideBySide ? { flexDirection: 'row', gap: 16 } : { gap: compact ? 10 : 18 }}>
       {!guest && (
-        <View style={{ gap: compact ? 8 : 10, width: sideBySide ? '39%' : '100%' }}>
-          <View style={{ gap: 5 }}>
+        <View style={{ gap: compact ? 6 : 10, width: sideBySide ? '39%' : '100%' }}>
+          <View style={{ gap: compact ? 1 : 3 }}>
             <View style={[spread, { gap: 8, flexWrap: 'wrap' }]}>
               <T f="s" size={14}>
                 City
@@ -258,17 +279,30 @@ export function WeatherForm({
                 {...(Platform.OS === 'web'
                   ? { href: provider, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }
                   : { onPress: () => Linking.openURL(provider) })}
-                style={{ color: muted, fontSize: 13, fontFamily: font.m, paddingVertical: 5 }}
+                style={{
+                  color: muted,
+                  fontSize: 13,
+                  fontFamily: font.m,
+                  lineHeight: 18,
+                  paddingVertical: 13,
+                }}
               >
                 Weather by Open-Meteo ↗
               </Text>
             </View>
             <WeatherField kind="city" value={city} change={changeCity} submit={update} error={error} />
           </View>
+          {!!detail && (
+            <View accessibilityLiveRegion="polite">
+              <T color={failed ? '#714712' : muted} size={13}>
+                {detail}
+              </T>
+            </View>
+          )}
           <View accessibilityLiveRegion="polite" accessibilityState={{ busy }}>
             <Action
-              label={busy ? 'Checking weather…' : 'Use current weather'}
-              disabled={busy || !city.trim()}
+              label={cityAction}
+              disabled={busy || !name}
               on={update}
               secondary={mode === 'manual'}
               style={{ height: compact ? 46 : 50 }}
@@ -278,11 +312,11 @@ export function WeatherForm({
       )}
       <View
         style={[
-          { gap: compact ? 10 : 14 },
+          { gap: compact && !sideBySide ? 8 : compact ? 10 : 14 },
           !guest &&
             (sideBySide
               ? { borderLeftWidth: 1, borderLeftColor: line, paddingLeft: 16, flex: 1 }
-              : { borderTopWidth: 1, borderTopColor: line, paddingTop: compact ? 10 : 16 }),
+              : { borderTopWidth: 1, borderTopColor: line, paddingTop: compact ? 8 : 16 }),
         ]}
       >
         {guest ? (

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react'
-import { AppState, Platform, View, useWindowDimensions } from 'react-native'
-import { Check, ChevronDown, ChevronRight, WashingMachine } from 'lucide-react-native'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { AppState, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Check, ChevronDown, ChevronRight, RefreshCw, WashingMachine } from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { type Data, type Look, type Weather, keyFor, isPersonal, localDate, partOf } from './stylist'
 import { wearOf, wasWorn } from './wear'
 import { weatherAt } from './service'
+import { cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
 import { Sky, Stars, T, Tap, accent, lilac, muted, row, spread, tile } from './ui'
 
 // Refresh when returning to the app or crossing a calendar boundary. Avoid
@@ -45,37 +46,233 @@ export function useClock() {
 // Keep the result tied to the exact weather selection that requested it.
 // The app can defer applying it until a sheet or an undo prompt is closed.
 export function useWeatherUpdate(weather: Weather, now: Date, enabled: boolean) {
-  const [result, set] = useState<{ original: Weather; updated?: Weather }>()
+  const [result, set] = useState<{ original: Weather; update: WeatherUpdate }>()
+  const pending = useRef<Promise<Weather | undefined> | undefined>(undefined)
+  const buffered = enabled && result?.original === weather ? result.update : undefined
+  // An editor can stay open overnight. Reuse an outstanding reading only
+  // while it is still fresh, even if the user dismisses the sheet on return.
+  const at = Date.now()
+  const latest = buffered?.updated && staleWeather(buffered.updated, at) ? undefined : buffered
+  const due = !latest?.updated && !!staleWeather(weather, at)
+
+  useLayoutEffect(
+    () => () => {
+      pending.current = undefined
+    },
+    [weather, enabled],
+  )
+
+  const refresh = useCallback(
+    function retry(): Promise<Weather | undefined> {
+      if (!enabled || !weather.city) return Promise.resolve(undefined)
+      if (pending.current) return pending.current
+      const request = cityWeather(weather.city, weatherAt)
+      pending.current = request
+      set({ original: weather, update: { status: 'loading' } })
+      request.then((updated) => {
+        if (pending.current !== request) return
+        pending.current = undefined
+        set({
+          original: weather,
+          update: updated ? { status: 'ready', updated } : { status: 'failed', retry },
+        })
+      })
+      return request
+    },
+    [weather, enabled],
+  )
+
   useEffect(() => {
-    if (!enabled || !weather.city || now.getTime() - (weather.updated ?? 0) < 3600000) return
-    let cancelled = false
-    weatherAt(weather.city)
-      .then((updated) => {
-        if (!cancelled) set({ original: weather, updated })
-      })
-      .catch(() => {
-        if (!cancelled) set({ original: weather })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [weather, now, enabled])
-  return result?.original === weather ? result : undefined
+    if (due && enabled) void refresh()
+  }, [now, refresh, enabled, due])
+
+  return latest
+}
+
+function WeatherTrigger({
+  ref,
+  weather,
+  update,
+  change,
+  compact,
+}: {
+  ref: React.Ref<View>
+  weather: Weather
+  update?: WeatherUpdate
+  change: () => void
+  compact: boolean
+}) {
+  const id = useId()
+  const { width, fontScale } = useWindowDimensions()
+  const tiny = width / fontScale < 360
+  const [hovered, setHovered] = useState(false)
+  const location = weather.city?.trim()
+  const reading = [
+    location,
+    weather.condition,
+    weather.temp + ' degrees Celsius',
+    staleWeather(weather, Date.now()),
+    update?.status === 'failed'
+      ? 'Couldn’t refresh weather'
+      : update?.status === 'loading'
+        ? 'Refreshing weather'
+        : '',
+  ]
+    .filter(Boolean)
+    .join('. ')
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel="Change weather"
+      {...(Platform.OS === 'web'
+        ? { 'aria-describedby': id }
+        : { accessibilityValue: { text: reading } })}
+      onPress={change}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={({ pressed }) => ({
+        justifyContent: 'center',
+        alignItems: 'flex-end',
+        minHeight: 44,
+        gap: 2,
+        opacity: pressed ? 0.6 : hovered ? 0.78 : 1,
+      })}
+    >
+      {Platform.OS === 'web' && (
+        <Text
+          nativeID={id}
+          style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+        >
+          {reading}
+        </Text>
+      )}
+      <View style={[row, { gap: tiny ? 4 : compact ? 6 : 11 }]}>
+        <Sky weather={weather} size={tiny ? 24 : compact ? 29 : 38} />
+        <T size={tiny ? 15 : compact ? 16 : 19} f="s">
+          {weather.temp}°C
+        </T>
+        {!compact && (
+          <>
+            <View style={{ height: 19, width: 1, backgroundColor: '#dbdade', marginHorizontal: 3 }} />
+            <T color="#57575c" size={15}>
+              {weather.condition}
+            </T>
+          </>
+        )}
+        <ChevronDown size={tiny ? 14 : 16} color={muted} />
+      </View>
+      {(location || compact) && (
+        <T color={muted} size={13} lines={1} style={{ maxWidth: tiny ? 103 : compact ? 124 : 233 }}>
+          {location || weather.condition}
+        </T>
+      )}
+    </Pressable>
+  )
+}
+
+function WeatherNotice({
+  reading,
+  update,
+  trigger,
+}: {
+  reading: string
+  update: WeatherUpdate
+  trigger: React.RefObject<View | null>
+}) {
+  const failed = update.status === 'failed'
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[
+        row,
+        {
+          backgroundColor: failed ? '#fff5e4' : tile,
+          gap: 10,
+          borderRadius: 14,
+          paddingLeft: 13,
+          paddingRight: 6,
+          paddingVertical: 5,
+          minHeight: 54,
+        },
+      ]}
+    >
+      <View style={{ flexGrow: 1, flexShrink: 1, gap: 2 }}>
+        <T size={14} f="s" color={failed ? '#714712' : muted}>
+          {failed
+            ? 'Couldn’t refresh weather'
+            : update.status === 'loading'
+              ? 'Refreshing weather…'
+              : 'New weather available'}
+        </T>
+        <T size={13} color={failed ? '#79531f' : muted}>
+          {reading}
+        </T>
+      </View>
+      {update.status === 'failed' && (
+        <Tap
+          label="Retry weather update"
+          on={() => {
+            // Retry disappears immediately. Keep keyboard focus in Weather.
+            if (Platform.OS === 'web') trigger.current?.focus()
+            void update.retry()
+          }}
+          style={[
+            row,
+            { minHeight: 44, paddingHorizontal: 10, gap: 6, borderRadius: 12, backgroundColor: 'white' },
+          ]}
+        >
+          <RefreshCw size={15} color={accent} />
+          <T f="s" color={accent} size={14}>
+            Retry
+          </T>
+        </Tap>
+      )}
+    </View>
+  )
 }
 
 type Props = {
   data: Data
   shown?: Look
   now: Date
-  stale: boolean
+  weatherUpdate?: WeatherUpdate
   changeWeather: () => void
   samples: boolean
   view: (look: Look) => void
   wear: (look: Look) => void
 }
-export function TodayHeader({ data, shown, now, stale, changeWeather, samples, view, wear }: Props) {
-  const { width: w } = useWindowDimensions()
+export function TodayHeader({
+  data,
+  shown,
+  now,
+  weatherUpdate,
+  changeWeather,
+  samples,
+  view,
+  wear,
+}: Props) {
+  const { width: w, height, fontScale } = useWindowDimensions()
+  const trigger = useRef<View>(null)
+  const reading = staleWeather(data.weather, Date.now())
+  const notice =
+    reading && weatherUpdate ? (
+      <WeatherNotice reading={reading} update={weatherUpdate} trigger={trigger} />
+    ) : null
+  const available = w / fontScale
+  const short = height < 500 && available >= 640 && available < 1020
+  const wide = available >= 1020 || short
+  const stack = available < 280
   const small = w < 600
+  const compact = small || short
+  const tight = available < 380 || (short && available < 700)
+  const greetingSize = compact
+    ? tight
+      ? 22
+      : 25
+    : available < 960 || (notice && available < 1160)
+      ? 36
+      : 43
   const hour = now.getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const day = localDate(now)
@@ -91,44 +288,32 @@ export function TodayHeader({ data, shown, now, stale, changeWeather, samples, v
   const logged = planned && wasWorn(data, wearOf(planned, day))
   return (
     <>
-      <View style={[spread, { marginBottom: small ? 12 : 22, gap: 6 }]}>
-        <View style={[row, { gap: small ? 5 : 12, flexShrink: 1 }]}>
-          <T
-            f="h"
-            size={small ? (w < 380 ? 22 : 25) : w < 960 ? 36 : 43}
-            lines={2}
-            style={{ flexShrink: 1 }}
-          >
+      <View
+        style={[
+          spread,
+          { marginBottom: notice && !wide ? 8 : compact ? 12 : 22, gap: 6 },
+          stack && { flexDirection: 'column', alignItems: 'flex-start' },
+        ]}
+      >
+        <View style={[row, { gap: compact ? 5 : 12, flexShrink: 1 }]}>
+          <T f="h" size={greetingSize} lines={2} style={{ flexShrink: 1 }}>
             {greeting}
             {data.name ? ', ' + data.name : ''}
           </T>
-          <Stars size={small ? 23 : 39} />
+          <Stars size={compact ? 23 : 39} />
         </View>
-        <Tap label="Change weather" on={changeWeather} style={{ alignItems: 'flex-end', gap: 2 }}>
-          <View style={[row, { gap: small ? 6 : 11 }]}>
-            <Sky weather={data.weather} size={small ? 29 : 38} />
-            <T size={small ? 16 : 19} f="s">
-              {data.weather.temp}°C
-            </T>
-            {!small && (
-              <>
-                <View
-                  style={{ height: 19, width: 1, backgroundColor: '#dbdade', marginHorizontal: 3 }}
-                />
-                <T color="#57575c" size={15}>
-                  {data.weather.condition}
-                </T>
-              </>
-            )}
-            <ChevronDown size={16} color={muted} />
-          </View>
-          {(stale || !!data.weather.city) && (
-            <T color={muted} size={13} lines={1} style={{ maxWidth: small ? 112 : 215 }}>
-              {stale ? 'Last update' : data.weather.city}
-            </T>
-          )}
-        </Tap>
+        <View style={[row, { gap: short ? 10 : 18 }]}>
+          <WeatherTrigger
+            ref={trigger}
+            weather={data.weather}
+            update={weatherUpdate}
+            change={changeWeather}
+            compact={short || available < 760}
+          />
+          {wide && notice}
+        </View>
       </View>
+      {!wide && notice && <View style={{ marginBottom: small ? 12 : 16 }}>{notice}</View>}
       {relevant && (
         <View
           style={[

@@ -1,17 +1,27 @@
 """Exercise the daily weather sheet with a simulated account and delayed local responses."""
 import os
+import re
+from datetime import datetime, timedelta, timezone
+from time import monotonic
 from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
 
-def run(browser, guest=False):
+def run(browser, guest=False, stale=False):
     base = os.getenv("FORMA_URL", "http://127.0.0.1:3000/").rstrip("/")
     assert urlparse(base).hostname in ("127.0.0.1", "localhost")
     page = browser.new_page(viewport={"width": 320, "height": 568}, is_mobile=True,
                             has_touch=True, service_workers="block")
     page.set_default_timeout(15000)
     state = {"items": [], "weather": {"condition": "Partly cloudy", "temp": 18}}
+    now = datetime(2026, 12, 18, 7, 30, tzinfo=timezone.utc)
+    if stale:
+        page.clock.set_fixed_time(now)
+        state["weather"] = {
+            "city": "Vilnius", "condition": "Snowy", "temp": -5, "lat": 54.6, "lon": 25.3,
+            "updated": int((now - timedelta(hours=26, minutes=30)).timestamp() * 1000),
+        }
     errors, requests, pending, saved = [], [], {}, []
     scope = "clerk:" + "A" * 64
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -72,9 +82,15 @@ def run(browser, guest=False):
         expect(button("Checking weather…")).to_be_disabled()
 
     def finish(name, status=200):
+        # A request event can arrive before Playwright has paused its route.
+        deadline = monotonic() + 5
+        while name not in pending and monotonic() < deadline:
+            page.wait_for_timeout(10)
+        assert name in pending, (name, requests)
         with page.expect_response("**/api/weather?*") as response:
             pending.pop(name).fulfill(status=status, json={
                 "city": name, "condition": "Sunny", "temp": 20,
+                "lat": 54.6, "lon": 25.3, "providerNotes": "omit",
             })
         response.value.body()
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -87,9 +103,94 @@ def run(browser, guest=False):
         )
         expect(button("Retry sync")).to_have_count(0)
 
+    def stale_city():
+        trigger = button("Change weather")
+        retry = button("Retry weather update")
+        with page.expect_request("**/api/weather?*"):
+            tap("Today")
+        finish("Vilnius", status=503)
+        expect(retry).to_be_visible()
+        expect(trigger).to_have_accessible_description(re.compile("Vilnius.*Snowy.*26 hours ago.*refresh"))
+        expect(trigger.get_by_text("Vilnius", exact=True)).to_be_visible()
+        expect(page.get_by_text("Last updated 26 hours ago", exact=True)).to_be_visible()
+        assert trigger.bounding_box()["height"] >= 44
+        assert retry.bounding_box()["height"] >= 44
+        assert not saved
+
+        with page.expect_request("**/api/weather?*"):
+            retry.tap()
+        # A foreground event and opening the sheet both reuse this retry.
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        tap("Change weather")
+        expect(button("Checking weather…")).to_be_disabled()
+        link = page.get_by_role("link", name="Weather data by Open-Meteo")
+        assert link.bounding_box()["height"] >= 44
+        expect(link).to_have_attribute("href", "https://open-meteo.com/")
+        expect(apply).to_be_in_viewport(ratio=1)
+        finish("Vilnius")
+        expect(button("Use updated weather")).to_be_enabled()
+        expect(temp).to_have_value("-5")
+        assert requests == ["Vilnius", "Vilnius"] and not saved
+        with page.expect_response("**/api/state"):
+            tap("Use updated weather")
+        acknowledged()
+        expect(trigger).to_have_accessible_description(re.compile("Vilnius.*Sunny.*20 degrees"))
+        expect(retry).to_have_count(0)
+        assert saved == [{
+            "city": "Vilnius", "temp": 20, "condition": "Sunny", "updated": int(now.timestamp() * 1000),
+        }]
+
+        def resume(hours):
+            with page.expect_request("**/api/weather?*"):
+                page.clock.set_fixed_time(now + timedelta(hours=hours))
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+        # A retry from Today works without going into the weather sheet.
+        resume(2)
+        finish("Vilnius", status=503)
+        expect(page.get_by_text("Last updated 2 hours ago", exact=True)).to_be_visible()
+        with page.expect_request("**/api/weather?*"):
+            retry.press("Enter")
+        expect(trigger).to_be_focused()
+        with page.expect_response("**/api/state"):
+            finish("Vilnius")
+        acknowledged()
+        expect(retry).to_have_count(0)
+        expect(trigger).to_be_focused()
+        assert len(saved) == 2 and saved[-1]["updated"] == int((now + timedelta(hours=2)).timestamp() * 1000)
+
+        # A reading buffered during an overnight edit can expire in the sheet.
+        resume(4)
+        tap("Change weather")
+        finish("Vilnius")
+        expect(button("Use updated weather")).to_be_enabled()
+        resume(20)
+        expect(button("Checking weather…")).to_be_disabled()
+        tap("Close")
+        expect(temp).to_have_count(0)
+        finish("Vilnius", status=503)
+        expect(retry).to_be_visible()
+        assert len(saved) == 2
+
+        # A later automatic retry must not replace a new manual selection.
+        resume(21)
+        tap("Change weather")
+        temp.fill("−7")
+        tap("Snowy")
+        with page.expect_response("**/api/state"):
+            tap("Apply conditions")
+        acknowledged()
+        finish("Vilnius")
+        expect(trigger).to_have_accessible_description("Snowy. -7 degrees Celsius")
+        assert len(saved) == 3 and saved[-1] == {"temp": -7, "condition": "Snowy"}
+        assert len(requests) == 7
+        assert not errors
+
     page.route("**/*", api)
     try:
         page.goto(base)
+        if stale:
+            return stale_city()
         tap("Today")
         tap("Change weather")
         expect(temp).to_have_attribute("inputmode", "decimal")
@@ -196,5 +297,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
         run(browser)
         run(browser, guest=True)
+        run(browser, stale=True)
         browser.close()
-        print("Weather lookup races, touch editing, keyboard controls and guest mode passed.")
+        print("Weather lookup races, stale retries, overnight edits, touch, keyboard and guest mode passed.")

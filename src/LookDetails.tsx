@@ -1,0 +1,197 @@
+import React from 'react'
+import { View, useWindowDimensions } from 'react-native'
+import { CalendarPlus, Heart, Repeat2, WashingMachine } from 'lucide-react-native'
+import { fabricLabel } from './fabric'
+import { Collage } from './Outfit'
+import { completeOutfit } from './outfitBase'
+import { dayLabel } from './planDates'
+import { keyFor, partOf, type Data, type Look, type Piece } from './stylist'
+import { WearAction } from './WearHistory'
+import {
+  Action,
+  Photo,
+  Round,
+  SheetFooter,
+  T,
+  Tap,
+  accent,
+  lilac,
+  muted,
+  row,
+  spread,
+  tile,
+  useUnsavedSheet,
+} from './ui'
+
+type Props = {
+  data: Data
+  look: Look
+  today: string
+  picking?: string
+  planned?: { day: string; original: Look }
+  inspect: (item: Piece) => void
+  swap: (item: Piece) => void
+  undo: (look: Look) => void
+  wear: (look: Look) => void
+  save: (look: Look) => void
+  plan: () => void
+  confirm: (date: string, look: Look) => void
+}
+
+export function LookDetails({
+  data,
+  look,
+  today,
+  picking,
+  planned,
+  inspect,
+  swap,
+  undo,
+  wear,
+  save,
+  plan,
+  confirm,
+}: Props) {
+  const { width: w, height: h } = useWindowDimensions()
+  const pieces = partOf(data.items, look)
+  const existing = planned && data.plan[planned.day]
+  const replacement = !!planned && !!existing && keyFor(existing) !== keyFor(planned.original)
+  const swapped = !!planned && keyFor(planned.original) !== keyFor(look)
+  const preview = swapped || replacement
+  const canSchedule = pieces.length === look.ids.length && completeOutfit(pieces)
+  const dirty = pieces.some((p) => p.laundry)
+  const update = planned && (preview || !existing)
+  const saved = data.saved.some((s) => keyFor(s) === keyFor(look))
+  const guard = useUnsavedSheet(swapped, 'your unsaved swaps')
+  const compact = h < 640
+  const narrow = w < 365
+  const target = update && planned ? planned.day : picking
+  const direct = !!target && (update || !data.plan[target])
+  const action = !canSchedule
+    ? 'Finish this look'
+    : replacement
+      ? 'Replace sample'
+      : target
+        ? (update && existing ? 'Update ' : 'Plan for ') + dayLabel(target)
+        : planned
+          ? 'Plan another day'
+          : 'Plan outfit'
+  return (
+    <>
+      <Collage
+        items={pieces}
+        style={{ aspectRatio: compact ? 2.45 : 1.75, width: '100%', borderRadius: 18 }}
+      />
+      <View style={{ gap: compact ? 5 : 12 }}>
+        {pieces.map((p) => (
+          <View key={p.id} style={[row, { gap: 10 }]}>
+            <Tap
+              label={p.name}
+              on={() => guard(() => inspect(p))}
+              style={[row, { flex: 1, gap: narrow ? 8 : 12, minHeight: 52 }]}
+            >
+              <View
+                style={{
+                  width: compact ? 46 : 53,
+                  aspectRatio: 1,
+                  padding: 5,
+                  backgroundColor: tile,
+                  borderRadius: 10,
+                }}
+              >
+                <Photo item={p} />
+              </View>
+              <View style={{ flex: 1, gap: 3 }}>
+                <T f="s" size={narrow ? 14 : 15} lines={2}>
+                  {p.name}
+                </T>
+                {p.laundry ? (
+                  <View style={[row, { gap: 5 }]}>
+                    <WashingMachine size={14} color={accent} />
+                    <T color={accent} f="m" size={13}>
+                      In laundry
+                    </T>
+                  </View>
+                ) : (
+                  <T size={13} color={muted} lines={1}>
+                    {fabricLabel(p) || p.category}
+                  </T>
+                )}
+              </View>
+            </Tap>
+            {p.laundry ? (
+              <Tap
+                label={'Swap ' + p.name}
+                on={() => swap(p)}
+                style={[
+                  row,
+                  {
+                    paddingHorizontal: narrow ? 10 : 14,
+                    gap: 6,
+                    backgroundColor: lilac,
+                    borderRadius: 14,
+                    minHeight: 44,
+                  },
+                ]}
+              >
+                <Repeat2 size={17} color={accent} />
+                <T f="s" size={14} color={accent}>
+                  Swap
+                </T>
+              </Tap>
+            ) : (
+              <Round label={'Swap ' + p.name} on={() => swap(p)} icon={Repeat2} size={44} />
+            )}
+          </View>
+        ))}
+      </View>
+      {dirty && (
+        <T size={14} color={muted} style={{ lineHeight: 20 }}>
+          Swap pieces in the laundry, or open an item to mark it clean.
+        </T>
+      )}
+      {!picking && !swapped && (!planned || planned.day === today) && (
+        <WearAction data={data} look={look} onWear={wear} />
+      )}
+      <SheetFooter>
+        <View style={{ gap: 8 }}>
+          {!!planned && (
+            <View style={[spread, { gap: 6 }]}>
+              <T f="s" size={14} color={muted} style={{ flexShrink: 1 }}>
+                {dayLabel(planned.day)} · {preview ? 'Preview' : existing ? 'Planned' : 'Suggested'}
+              </T>
+              {swapped && (
+                <Tap
+                  label="Undo swaps"
+                  on={() => undo(planned.original)}
+                  style={[row, { minHeight: 40 }]}
+                >
+                  <T f="s" size={14} color={accent}>
+                    Undo swaps
+                  </T>
+                </Tap>
+              )}
+            </View>
+          )}
+          <View style={[row, { gap: 10 }]}>
+            <Action
+              label={action}
+              icon={narrow ? undefined : CalendarPlus}
+              secondary={!!planned && !update}
+              on={() => (canSchedule && direct && target ? confirm(target, look) : plan())}
+              style={{ flex: 1, paddingHorizontal: 8 }}
+            />
+            <Round
+              label="Toggle saved"
+              icon={Heart}
+              active={saved}
+              fill
+              size={48}
+              on={() => save(look)}
+            />
+          </View>
+        </View>
+      </SheetFooter>
+    </>
+  )
+}
