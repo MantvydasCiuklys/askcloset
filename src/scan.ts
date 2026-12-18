@@ -4,6 +4,8 @@ import * as ImagePicker from 'expo-image-picker'
 import { takeStillPhoto } from './stillCamera'
 import { encodePhoto } from './encodePhoto'
 import { releasePhoto } from './photoFiles'
+import { photoPicker } from './photoPicker'
+import type { RecoveredSelection } from './pickerRecovery'
 import { api, requirePhotoAccount, type Recognition, recognizedPhoto } from './service'
 import type { BatchPhoto } from './capture'
 import type { Bounds, Size } from './cropGeometry'
@@ -40,13 +42,23 @@ export async function scanWardrobe(
   preview?: (uri: string, size: Size) => void,
   active?: () => boolean,
   signal?: AbortSignal,
+  recovered?: RecoveredSelection,
 ): Promise<BatchPhoto[] | undefined> {
   if (!requirePhotoAccount()) return
-  if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
+  if (
+    !recovered &&
+    camera &&
+    Platform.OS !== 'web' &&
+    !(await ImagePicker.requestCameraPermissionsAsync()).granted
+  )
     throw new Error('Allow camera access in settings or choose a photo instead.')
-  const result = camera
-    ? await takeStillPhoto(signal)
-    : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
+  const result = recovered
+    ? await recovered.take(mode)
+    : await photoPicker.launch(mode, () =>
+        camera
+          ? takeStillPhoto(signal)
+          : ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 }),
+      )
   if (result.canceled) return
   const asset = result.assets[0]
   try {
@@ -55,6 +67,7 @@ export async function scanWardrobe(
     const { original, size } = await prepare(asset, mode === 'outfit').catch(() => {
       throw new Error('Couldn’t open this photo. Try a JPEG or PNG.')
     })
+    if (recovered && !(await recovered.current())) return
     if (active && !active()) return
     preview?.(original, size)
     return await scanPhoto(original, size, mode, signal)

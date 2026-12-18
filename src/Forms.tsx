@@ -13,6 +13,8 @@ import {
 import * as Crypto from 'expo-crypto'
 import { ScanStart } from './WardrobeStart'
 import { scanPhoto, scanWardrobe } from './scan'
+import type { RecoveredSelection } from './pickerRecovery'
+import { useApprovedSelection } from './usePickerRecovery'
 import type { Size } from './cropGeometry'
 import { PhotoStart, PhotoRecovery } from './PhotoStart'
 import { PhotoDetails, DescribeItem, References, CategoryChoice, LabelChoices } from './PhotoDetails'
@@ -64,6 +66,7 @@ import { Retouch } from './Retouch'
 import { prepareEdges, trimEdges, type EdgeEditor } from './edgeEditor'
 
 type EditorProps = {
+  recovered?: RecoveredSelection
   guest?: boolean
   item?: Piece
   onBatch?: (pieces: Piece[]) => void
@@ -387,10 +390,20 @@ export function Editor(props: EditorProps) {
     setBatch([...previous, ...photos])
     clearDraft()
   }
-  async function pick(camera: boolean, forceBatch = false) {
+  useApprovedSelection(props.recovered, (selection) => {
+    if (!onBatch || replace || item || check || source || batch.length) return
+    if (selection.mode === 'flat' || selection.mode === 'outfit') {
+      if (selection.mode === scanMode) void scan(false, undefined, selection)
+    } else if (!scanMode) void pick(false, false, selection)
+  })
+  async function pick(camera: boolean, forceBatch = false, recovered?: RecoveredSelection) {
     const { current, signal } = begin()
     try {
-      if (!camera && onBatch && (photoMode !== 'single' || forceBatch)) {
+      if (
+        recovered
+          ? recovered.mode === 'batch'
+          : !camera && onBatch && (photoMode !== 'single' || forceBatch)
+      ) {
         const results = await captureMany(
           (index, total, completed) => {
             working(total > 1 ? `Checking photo ${index} of ${total}` : 'Finding your clothes…')
@@ -399,6 +412,7 @@ export function Editor(props: EditorProps) {
           current,
           setPreview,
           batchCheck.start(),
+          recovered,
         )
         if (current() && results) accept(results, forceBatch)
         return
@@ -412,6 +426,8 @@ export function Editor(props: EditorProps) {
         !!onBatch && !replace && !item,
         current,
         signal,
+        onBatch && !replace && !item ? 'single' : undefined,
+        recovered,
       )
       if (current() && result) accept(batchPhotos(result), forceBatch)
     } catch (error) {
@@ -425,7 +441,7 @@ export function Editor(props: EditorProps) {
       if (current()) finish()
     }
   }
-  async function scan(camera: boolean, retry?: Capture) {
+  async function scan(camera: boolean, retry?: Capture, recovered?: RecoveredSelection) {
     const { current, signal } = begin()
     let frame: { original: string; size: Size } | undefined
     function beginScan() {
@@ -466,6 +482,7 @@ export function Editor(props: EditorProps) {
           },
           current,
           signal,
+          recovered,
         )
       }
       if (!current() || !results) return

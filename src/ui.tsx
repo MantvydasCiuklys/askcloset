@@ -29,6 +29,7 @@ import { Svg, Path, Circle, G, Defs, Filter, FeColorMatrix, Image as SvgImage } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReducedMotion } from './motion'
 import { useSheetViewport } from './sheetViewport'
+import { trackPickerSheet } from './pickerRecovery'
 import { DismissContext, type DismissGuard } from './sheetDismiss'
 export { useSheetDismiss, useUnsavedSheet } from './sheetDismiss'
 import { tintFor } from './basicColors'
@@ -466,6 +467,9 @@ export function Sheet({
   const usableWidth = Math.max(0, w - safe.left - safe.right)
   const [confirmation, confirm] = useState<DismissGuard['draft']>()
   const [guard] = useState<DismissGuard>(() => ({ confirm }))
+  useLayoutEffect(() => {
+    if (Platform.OS === 'android') return trackPickerSheet()
+  }, [])
   function requestClose() {
     if (confirmation) return confirm(undefined)
     if (guard.back) return guard.back()

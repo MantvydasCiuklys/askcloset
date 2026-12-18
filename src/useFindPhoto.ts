@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { capture, captureFile, correctOrientation, type Capture } from './capture'
+import type { RecoveredSelection } from './pickerRecovery'
+import { useApprovedSelection } from './usePickerRecovery'
 
 type Handlers = {
+  recovered?: RecoveredSelection
   onStart: () => void
   onResult: (photo: Capture, url?: string) => void
   onError: (message: string) => void
@@ -9,11 +12,12 @@ type Handlers = {
 
 // File drops, clipboard images and the camera share one cancellable request.
 // The previous check stays in place until the new selection is ready.
-export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
+export function useFindPhoto({ onStart, onResult, onError, recovered }: Handlers) {
   const request = useRef<AbortController | null>(null)
   const [task, setTask] = useState<'photo' | 'turn'>()
   const [preview, setPreview] = useState<string>()
   useEffect(() => () => request.current?.abort(), [])
+  useApprovedSelection(recovered, (selection) => void run(false, undefined, selection))
 
   function cancel() {
     request.current?.abort()
@@ -25,6 +29,7 @@ export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
   async function run(
     input: boolean | File | { source: Capture; done: (photo: Capture, refreshed: boolean) => void },
     url?: string,
+    selection?: RecoveredSelection,
   ) {
     request.current?.abort()
     const controller = new AbortController()
@@ -52,7 +57,7 @@ export function useFindPhoto({ onStart, onResult, onError }: Handlers) {
       }
       let shot: Capture | undefined
       if (typeof input === 'boolean') {
-        shot = await capture(input, start, show, true, active, controller.signal)
+        shot = await capture(input, start, show, true, active, controller.signal, 'shopping', selection)
       } else {
         start()
         shot = await captureFile(input, show, controller.signal)

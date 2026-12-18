@@ -25,6 +25,7 @@ import { checkPurchase, examples, type Idea } from './purchase'
 import { purchaseMatch } from './purchaseMatch'
 import { PhotoPair, RepeatPurchase } from './ShoppingPair'
 import type { Capture } from './capture'
+import type { RecoveredSelection } from './pickerRecovery'
 import { useFindPhoto } from './useFindPhoto'
 import { PhotoProgress } from './PhotoProgress'
 import { requirePhotoAccount } from './service'
@@ -85,6 +86,7 @@ import { IdentifyFind } from './IdentifyFind'
 import { describeSwap, findAdvice } from './findAdvice'
 import { DescribeFind } from './DescribeFind.tsx'
 type Props = {
+  recovered?: RecoveredSelection
   data: Data
   session: Session
   guest: boolean
@@ -158,6 +160,7 @@ function Thumb({ p, size = 68 }: { p: Piece; size?: number }) {
   )
 }
 export function Shopping({
+  recovered,
   data,
   session,
   guest,
@@ -308,6 +311,7 @@ export function Shopping({
     rotating,
     cancel: cancelPhoto,
   } = useFindPhoto({
+    recovered,
     onStart: () => {
       close()
       warn('')

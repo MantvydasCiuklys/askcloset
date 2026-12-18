@@ -113,6 +113,18 @@ export function requirePhotoAccount() {
   return !!access && access.kind !== 'demo'
 }
 
+// Bind a short-lived Android picker marker to this installation and API.
+// No separate copy of the device credential or server URL goes into storage.
+export async function pickerProof(marker: string) {
+  if (Platform.OS !== 'android' || access?.kind !== 'legacy') return
+  const device = wardrobe?.device()
+  if (!device || (await previousDevice()) !== device) return
+  return Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    JSON.stringify(['askcloset-picker-v1', root, marker, device]),
+  )
+}
+
 // Only called following a deliberate choice from the migration screen. The
 // legacy installation token never accompanies normal account API requests.
 export async function transferDevice(device: string) {

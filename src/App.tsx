@@ -89,6 +89,7 @@ import { WearHistory, WearSummary } from './WearHistory'
 import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
 import { StillCamera } from './stillCamera'
+import { usePickerRecovery } from './usePickerRecovery'
 import { WardrobeStart } from './WardrobeStart'
 import type { BasicChoice } from './basics'
 import { Basics } from './BasicsPicker'
@@ -401,6 +402,19 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     setDetail(undefined)
     scroller.current?.scrollTo({ y: 0, animated: false })
   }
+  const recovery = usePickerRecovery(!!modal || !!session.shared, (mode) => {
+    if (mode === 'shopping') go('Shopping')
+    else
+      open(
+        mode === 'flat'
+          ? 'scan'
+          : mode === 'outfit'
+            ? 'outfitScan'
+            : mode === 'single'
+              ? 'single'
+              : 'add',
+      )
+  })
   useEffect(() => {
     function receive(query: string) {
       const shared = sharedProductLink(query)
@@ -789,6 +803,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           )}
           {tab === 'Shopping' && (
             <Shopping
+              recovered={recovery.shopping}
               guest={account.kind === 'demo'}
               wardrobe={() => {
                 setBrowseSamples(false)
@@ -1487,6 +1502,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           close={close}
         >
           <Editor
+            recovered={recovery.wardrobe}
             guest={account.kind === 'demo'}
             item={modal === 'edit' ? item : undefined}
             on={editItem}
@@ -1508,6 +1524,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         </Sheet>
       )}
       <StillCamera />
+      {recovery.prompt}
       {Platform.OS === 'web' && account.kind !== 'legacy' && (
         <GuestChecks guest={account.kind === 'demo'} session={session} setSession={setSession} />
       )}

@@ -3,6 +3,8 @@ import * as ImagePicker from 'expo-image-picker'
 import { takeStillPhoto } from './stillCamera'
 import { encodePhoto } from './encodePhoto'
 import { releasePhoto } from './photoFiles'
+import { photoPicker } from './photoPicker'
+import type { RecoveredSelection } from './pickerRecovery'
 import * as Crypto from 'expo-crypto'
 import { regionCaptures, type Region } from './scan'
 import { api, analyzePhoto, recognizedPhoto, type Recognition, requirePhotoAccount } from './service'
@@ -50,18 +52,29 @@ export async function capture(
   auto = false,
   active?: () => boolean,
   signal?: AbortSignal,
+  purpose?: 'shopping' | 'single',
+  recovered?: RecoveredSelection,
 ): Promise<Capture | undefined> {
   if (!requirePhotoAccount()) return
-  if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
+  if (
+    !recovered &&
+    camera &&
+    Platform.OS !== 'web' &&
+    !(await ImagePicker.requestCameraPermissionsAsync()).granted
+  )
     throw new Error('Allow camera access in settings or choose a photo instead.')
-  const result = camera
-    ? await takeStillPhoto(signal)
-    : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
+  const result = recovered
+    ? await recovered.take(purpose)
+    : await photoPicker.launch(purpose, () =>
+        camera
+          ? takeStillPhoto(signal)
+          : ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 }),
+      )
   if (result.canceled) return
   const asset = result.assets[0]
   try {
     start()
-    return await identify(asset, preview, auto, active, signal)
+    return await identify(asset, preview, auto, active, signal, undefined, recovered)
   } finally {
     releasePhoto(asset.uri, 'ImagePicker')
   }
@@ -82,13 +95,18 @@ export async function captureMany(
   active: () => boolean,
   preview?: (uri: string) => void,
   check?: BatchCheck,
+  recovered?: RecoveredSelection,
 ) {
   if (!requirePhotoAccount()) return []
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsMultipleSelection: true,
-    quality: 1,
-  })
+  const result = recovered
+    ? await recovered.take('batch')
+    : await photoPicker.launch('batch', () =>
+        ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsMultipleSelection: true,
+          quality: 1,
+        }),
+      )
   if (result.canceled) return
   const photos: BatchPhoto[] = []
   try {
@@ -98,7 +116,7 @@ export async function captureMany(
       progress(index + 1, result.assets.length, photos.slice())
       try {
         if (Platform.OS === 'web' && !asset.width) throw new Error('Unreadable image')
-        const shot = await identify(asset, preview, true, active, undefined, check)
+        const shot = await identify(asset, preview, true, active, undefined, check, recovered)
         if (!active()) return
         photos.push(...batchPhotos(shot))
       } catch {
@@ -139,10 +157,12 @@ async function identify(
   active?: () => boolean,
   signal?: AbortSignal,
   check?: BatchCheck,
+  recovered?: RecoveredSelection,
 ): Promise<Capture> {
   if (active && !active()) throw new Error('Selection cancelled')
   const png = a.mimeType === 'image/png' || a.mimeType === 'image/webp'
   const image = await encodePhoto(a.uri, { limit: 1200, jpeg: !png })
+  if (recovered && !(await recovered.current())) throw new Error('Selection cancelled')
   if (active && !active()) throw new Error('Selection cancelled')
   const original = image.uri
   preview?.(original)
