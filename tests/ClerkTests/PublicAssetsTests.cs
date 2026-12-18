@@ -1,0 +1,93 @@
+using System.IO.Compression;
+using System.Net;
+using Npgsql;
+
+static class PublicAssetsTests
+{
+    public static async Task Run(NpgsqlDataSource db)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try {
+            const string script = "_expo/static/js/web/index-0123456789abcdef0123456789abcdef.js";
+            const string photo = "assets/items/knit.0123456789abcdef0123456789abcdef.webp";
+            const string unversioned = "_expo/static/js/web/index-1234.js";
+            foreach (var name in new[] { "index.html", "about/index.html", "askcloset.svg", "favicon.ico",
+                                        "font.woff2", "api/secret.js", script, photo, unversioned }) {
+                var path = Path.Combine(root.FullName, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllTextAsync(path, name);
+            }
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Logging.ClearProviders();
+            builder.Services.AddPublicAssetCompression();
+            await using var app = builder.Build();
+            app.Use((ctx, next) => {
+                ctx.Request.Scheme = "https";
+                return next(ctx);
+            });
+            app.UsePublicAssets(root.FullName);
+            app.MapWardrobes(db, null, null);
+            await app.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+            using var plain = await client.GetAsync(script);
+            Check(plain.Headers.Vary.Contains("Accept-Encoding") && await plain.Content.ReadAsStringAsync() == script,
+                  "Identity script was encoded or cannot vary by encoding.");
+            foreach (var asset in new[] { script, photo }) {
+                using var versioned = await client.GetAsync(asset);
+                var cache = versioned.Headers.CacheControl;
+                Check(cache?.MaxAge == TimeSpan.FromDays(365) && cache.Extensions.Any(v => v.Name == "immutable"),
+                      $"Missing long cache on {asset}.");
+            }
+            foreach (var (path, expected) in new[] {
+                ("/", "index.html"), ("about/", "about/index.html"), ("askcloset.svg", "askcloset.svg"),
+                ("favicon.ico", "favicon.ico"), (script, script), (unversioned, unversioned)
+            }) {
+                foreach (var encoding in new[] { "br", "gzip" }) {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                    request.Headers.AcceptEncoding.ParseAdd(encoding);
+                    using var result = await client.SendAsync(request);
+                    Check(result.Content.Headers.ContentEncoding.Single() == encoding &&
+                          result.Headers.Vary.Contains("Accept-Encoding"), $"Wrong encoding on {path}.");
+                    await using var body = await result.Content.ReadAsStreamAsync();
+                    using var reader = new StreamReader(encoding == "br"
+                        ? new BrotliStream(body, CompressionMode.Decompress)
+                        : new GZipStream(body, CompressionMode.Decompress));
+                    Check(await reader.ReadToEndAsync() == expected, $"Wrong file for {path}.");
+                    if (path != script) Check(result.Headers.CacheControl?.NoCache == true, $"Cached {path}.");
+                    using var again = new HttpRequestMessage(HttpMethod.Get, path);
+                    again.Headers.AcceptEncoding.ParseAdd(encoding);
+                    again.Headers.IfNoneMatch.Add(result.Headers.ETag!);
+                    using var unchanged = await client.SendAsync(again);
+                    Check(unchanged.StatusCode == HttpStatusCode.NotModified && unchanged.Headers.Vary.Contains("Accept-Encoding"),
+                          $"Revalidation failed for {path}.");
+                }
+            }
+            client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("br, gzip");
+            using var font = await client.GetAsync("font.woff2");
+            Check(font.Content.Headers.ContentType?.MediaType == "font/woff2" && !font.Content.Headers.ContentEncoding.Any()
+                && font.Headers.CacheControl?.NoCache == true, "WOFF2 served incorrectly.");
+            using var deepLink = await client.GetAsync("closet");
+            Check(deepLink.Headers.CacheControl?.NoCache == true && await deepLink.Content.ReadAsStringAsync() == "index.html",
+                  "SPA fallback was encoded or cached.");
+            using var secret = await client.GetAsync("api/secret.js");
+            Check(secret.StatusCode == HttpStatusCode.Unauthorized, "Static files shadowed the API.");
+            client.DefaultRequestHeaders.Add("X-Wardrobe", Guid.NewGuid().ToString());
+            foreach (var path in new[] { "api/auth/config", "api/state", "api/unknown" }) {
+                using var response = await client.GetAsync(path);
+                Check(response.Headers.CacheControl is { Private: true, NoStore: true } &&
+                      !response.Content.Headers.ContentEncoding.Any(), $"API response compressed or cached at {path}.");
+            }
+            Console.WriteLine("Passed Expo static compression, caching, default pages and API isolation.");
+        } finally {
+            root.Delete(recursive: true);
+        }
+    }
+
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+}

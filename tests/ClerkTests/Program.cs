@@ -133,6 +133,7 @@ try {
     var device = Guid.NewGuid().ToString();
     var other = Guid.NewGuid().ToString();
     await using var legacy = await Start(Settings(null, null));
+    await PublicAssetsTests.Run(db);
     using var old = Client(legacy, device: device);
     using var original = Client(legacy, device: other);
     await Expect(old.PutAsJsonAsync("state", Closet("cloud")), 204);
