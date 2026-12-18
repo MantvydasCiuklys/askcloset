@@ -30,6 +30,7 @@ import {
   lilac,
 } from './ui'
 import { basicColors } from './basicColors'
+import { useReducedMotion } from './motion'
 import {
   afterWardrobeChange,
   browseWardrobe,
@@ -71,6 +72,10 @@ export function Empty({
 
 type CategoryName = Category | 'All'
 
+const fade = 18
+// Match the web outline and its offset without shifting the grid alignment.
+const focusPadding = Platform.OS === 'web' ? 5 : 0
+
 function CategoryStrip({
   strip,
   category,
@@ -93,13 +98,53 @@ function CategoryStrip({
   const [offset, setOffset] = useState(0)
   const [width, setWidth] = useState(0)
   const [length, setLength] = useState(0)
-  const overflow = width > 0 && length > width + 1
-  const viewport = width - (overflow ? 38 : 0) - (offset >= 1 ? 38 : 0)
+  const reduced = useReducedMotion()
+  const overflow = width > 0 && length > width + 2 * focusPadding + 1
   const atStart = offset < 1
+  // Keep the web viewport stable when revealing the first clipped category.
+  const previous = overflow && (Platform.OS === 'web' || !atStart)
+  const viewport = width - (overflow ? 38 : 0) - (previous ? 38 : 0)
   const atEnd = offset + viewport >= length - 1
   const step = Math.max(130, viewport - 64)
-  const move = (delta: number) =>
-    strip.current?.scrollTo({ x: Math.max(0, offset + delta), animated: true })
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !overflow) return
+    const rail: HTMLElement | undefined = strip.current?.getScrollableNode()
+    if (!rail) return
+    // Browsers can leave a focused pill partially visible behind the fade.
+    // Wait for pointer release so moving the target never cancels the tap.
+    const reveal = (event?: Event) => {
+      const target = event?.target ?? document.activeElement
+      if (!(target instanceof Element) || !rail.contains(target)) return
+      const pill = target.closest('[role="button"]')
+      if (!pill || (event?.type !== 'click' && !pill.matches(':focus-visible'))) return
+      const bounds = rail.getBoundingClientRect()
+      const box = pill.getBoundingClientRect()
+      const inset = fade + focusPadding
+      if (
+        (rail.scrollLeft > 0 && box.left < bounds.left + inset) ||
+        (rail.scrollLeft + rail.clientWidth < rail.scrollWidth && box.right > bounds.right - inset)
+      )
+        rail.scrollLeft += box.left + box.width / 2 - (bounds.left + bounds.width / 2)
+    }
+    reveal()
+    rail.addEventListener('focusin', reveal)
+    rail.addEventListener('click', reveal)
+    return () => {
+      rail.removeEventListener('focusin', reveal)
+      rail.removeEventListener('click', reveal)
+    }
+  }, [strip, overflow, width, length])
+  function move(delta: number) {
+    const x = Math.max(0, offset + delta)
+    const keyboard = Platform.OS === 'web' && document.activeElement?.matches(':focus-visible')
+    strip.current?.scrollTo({ x, animated: !keyboard && !reduced })
+    // A disabled arrow loses focus. Hand it to the newly revealed end pill.
+    if (keyboard && (x === 0 || x + viewport >= length - 1)) {
+      const rail: HTMLElement | undefined = strip.current?.getScrollableNode()
+      const pills = rail?.querySelectorAll<HTMLElement>('[role="button"]')
+      if (pills?.length) pills[x === 0 ? 0 : pills.length - 1].focus({ preventScroll: true })
+    }
+  }
   const laundryButton = (
     <Tap
       label="Laundry"
@@ -124,9 +169,10 @@ function CategoryStrip({
   )
   return (
     <View style={[row, { gap: 2 }]} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-      {overflow && !atStart && (
+      {previous && (
         <Tap
           label="Previous categories"
+          disabled={atStart}
           on={() => move(-step)}
           style={[center, { width: 36, height: 38 }]}
         >
@@ -139,16 +185,23 @@ function CategoryStrip({
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
         style={
-          Platform.OS === 'web' && overflow
+          Platform.OS === 'web'
             ? ({
-                maskImage: `linear-gradient(to right, ${atStart ? 'black' : 'transparent'}, black 18px, black calc(100% - 18px), ${atEnd ? 'black' : 'transparent'})`,
+                marginVertical: 2 - focusPadding,
+                marginHorizontal: overflow ? 0 : -focusPadding,
+                maskImage: overflow
+                  ? `linear-gradient(to right, ${atStart ? 'black' : 'transparent'}, black ${fade}px, black calc(100% - ${fade}px), ${atEnd ? 'black' : 'transparent'})`
+                  : undefined,
               } as ViewStyle)
             : undefined
         }
         onContentSizeChange={setLength}
         onScroll={({ nativeEvent }) => setOffset(nativeEvent.contentOffset.x)}
         scrollEventThrottle={32}
-        contentContainerStyle={[row, { gap: 7, paddingVertical: 2 }]}
+        contentContainerStyle={[
+          row,
+          { gap: 7, paddingHorizontal: focusPadding, paddingVertical: focusPadding || 2 },
+        ]}
       >
         <FilterPill
           name="All"
