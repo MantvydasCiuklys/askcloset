@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Download, Film, RefreshCw, Share2 } from 'lucide-react-native'
 import type { SpinProps } from './SpinExport'
-import type { SpinMovie } from './spinVideo'
+import { useReducedMotion } from './motion'
 import { downloadFile } from './scanService'
-import { Action, Sheet, SheetFooter, T, Tap, accent, center, muted, row, tile } from './ui'
+import { holdSpinViewer } from './spinSession'
+import { SpinExportPlayer } from './SpinExportPlayer.web'
+import { spinVideo, type SpinMovie } from './spinVideo'
+import { Action, Sheet, SheetFooter, T, Tap, accent, center, lilac, muted, row, tile } from './ui'
+
+type Preview = SpinMovie & { url: string; shareFile?: File }
 
 function shareableVideo({ file, extension }: SpinMovie) {
   try {
@@ -16,38 +21,12 @@ function shareableVideo({ file, extension }: SpinMovie) {
   }
 }
 
-function SpinSheet({ bytes, name, close }: SpinProps & { close: () => void }) {
-  const [percent, progress] = useState(0)
-  const [movie, ready] = useState<SpinMovie & { url: string; shareFile?: File }>()
-  const [failed, fail] = useState(false)
+function VideoPreview({ movie, name }: { movie: Preview; name: string }) {
   const [issue, warn] = useState<'download' | 'share'>()
   const [sharing, setSharing] = useState(false)
-  const [attempt, retry] = useState(0)
-  useEffect(() => {
-    const task = new AbortController()
-    let url: string | undefined
-    async function render() {
-      try {
-        const { spinVideo } = await import('./spinVideo')
-        const result = await spinVideo(bytes, task.signal, (value) => {
-          if (!task.signal.aborted) progress(value)
-        })
-        if (task.signal.aborted) return
-        url = URL.createObjectURL(result.file)
-        ready({ ...result, url, shareFile: shareableVideo(result) })
-      } catch {
-        if (!task.signal.aborted) fail(true)
-      }
-    }
-    void render()
-    return () => {
-      task.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [attempt, bytes])
 
   async function share() {
-    if (!movie?.shareFile || sharing) return
+    if (!movie.shareFile || sharing) return
     setSharing(true)
     warn(undefined)
     try {
@@ -60,101 +39,161 @@ function SpinSheet({ bytes, name, close }: SpinProps & { close: () => void }) {
   }
 
   return (
-    <Sheet title="360° video" close={close} width={460}>
-      {movie ? (
-        <>
-          <video
-            aria-label="One full turn of the 3D model"
-            autoPlay
-            muted
-            playsInline
-            loop
-            controls
-            src={movie.url}
-            style={{
-              width: '100%',
-              aspectRatio: '1',
-              maxHeight: '42vh',
-              borderRadius: 18,
-              backgroundColor: '#F7F5F2',
+    <>
+      <SpinExportPlayer
+        key={movie.url}
+        name={name}
+        url={movie.url}
+        size={movie.file.size}
+        warning={!!issue}
+      />
+      <SheetFooter>
+        {issue && (
+          <View accessibilityRole="alert" style={{ marginBottom: 10 }}>
+            <T color="#914029" size={14}>
+              {issue === 'share'
+                ? 'Couldn’t share. Try downloading instead.'
+                : 'Check browser download permissions and try again.'}
+            </T>
+          </View>
+        )}
+        <View style={[row, { gap: 10 }]}>
+          <Action
+            label={'Download ' + movie.extension.toUpperCase()}
+            icon={Download}
+            style={{ flex: 1, gap: 6, paddingHorizontal: 8 }}
+            on={() => {
+              try {
+                downloadFile(movie.file, (name || 'AskCloset') + ' - 360', movie.extension)
+                warn(undefined)
+              } catch {
+                warn('download')
+              }
             }}
           />
-          <View style={{ gap: 4 }}>
-            <T f="s" size={17} lines={2}>
-              {name || 'Scanned garment'}
+          {movie.shareFile && (
+            <Action
+              secondary
+              label="Share video"
+              caption="Share"
+              icon={Share2}
+              style={{ width: '34%', gap: 6, paddingHorizontal: 8 }}
+              disabled={sharing}
+              on={share}
+            />
+          )}
+        </View>
+      </SheetFooter>
+    </>
+  )
+}
+
+function SpinSheet({ bytes, name, close }: SpinProps & { close: () => void }) {
+  const [percent, progress] = useState(0)
+  const [movie, ready] = useState<Preview>()
+  const [error, fail] = useState<'failed' | 'interrupted'>()
+  const [attempt, retry] = useState(0)
+  const active = useRef<AbortController | null>(null)
+  const reduced = useReducedMotion()
+  useLayoutEffect(holdSpinViewer, [])
+  useEffect(() => {
+    const task = new AbortController()
+    const { signal } = task
+    active.current = task
+    ready(undefined)
+    fail(undefined)
+    progress(0)
+    let url: string | undefined
+    function interrupt() {
+      if (signal.aborted) return
+      task.abort()
+      fail('interrupted')
+    }
+    function visibility() {
+      if (document.hidden) interrupt()
+    }
+    async function render() {
+      if (document.hidden) return interrupt()
+      document.addEventListener('visibilitychange', visibility, { signal })
+      window.addEventListener('pagehide', interrupt, { signal })
+      try {
+        const result = await spinVideo(bytes, signal, (value) => {
+          if (!signal.aborted) progress(value)
+        })
+        if (signal.aborted) return
+        url = URL.createObjectURL(result.file)
+        ready({ ...result, url, shareFile: shareableVideo(result) })
+      } catch {
+        if (!signal.aborted) fail('failed')
+      } finally {
+        document.removeEventListener('visibilitychange', visibility)
+        window.removeEventListener('pagehide', interrupt)
+      }
+    }
+    void render()
+    return () => {
+      task.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [attempt, bytes])
+
+  function dismiss() {
+    active.current?.abort()
+    close()
+  }
+
+  return (
+    <Sheet title="360° video" close={dismiss} width={460}>
+      {movie ? (
+        <VideoPreview movie={movie} name={name} />
+      ) : error ? (
+        <>
+          <View accessibilityRole="alert" style={{ gap: 8 }}>
+            <T f="s" size={17}>
+              {error === 'interrupted'
+                ? 'Export stopped when you left.'
+                : 'This browser couldn’t create a video.'}
             </T>
-            <T color={muted} size={14}>
-              6 seconds · 720 × 720 · {(movie.file.size / 1000000).toFixed(1)} MB
+            <T color={muted} style={{ lineHeight: 21 }}>
+              {error === 'interrupted'
+                ? 'Your model is unchanged. Keep this window open when you try again.'
+                : 'Your 3D view is still available. You can download the model or try making the video again.'}
             </T>
           </View>
           <SheetFooter>
-            {issue && (
-              <View accessibilityRole="alert" style={{ marginBottom: 10 }}>
-                <T color="#914029" size={14}>
-                  {issue === 'share'
-                    ? 'Couldn’t share. Try downloading instead.'
-                    : 'Check browser download permissions and try again.'}
-                </T>
-              </View>
-            )}
-            <View style={[row, { gap: 10 }]}>
-              <Action
-                label={'Download ' + movie.extension.toUpperCase()}
-                icon={Download}
-                style={{ flex: 1, gap: 6, paddingHorizontal: 8 }}
-                on={() => {
-                  try {
-                    downloadFile(movie.file, (name || 'AskCloset') + ' - 360', movie.extension)
-                    warn(undefined)
-                  } catch {
-                    warn('download')
-                  }
-                }}
-              />
-              {movie.shareFile && (
-                <Action
-                  secondary
-                  label="Share video"
-                  caption="Share"
-                  icon={Share2}
-                  style={{ width: '34%', gap: 6, paddingHorizontal: 8 }}
-                  disabled={sharing}
-                  on={share}
-                />
-              )}
+            <View style={{ gap: 10 }}>
+              <Action icon={RefreshCw} label="Try again" on={() => retry(attempt + 1)} />
+              <Action label="Back to 3D view" secondary on={dismiss} />
             </View>
           </SheetFooter>
         </>
-      ) : failed ? (
-        <>
-          <T f="s" size={17}>
-            This browser couldn’t create a video.
-          </T>
-          <T color={muted} style={{ lineHeight: 21 }}>
-            Your 3D view is still available. You can download the model or try making the video again.
-          </T>
-          <Action
-            icon={RefreshCw}
-            label="Try again"
-            on={() => {
-              progress(0)
-              fail(false)
-              retry(attempt + 1)
-            }}
-          />
-          <Action label="Back to 3D view" secondary on={close} />
-        </>
       ) : (
         <>
-          <View style={[center, { gap: 15, paddingVertical: 12 }]}>
-            <ActivityIndicator size="large" color={accent} />
-            <T f="s" size={17}>
-              Making your video · {percent}%
-            </T>
+          <View style={{ gap: 14 }}>
+            <View style={[row, { gap: 10 }]}>
+              <View
+                aria-hidden
+                style={[center, { borderRadius: 12, width: 40, height: 40, backgroundColor: lilac }]}
+              >
+                {!reduced && (!percent || percent === 99) ? (
+                  <ActivityIndicator color={accent} />
+                ) : (
+                  <Film size={20} color={accent} />
+                )}
+              </View>
+              <T f="s" size={17} style={{ flex: 1 }}>
+                {!percent ? 'Preparing video' : percent === 99 ? 'Finishing video' : 'Making your video'}
+              </T>
+              <T f="s" size={16} color={accent}>
+                {percent}%
+              </T>
+            </View>
             <View
               accessibilityRole="progressbar"
               accessibilityLabel="Video progress"
-              accessibilityValue={{ min: 0, max: 100, now: percent }}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
               style={{ height: 6, backgroundColor: tile, width: '100%', borderRadius: 4 }}
             >
               <View
@@ -163,10 +202,12 @@ function SpinSheet({ bytes, name, close }: SpinProps & { close: () => void }) {
             </View>
           </View>
           <T color={muted} style={{ lineHeight: 21 }}>
-            Your device is making a six-second spin from the model. Your original video and camera
+            Keep this window open. This six-second spin shows only the model. Your footage and camera
             background stay private.
           </T>
-          <Action label="Cancel video" secondary on={close} />
+          <SheetFooter>
+            <Action label="Cancel video" secondary on={dismiss} />
+          </SheetFooter>
         </>
       )}
     </Sheet>

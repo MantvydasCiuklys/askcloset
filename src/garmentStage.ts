@@ -21,6 +21,7 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { GarmentModel } from './garmentModel'
+import { observeSpinExport } from './spinSession'
 
 // A soft oval under the hem, generated once. No external environment map
 // or additional WebGL context is needed for the light or shadow.
@@ -203,6 +204,8 @@ export function garmentStage(
   controls.maxPolarAngle = Math.PI - 0.18
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let visible = typeof IntersectionObserver === 'undefined'
+  let exporting = false
+  let pendingResize = false
   let started = false
   let frame = 0
   let last = 0
@@ -212,12 +215,12 @@ export function garmentStage(
   let placement: Placement | undefined
 
   function schedule() {
-    if (!signal.aborted && !frame && visible && !document.hidden && viewport > 0)
+    if (!signal.aborted && !frame && visible && !document.hidden && !exporting && viewport > 0)
       frame = requestAnimationFrame(draw)
   }
   function draw(time: number) {
     frame = 0
-    if (signal.aborted || !visible || document.hidden) return
+    if (signal.aborted || !visible || document.hidden || exporting) return
     if (controls.autoRotate) {
       controls.update(last ? Math.min((time - last) / 1000, 0.08) : 0)
       last = time
@@ -246,12 +249,16 @@ export function garmentStage(
   }
   function visibility() {
     last = 0
-    if (!visible || document.hidden) {
+    if (!visible || document.hidden || exporting) {
       cancelAnimationFrame(frame)
       frame = 0
     } else schedule()
   }
   function resize() {
+    // Resizing clears WebGL's presented frame. Retain the last good view
+    // behind the sheet and apply any orientation change when it closes.
+    pendingResize = exporting
+    if (pendingResize) return
     width = canvas.clientWidth
     height = canvas.clientHeight
     if (!width || !height) return
@@ -316,6 +323,11 @@ export function garmentStage(
   controls.addEventListener('change', schedule)
   reduced.addEventListener('change', () => spin(false), { signal })
   document.addEventListener('visibilitychange', visibility, { signal })
+  const unsubscribe = observeSpinExport((paused) => {
+    exporting = paused
+    if (!paused && pendingResize) resize()
+    visibility()
+  })
   const observer =
     typeof IntersectionObserver !== 'undefined' &&
     new IntersectionObserver((entries) => {
@@ -340,6 +352,7 @@ export function garmentStage(
     zoom,
     dispose() {
       handlers.abort()
+      unsubscribe()
       cancelAnimationFrame(frame)
       layout.disconnect()
       if (observer) observer.disconnect()
@@ -354,13 +367,21 @@ export type GarmentStage = ReturnType<typeof garmentStage>
 
 // Use a separate opaque buffer for an export. The viewer keeps its own
 // zoom, background and pose. Both scenes share the same framing and lights.
-export function spinRenderer(canvas: HTMLCanvasElement, subject: Subject) {
+export function spinContext(canvas: HTMLCanvasElement | OffscreenCanvas) {
   const context = canvas.getContext('webgl2', {
     alpha: false,
     antialias: true,
     preserveDrawingBuffer: true,
   })
   if (!context) throw new Error('3D graphics unavailable')
+  return context
+}
+
+export function spinRenderer(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  subject: Subject,
+  context = spinContext(canvas),
+) {
   const renderer = new WebGLRenderer({ canvas, context, antialias: true })
   const release = () => {
     renderer.dispose()

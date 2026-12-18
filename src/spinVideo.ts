@@ -1,27 +1,60 @@
-// Lazy web-only exporter. This module receives just the GLB. Neither the
-// capture frames nor the live camera background enter the exported movie.
-import {
-  BufferTarget,
-  CanvasSource,
-  Mp4OutputFormat,
-  Output,
-  QUALITY_HIGH,
-  WebMOutputFormat,
-  canEncodeVideo,
-} from 'mediabunny'
-import { decodeAtlas, readGarmentModel } from './garmentModel'
+// The worker receives only a private copy of the validated garment data.
+// The viewer keeps the original buffer, including after cancellation.
+import { renderSpin, type SpinMovie, type SpinUpdate } from './spinVideoFrames.ts'
+export type { SpinMovie } from './spinVideoFrames.ts'
 
-const side = 720
-const frameRate = 24
-const frameCount = 6 * frameRate
-
-export type SpinMovie = { file: Blob; extension: 'mp4' | 'webm' }
-
-async function codecForDevice() {
-  for (const codec of ['avc', 'vp9', 'vp8'] as const)
-    if (await canEncodeVideo(codec, { width: side, height: side, frameRate, quality: QUALITY_HIGH }))
-      return codec
-  throw new Error('No available encoder')
+async function inWorker(
+  bytes: Uint8Array,
+  signal: AbortSignal,
+  progress: (percent: number) => void,
+): Promise<SpinMovie | undefined> {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./spinVideoWorker', window.location.href), { name: 'AskCloset 360' })
+  } catch {
+    // Some in-app browsers and content policies disable workers.
+    return
+  }
+  let timer: number | undefined
+  let abort: (() => void) | undefined
+  try {
+    return await new Promise<SpinMovie | undefined>((resolve, reject) => {
+      abort = () => reject(new DOMException('Cancelled', 'AbortError'))
+      signal.addEventListener('abort', abort, { once: true })
+      const failed = () => reject(new Error('Video export interrupted'))
+      let started = false
+      worker.onmessage = ({ data }: MessageEvent<SpinUpdate>) => {
+        if (signal.aborted) return
+        window.clearTimeout(timer)
+        if (data.type === 'unavailable') return resolve(undefined)
+        if (data.type === 'failed') return failed()
+        if (data.type === 'done') return resolve(data.movie)
+        started = true
+        progress(data.percent)
+        timer = window.setTimeout(failed, 45_000)
+      }
+      worker.onerror = (event) => {
+        event.preventDefault()
+        if (started) failed()
+        else resolve(undefined)
+      }
+      worker.onmessageerror = failed
+      timer = window.setTimeout(() => resolve(undefined), 30_000)
+      const copy = new Uint8Array(bytes)
+      try {
+        worker.postMessage(copy, [copy.buffer])
+      } catch {
+        // A restricted browser may construct a worker but disallow transfers.
+        resolve(undefined)
+      }
+    })
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort)
+    window.clearTimeout(timer)
+    worker.onmessage = worker.onerror = worker.onmessageerror = null
+    worker.terminate()
+  }
 }
 
 export async function spinVideo(
@@ -29,53 +62,9 @@ export async function spinVideo(
   signal: AbortSignal,
   progress: (percent: number) => void,
 ): Promise<SpinMovie> {
-  const check = () => {
-    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
-  }
-  check()
-  const model = readGarmentModel(bytes)
-  const [codec, { spinRenderer }] = await Promise.all([codecForDevice(), import('./garmentStage')])
-  check()
-  const mp4 = codec === 'avc'
-  const output = new Output({
-    format: mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat(),
-    target: new BufferTarget(),
-  })
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = side
-  const image = await decodeAtlas(model.atlas)
-  let renderer: ReturnType<typeof spinRenderer> | undefined
-  try {
-    check()
-    renderer = spinRenderer(canvas, { model, image })
-    const source = new CanvasSource(canvas, { codec, quality: QUALITY_HIGH })
-    output.addVideoTrack(source, { frameRate })
-    await output.start()
-    // Sample an exact revolution using video timestamps. A slower phone
-    // takes longer to render but produces the same seamless six-second loop.
-    for (let i = 0; i < frameCount; i++) {
-      check()
-      renderer.draw((-2 * Math.PI * i) / frameCount)
-      await source.add(i / frameRate, 1 / frameRate)
-      if (i % 4 === 3) {
-        progress(Math.round((99 * (i + 1)) / frameCount))
-        await new Promise<void>((resolve) => setTimeout(resolve, 0))
-      }
-    }
-    check()
-    source.close()
-    await output.finalize()
-    check()
-    const data = output.target.buffer
-    if (!data?.byteLength) throw new Error('Empty movie')
-    return {
-      file: new Blob([data], { type: mp4 ? 'video/mp4' : 'video/webm' }),
-      extension: mp4 ? 'mp4' : 'webm',
-    }
-  } finally {
-    renderer?.dispose()
-    if ('close' in image) image.close()
-    canvas.width = canvas.height = 0
-    if (output.state === 'started') await output.cancel().catch(() => {})
-  }
+  if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+  const movie = await inWorker(bytes, signal, progress)
+  if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+  if (movie) return movie
+  return renderSpin(bytes, document.createElement('canvas'), signal, progress)
 }
