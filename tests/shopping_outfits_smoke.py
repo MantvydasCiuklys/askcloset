@@ -93,17 +93,25 @@ def run(browser, width):
         tap("Black trousers")
         persist(lambda:tap("To laundry"))
         tap("Shopping")
-        visible("Your saved outfit is unavailable. Check the laundry or choose another combination.")
-        tap("Wardrobe")
-        tap("Black trousers")
-        persist(lambda:tap("Mark clean"))
-        tap("Shopping")
-        expect(button("View saved shopping outfit")).to_be_visible()
+        visible("Your saved outfit is waiting on laundry. You can still keep it if you buy this.")
+        expect(button("View saved shopping outfit")).to_have_count(0)
+        if width >= 600:
+            tap("Wardrobe")
+            tap("Black trousers")
+            persist(lambda:tap("Mark clean"))
+            tap("Shopping")
+            expect(button("View saved shopping outfit")).to_be_visible()
         state=persist(lambda:tap("Add to wardrobe"))
         assert state["saved"][0]["ids"]==entry["look"]["ids"]
+        assert state["shopping"][0]["look"]==entry["look"]
         assert len(posts)==6
         visible("Style this item")
         tap("Close")
+        if width < 600:
+            tap("Wardrobe")
+            tap("Black trousers")
+            state=persist(lambda:tap("Mark clean"))
+            assert state["saved"][0]["ids"]==entry["look"]["ids"]
         tap("Today")
         expect(button("Butter cardigan")).to_have_count(0)
         tap("Saved")

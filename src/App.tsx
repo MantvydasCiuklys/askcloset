@@ -641,14 +641,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     const exists = data.items.some((x) => x.id === p.id)
     const items = exists ? data.items.map((x) => (x.id === p.id ? p : x)) : [p, ...data.items]
     // The shopping check has already revalidated the chosen look against the
-    // current closet. Keep the exact IDs when the saved find becomes owned.
+    // current closet. Keep its exact IDs, including pieces in the laundry.
+    // Saved indicates availability separately from ownership.
     const picked = purchase?.look
     const pieces = picked && partOf(items, picked)
     const boughtLook =
-      picked &&
-      pieces &&
-      pieces.length === picked.ids.length &&
-      pieces.every((x) => isPersonal(x) && !x.laundry)
+      picked && pieces && pieces.length === picked.ids.length && pieces.every(isPersonal)
         ? { ...makeLook(pieces, picked.occasion), title: p.name }
         : undefined
     const next = {

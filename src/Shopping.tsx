@@ -254,6 +254,7 @@ export function Shopping({
   const { similar, pairs, ideas, coverage } = result
   const recordedLook = existing?.look
   const savedIdea = recordedLook && result.restore(recordedLook)
+  const waitingOnLaundry = !savedIdea && !!recordedLook && !!result.restore(recordedLook, 'save')
   const suggested = check?.piece.tagSuggestion
   // A real purchase may only create a saved outfit with personal clothes.
   const canKeepLook = check ? !demo : demo
@@ -452,7 +453,7 @@ export function Shopping({
         verdict: purchaseVerdict,
         helpful: existing?.verdict === purchaseVerdict ? existing?.helpful : undefined,
         focus,
-        look: recordedLook && personal.restore(recordedLook) ? recordedLook : undefined,
+        look: recordedLook && personal.restore(recordedLook, 'save') ? recordedLook : undefined,
       })
     } catch {
       warn('Couldn’t save this item. Your check is still here. Please try again.')
@@ -1029,8 +1030,9 @@ export function Shopping({
                           </Tap>
                         ) : (
                           <T size={14} color={muted} style={{ lineHeight: 20 }}>
-                            Your saved outfit is unavailable. Check the laundry or choose another
-                            combination.
+                            {waitingOnLaundry
+                              ? 'Your saved outfit is waiting on laundry. You can still keep it if you buy this.'
+                              : 'This outfit no longer works with your wardrobe. Choose another combination.'}
                           </T>
                         ))}
                       {demo && !!own.length && (

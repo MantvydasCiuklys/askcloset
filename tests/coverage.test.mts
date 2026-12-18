@@ -181,3 +181,29 @@ test('restore rejects missing items, missing bases, duplicate slots, laundry and
   assert.equal(result.restore({ ids: ['different', 'Red-skirt'], occasion: 'Work' }), undefined)
   assert.ok(result.restore({ ids: [cream.id, 'Red-skirt', 'sneakers'], occasion: 'Work' }))
 })
+
+test('buying keeps a chosen look in laundry without recommending unavailable or stale pieces', () => {
+  const jeans = { ...owned('jeans'), laundry: true }
+  const dirtyShoes = { ...shoes, laundry: true }
+  const look = { ids: [cherry.id, jeans.id, shoes.id], occasion: 'Everyday' as const }
+  const result = checkPurchase(cherry, data, [jeans, dirtyShoes])
+  assert.equal(result.restore(look), undefined)
+  assert.deepEqual(result.restore(look, 'save')?.items, [cherry, jeans, dirtyShoes])
+  assert.equal(result.coverage.complete, 0)
+  assert.equal(result.ideas.length, 0)
+  assert.equal(result.pairs.length, 0)
+
+  for (const invalid of [
+    [jeans],
+    [jeans, { ...dirtyShoes, category: 'Bottoms' as const }],
+    [{ ...jeans, tagSuggestion: { name: 'Jeans', category: 'Bottoms' as const } }, dirtyShoes],
+    [jeans, { ...dirtyShoes, id: 'another-pair' }],
+  ]) {
+    assert.equal(checkPurchase(cherry, data, invalid).restore(look, 'save'), undefined)
+  }
+  const clean = checkPurchase(cherry, data, [owned('jeans'), shoes])
+  assert.deepEqual(
+    clean.restore(look)?.items.map((p) => p.id),
+    look.ids,
+  )
+})

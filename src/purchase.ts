@@ -1045,7 +1045,10 @@ export function checkPurchase(candidate: Piece, data: Data, wardrobe: Piece[]) {
   }
   // Rebuild a previously saved suggestion from the current wardrobe, even if
   // a different one now ranks first for that occasion. Never add it to totals.
-  function restore(look: Pick<Look, 'ids' | 'occasion'>): Idea | undefined {
+  function restore(
+    look: Pick<Look, 'ids' | 'occasion'>,
+    purpose: 'wear' | 'save' = 'wear',
+  ): Idea | undefined {
     const { ids, occasion } = look
     if (
       !Array.isArray(ids) ||
@@ -1057,8 +1060,14 @@ export function checkPurchase(candidate: Piece, data: Data, wardrobe: Piece[]) {
       return
     const items = [candidate]
     for (const id of ids.slice(1)) {
-      const piece = byId.get(id)
-      if (!piece || piece.laundry || items.some((p) => !compatible(p, piece))) return
+      // A purchase can keep a previously chosen outfit while its pieces are
+      // in the wash. Neither suggestions nor substitutions see those pieces.
+      const piece =
+        byId.get(id) ??
+        (purpose === 'save' && !similarIds.has(id)
+          ? wardrobe.find((p) => p.id === id && p.laundry && !p.tagSuggestion)
+          : undefined)
+      if (!piece || items.some((p) => !compatible(p, piece))) return
       items.push(piece)
     }
     if (!hasOutfitBase(items)) return
