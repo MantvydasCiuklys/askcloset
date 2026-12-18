@@ -59,7 +59,8 @@ export function LookDetails({
   const swapped = !!planned && keyFor(planned.original) !== keyFor(look)
   const preview = swapped || replacement
   const canSchedule = pieces.length === look.ids.length && completeOutfit(pieces)
-  const dirty = pieces.some((p) => p.laundry)
+  const dirty = pieces.filter((p) => p.laundry)
+  const rows = dirty.length ? [...dirty, ...pieces.filter((p) => !p.laundry)] : pieces
   const update = planned && (preview || !existing)
   const saved = data.saved.some((s) => keyFor(s) === keyFor(look))
   const guard = useUnsavedSheet(swapped, 'your unsaved swaps')
@@ -83,7 +84,15 @@ export function LookDetails({
         style={{ aspectRatio: compact ? 2.45 : 1.75, width: '100%', borderRadius: 18 }}
       />
       <View style={{ gap: compact ? 5 : 12 }}>
-        {pieces.map((p) => (
+        {dirty.length > 0 && (
+          <View accessibilityLiveRegion="polite">
+            <T size={14} color={muted} style={{ lineHeight: 20 }}>
+              {dirty.length === 1 ? 'Swap this piece' : 'Swap these ' + dirty.length + ' pieces'} or open{' '}
+              {dirty.length === 1 ? 'it' : 'each one'} to mark it clean.
+            </T>
+          </View>
+        )}
+        {rows.map((p) => (
           <View key={p.id} style={[row, { gap: 10 }]}>
             <Tap
               label={p.name}
@@ -145,11 +154,6 @@ export function LookDetails({
           </View>
         ))}
       </View>
-      {dirty && (
-        <T size={14} color={muted} style={{ lineHeight: 20 }}>
-          Swap pieces in the laundry, or open an item to mark it clean.
-        </T>
-      )}
       {!picking && !swapped && (!planned || planned.day === today) && (
         <WearAction data={data} look={look} onWear={wear} />
       )}

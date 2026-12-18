@@ -82,7 +82,8 @@ import { Clothes, Saved, Empty } from './Collection'
 import { acceptSuggestions } from './planChanges'
 import { completeOutfit } from './outfitBase'
 import { PlanOutfit } from './PlanOutfit'
-import { dayLabel as labelForDay, swapLocks } from './planDates'
+import { dayLabel as labelForDay } from './planDates'
+import { replacements, swapPiece } from './lookSwap'
 import { WeekPlanner } from './WeekPlanner'
 import { prunePacking, rememberTrip } from './packing'
 import { WearHistory, WearSummary } from './WearHistory'
@@ -320,11 +321,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const hint = gap?.hint
   const washed = todayItems.some((p) => p.laundry)
   const reviewLaundry = () => open('laundry')
-  const swapPool = item
-    ? stylingItems(data.items, item.id).filter(
-        (p) => !p.laundry && p.category === item.category && p.id !== item.id,
-      )
-    : []
+  const swapPool = modal === 'swap' && item && current ? replacements(data.items, current, item) : []
   const close = () => open(undefined)
   async function store(next: Data, retry = false, removedPhotos: string[] = []) {
     const current = ++saveAttempt.current
@@ -1282,35 +1279,27 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               key={p.id}
               label={p.name}
               on={() => {
-                const next = makeLook(
-                  partOf(data.items, current).map((x) => (x.id === item.id ? p : x)),
-                  current.occasion,
-                  planned && planned.day !== day ? undefined : data.weather,
-                )
-                if (planned) {
-                  // A swap is a local preview until the shopper confirms the
-                  // date. Several swaps still undo as one change to this day.
-                  setDetail(next)
+                const swap = swapPiece(data, current, item, p, {
+                  day,
+                  planned: planned?.day,
+                  picking,
+                  style,
+                  pin,
+                  kept,
+                })
+                if (swap.preview) {
+                  setDetail(swap.preview)
                   open('look')
                   return
                 }
-                const locks = swapLocks(current, item.id, p.id, pin, kept)
-                const deck = recommend(data, style, locks.fixed, 0, picking ?? day, locks.kept)
-                const required = new Set(locks.fixed ? [locks.fixed, ...locks.kept] : locks.kept)
-                const signature = (look: Look) => outfitSignature(partOf(data.items, look), required)
-                const first = signature(next)
-                const others = deck.filter(
-                  (l) =>
-                    signature(l) !== first &&
-                    partOf(data.items, l).every((x) => isPersonal(x) === isPersonal(p)),
-                )
-                setLooks([next, ...others.slice(0, 4)])
+                if (swap.context !== data) change(swap.context)
+                setLooks(swap.looks)
                 setIndex(0)
-                setPin(locks.fixed)
-                setKept(locks.kept)
+                setPin(swap.fixed)
+                setKept(swap.kept)
                 round.current = 0
                 go('Today', picking)
-                notify('Outfit updated')
+                notify(swap.context === data ? 'Outfit updated' : 'Outfit updated · ' + current.occasion)
               }}
               style={[row, { gap: 15 }]}
             >
