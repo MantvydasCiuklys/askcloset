@@ -118,7 +118,7 @@ export function WardrobeStart({ basics, photo, scan, outfit, wide, guest }: Prop
     {
       name: 'flat',
       title: 'Lay out items',
-      label: 'Scan several pieces',
+      label: 'Lay out items',
       hint: '2–6 in one photo',
       on: scan,
       bg: '#f6f1e9',
@@ -139,6 +139,7 @@ export function WardrobeStart({ basics, photo, scan, outfit, wide, guest }: Prop
         <View key={name} style={{ paddingHorizontal: gap / 2, width: oneRow ? '25%' : '50%' }}>
           <Tap
             label={label}
+            hint={hint}
             on={on}
             style={[
               side ? row : center,

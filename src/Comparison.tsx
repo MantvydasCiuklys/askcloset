@@ -78,7 +78,8 @@ function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }
   return (
     <Tap
       on={on}
-      label="Explain verdict"
+      label={verdict}
+      hint="Explain the recommendation"
       style={[
         row,
         {
@@ -309,6 +310,7 @@ export function Comparison({
         ? 34
         : 42
   const title = decision.headline
+  const explain = sample || small ? 'Why?' : 'How it compares'
   const alt = look && alternative
   // Show photo tones in pairs, never a measured color against a generic tag.
   const compared = alt ?? similar
@@ -321,7 +323,7 @@ export function Comparison({
         style={[
           row,
           {
-            flexWrap: small && decision.verdict !== 'Need more information' ? 'nowrap' : 'wrap',
+            flexWrap: small ? 'nowrap' : 'wrap',
             gap: small ? 8 : 16,
             marginBottom: small ? 13 : 16,
           },
@@ -333,15 +335,16 @@ export function Comparison({
         )}
         {(sample || decision.verdict === 'Need more information') && (
           <Tap
-            label="Explain verdict"
+            label={explain}
+            hint="How this compares with the wardrobe"
             on={breakdown}
             style={[
               row,
-              { gap: 3, minHeight: 34, paddingHorizontal: 12, borderRadius: 20, backgroundColor: lilac },
+              { gap: 3, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, backgroundColor: lilac },
             ]}
           >
             <T size={13} f="s" color={accent}>
-              {sample ? 'Why?' : 'How it compares'}
+              {explain}
             </T>
             <ChevronRight size={14} color={accent} />
           </Tap>

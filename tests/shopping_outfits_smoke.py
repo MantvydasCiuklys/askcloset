@@ -40,7 +40,7 @@ def run(browser, width):
     try:
         page.goto(os.getenv("FORMA_URL","http://127.0.0.1:3000/"))
         tap("Check example Cherry red cardigan")
-        tap("Explain verdict")
+        tap("Why?")
         visible("How it compares")
         visible("Example comparison")
         visible("No swap")

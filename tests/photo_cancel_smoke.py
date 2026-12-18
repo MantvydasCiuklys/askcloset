@@ -57,7 +57,7 @@ def run(browser, url):
         cancel("analyze")
         expect(button("Choose photo")).to_be_enabled()
         button("Close").click()
-        button("Scan several pieces").click()
+        button("Lay out items").click()
         choose("Choose group photo")
         cancel("scan")
         expect(button("Choose group photo")).to_be_enabled()

@@ -173,8 +173,7 @@ export function PhotoStart({
       open: () => scan('outfit'),
     },
     {
-      label: 'Scan several pieces',
-      caption: 'Lay out items',
+      label: 'Lay out items',
       detail: '2–6 in one photo',
       icon: LayoutDashboard,
       open: () => scan('flat'),

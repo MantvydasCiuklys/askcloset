@@ -576,9 +576,12 @@ export function Shopping({
       </Tap>
       {!stack && demo && !own.length && (
         <Tap
-          label="Get started"
+          label="Add your favorites"
           on={useMyClothes}
-          style={[row, { gap: 4, paddingLeft: 14, borderLeftWidth: 1, borderColor: line }]}
+          style={[
+            row,
+            { gap: 4, minHeight: 44, paddingLeft: 14, borderLeftWidth: 1, borderColor: line },
+          ]}
         >
           <Plus color={accent} size={16} />
           <T f="s" color={accent} size={14}>

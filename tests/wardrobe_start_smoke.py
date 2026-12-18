@@ -72,7 +72,7 @@ def run(browser, width, group):
         tap("Wardrobe")
         visible("Build your wardrobe")
         shot("wardrobe")
-        tap("Scan several pieces")
+        tap("Lay out items")
         visible("One photo, several pieces")
         shot("guide")
         tap("Back to add item")
@@ -81,7 +81,7 @@ def run(browser, width, group):
         original, = save("Add 1 item")
         assert original["template"] == "jeans"
         tap("Add item")
-        tap("Scan several pieces")
+        tap("Lay out items")
         send("Choose group photo", group)
         visible("3 of 3 selected")
         assert posts == ["scan"], posts

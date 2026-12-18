@@ -907,7 +907,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   </T>
                   {todaySamples && personal.length ? (
                     <Tap
-                      label="Use my wardrobe"
+                      label="Use mine"
+                      hint="Use my wardrobe"
                       on={() => refresh(data, style, undefined, [])}
                       style={{ padding: 5 }}
                     >
@@ -917,7 +918,14 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                     </Tap>
                   ) : (
                     <Tap
-                      label={gap?.laundry ? 'Review laundry' : 'Add clothes for Today'}
+                      label={
+                        todaySamples
+                          ? 'Add yours'
+                          : gap?.laundry
+                            ? 'Review laundry'
+                            : gap?.action || 'Add clothes'
+                      }
+                      hint={gap?.laundry ? undefined : 'Add clothes for Today'}
                       on={
                         gap?.laundry
                           ? reviewLaundry

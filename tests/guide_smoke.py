@@ -60,7 +60,7 @@ def run(browser, base, w, h):
     capture("basics")
     assert page.url == base + "/"
     page.keyboard.press("Escape")
-    button("How shopping checks work").click()
+    button("How it works").click()
     guide = page.get_by_role("link", name="Interactive shopping guide", exact=False)
     expect(guide).to_have_attribute("href", "/about/")
     expect(guide).to_have_attribute("target", "_blank")

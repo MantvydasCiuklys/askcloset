@@ -131,7 +131,7 @@ def sample_week(browser):
         v.tap('Planner', 'Plan my week', 'Save 7 days')
         v.text('7 days planned')
         initial = v.read()['plan']
-        v.tap('Today', 'Add clothes for Today', 'Pick basics', 'White T-shirt', 'Blue jeans',
+        v.tap('Today', 'Add yours', 'Pick basics', 'White T-shirt', 'Blue jeans',
               'White sneakers', 'Add 3 items', 'Planner')
         v.text('Sample outfit planned')
         v.snapshot('offer')

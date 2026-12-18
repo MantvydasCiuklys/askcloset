@@ -41,7 +41,7 @@ def run(browser, width):
         visible(sample)
         visible('What caught your eye?')
         no_personal_verdict()
-        tap('Explain verdict')
+        tap('Why?')
         visible('Example comparison')
         expect(page.get_by_role('button',name=re.compile(r'^Review .+ look$'))).to_have_count(5)
         tap('Close')

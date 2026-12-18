@@ -374,8 +374,8 @@ export function ShoppingStart(props: Props) {
   const short = !!props.video && (w < 490 || (!small && w < 1060))
   const compact = landscape && w < 860
   const sampleAction = {
-    label: 'Try a sample',
-    caption: tiny ? 'Try it' : 'Try a sample',
+    label: tiny ? 'Try it' : 'Try a sample',
+    hint: 'Check the cardigan in the sample wardrobe',
     icon: Sparkles,
     on: () => example(0),
   }
@@ -547,7 +547,8 @@ export function ShoppingStart(props: Props) {
               Wishlist
             </T>
             <Tap
-              label="Shopping history and wishlist"
+              label="View all"
+              hint="Shopping history and wishlist"
               on={journal}
               style={[row, { gap: 6, minHeight: 38 }]}
             >
@@ -598,7 +599,12 @@ export function ShoppingStart(props: Props) {
           { borderTopWidth: 1, borderColor: line, paddingTop: 9, gap: 10, flexWrap: 'wrap' },
         ]}
       >
-        <Tap label="How shopping checks work" on={help} style={[row, { gap: 7, minHeight: 42 }]}>
+        <Tap
+          label="How it works"
+          hint="How shopping checks work"
+          on={help}
+          style={[row, { gap: 7, minHeight: 42 }]}
+        >
           <CircleHelp color={muted} size={17} />
           <T f="m" color={muted} size={14}>
             How it works
@@ -606,7 +612,8 @@ export function ShoppingStart(props: Props) {
         </Tap>
         {!wishlist.length && (
           <Tap
-            label="Shopping history and wishlist"
+            label="My finds"
+            hint="Shopping history and wishlist"
             on={journal}
             style={[row, { gap: 7, minHeight: 42 }]}
           >

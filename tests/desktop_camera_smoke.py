@@ -193,7 +193,7 @@ def run(browser, width=1280):
         page.reload()
         page.set_viewport_size({"width": 720, "height": 330})
         tap("Add item")
-        tap("Scan several pieces")
+        tap("Lay out items")
         tap("Take group photo")
         live()
         expect(button("Capture photo")).to_be_in_viewport(ratio=0.98)
