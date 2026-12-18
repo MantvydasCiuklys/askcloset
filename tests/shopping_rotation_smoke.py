@@ -82,13 +82,21 @@ def run(browser, w, h):
         tap("Back to shopping")
         tap("Check a product link")
         page.get_by_label("Product link", exact=True).fill(link)
+        # Reopening this check would keep the orientation we explicitly chose.
+        # Start a new screenshot check to exercise an interrupted reanalysis.
+        expect(button("Reopen check, Red knit, Unsaved")).to_be_visible()
+        tap("Start a separate check")
         pick()
         tap("Rotate and recheck")
         expect(button("Undo rotation")).to_be_visible(timeout=12000)
+        assert len(requests) == 4 and requests[2]["mode"] == "auto" and "mode" not in requests[3]
+        expect(page.get_by_text("Rotated. Kept the original labels.", exact=True)).to_be_visible()
         expect(button("View checked photo")).to_contain_text("Red knit")
         shot("offline")
         tap("Keep rotation")
         expect(button("Undo rotation")).to_have_count(0)
+        tap("Wishlist")
+        expect(page.get_by_label("Product link", exact=True)).to_have_value(link)
         assert not errors, errors
         print(f"Shopping rotation, undo, link retention and interrupted recheck passed at {w} × {h}.",flush=True)
     except Exception:
