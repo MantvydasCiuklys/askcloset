@@ -1,8 +1,10 @@
 import React from 'react'
 import { Platform, View, useWindowDimensions, type ViewStyle } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ShoppingBag, Sun, Shirt, Heart, CalendarDays, Plus, UserRound } from 'lucide-react-native'
 import { Brand } from './Brand'
 import type { Account } from './account'
+import { headerLayout, tabGap, tabLayout } from './navigationLayout'
 import { Action, Tap, T, accent, center, line, lilac, muted, row, spread } from './ui'
 
 const routes = {
@@ -13,79 +15,88 @@ const routes = {
   Planner: CalendarDays,
 }
 export type Tab = keyof typeof routes
+const tabs = Object.keys(routes) as Tab[]
 
 type Navigation = { tab: Tab; go: (tab: Tab) => void; mobile: boolean }
-export function TabBar({ tab, go, mobile }: Navigation) {
-  const { width: w, height: h } = useWindowDimensions()
-  const across = mobile && w >= 550 && h < 510
+export function TabBar({ tab, go, mobile, room }: Navigation & { room?: number }) {
+  const { width, height, fontScale } = useWindowDimensions()
+  const safe = useSafeAreaInsets()
+  const inline = !mobile && room === undefined
+  const layout = tabLayout(room ?? width - safe.left - safe.right, height, fontScale, !mobile)
+  const groups =
+    inline || layout.rows === 1
+      ? [tabs]
+      : layout.rows === 2
+        ? [tabs.slice(0, 2), tabs.slice(2)]
+        : [tabs.slice(0, 2), tabs.slice(2, 4), tabs.slice(4)]
+  const stacked = !inline && !layout.horizontal
   return (
     <View
       role={Platform.OS === 'web' ? 'navigation' : undefined}
       accessibilityLabel={Platform.OS === 'web' ? 'Main navigation' : undefined}
       style={[
-        row,
-        mobile
-          ? {
-              justifyContent: 'space-evenly',
-              height: across ? 50 : w < 365 ? 60 : 65,
-              borderTopWidth: 1,
-              borderTopColor: line,
-            }
-          : { gap: w < 980 ? 13 : w < 1100 ? 16 : w < 1190 ? 20 : 29, height: '100%' },
+        { height: inline ? '100%' : layout.height },
+        mobile && { borderTopWidth: 1, borderTopColor: line },
       ]}
     >
-      {(Object.keys(routes) as Tab[]).map((t) => {
-        const I = routes[t],
-          active = t === tab,
-          c = active ? accent : muted
-        return (
-          <Tap
-            key={t}
-            selected={active}
-            on={() => go(t)}
-            label={t}
-            style={[
-              center,
-              {
-                flexDirection: mobile && !across ? 'column' : 'row',
-                gap: across ? 6 : mobile ? 4 : 8,
-                flex: mobile ? 1 : undefined,
-                height: '100%',
-                paddingHorizontal: 2,
-              },
-            ]}
-          >
-            <I
-              size={mobile && !across ? 21 : 19}
-              color={c}
-              strokeWidth={active ? 2 : 1.75}
-              fill={active && t === 'Saved' ? accent : 'none'}
-            />
-            <T color={c} size={across ? 13 : mobile ? (w < 365 ? 11.5 : 12) : 15} f={active ? 's' : 'm'}>
-              {t}
-            </T>
-            {active && (
-              <View
-                style={{
-                  position: 'absolute',
-                  height: 2.5,
-                  borderRadius: 2,
-                  backgroundColor: accent,
-                  ...(mobile
-                    ? { top: -1, width: 32, alignSelf: 'center' }
-                    : { bottom: 0, left: 0, right: 0 }),
-                }}
-              />
-            )}
-          </Tap>
-        )
-      })}
+      {groups.map((group) => (
+        <View key={group[0]} style={[row, { flex: 1, gap: inline ? tabGap(width) : 0 }]}>
+          {group.map((t) => {
+            const I = routes[t],
+              active = t === tab,
+              c = active ? accent : muted
+            return (
+              <Tap
+                key={t}
+                selected={active}
+                on={() => go(t)}
+                label={t}
+                style={[
+                  center,
+                  {
+                    flexDirection: stacked ? 'column' : 'row',
+                    gap: inline ? 8 : stacked ? 4 : 6,
+                    flexGrow: inline ? 0 : 1,
+                    flexBasis: inline || !layout.equal ? 'auto' : 0,
+                    height: '100%',
+                    paddingHorizontal: 2,
+                  },
+                ]}
+              >
+                {(inline || layout.icons) && (
+                  <I
+                    size={stacked ? 21 : 19}
+                    color={c}
+                    strokeWidth={active ? 2 : 1.75}
+                    fill={active && t === 'Saved' ? accent : 'none'}
+                  />
+                )}
+                <T color={c} size={layout.size} f={active ? 's' : 'm'}>
+                  {t}
+                </T>
+                {active && (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      height: 2.5,
+                      borderRadius: 2,
+                      backgroundColor: accent,
+                      ...(mobile ? { top: -1 } : { bottom: 0 }),
+                      ...(inline ? { left: 0, right: 0 } : { width: 32, alignSelf: 'center' }),
+                    }}
+                  />
+                )}
+              </Tap>
+            )
+          })}
+        </View>
+      ))}
     </View>
   )
 }
 
 type HeaderProps = Navigation & {
-  frame: ViewStyle
+  frame: ViewStyle & { maxWidth: number; paddingHorizontal: number }
   name?: string
   account: Account
   home: () => void
@@ -94,51 +105,53 @@ type HeaderProps = Navigation & {
 }
 
 export function Header({ mobile, frame, tab, go, name, account, home, profile, add }: HeaderProps) {
-  const { width: w, height: h } = useWindowDimensions()
+  const { width, height, fontScale } = useWindowDimensions()
+  const safe = useSafeAreaInsets()
   const guest = account.kind === 'demo'
-  const compact = w < 555
-  const addIconOnly = guest && compact
-  const wordmarkWidth = w < 600 ? Math.max(108, Math.min(156, w - 204)) : w < 1100 ? 160 : 184
+  const room = Math.min(width - safe.left - safe.right, frame.maxWidth) - 2 * frame.paddingHorizontal
+  const layout = headerLayout(width, room, fontScale, mobile, guest)
+  const inline = !mobile && !layout.separate
+  const minHeight = height < 510 ? 54 : inline ? 76 : 64
   return (
     <View style={{ borderBottomWidth: 1, borderColor: line }}>
-      <View style={[frame, spread, { height: h < 510 ? 54 : mobile ? 64 : 76 }]}>
+      <View style={[frame, spread, inline ? { height: minHeight } : { minHeight, paddingVertical: 5 }]}>
         <View
           style={
-            mobile
-              ? {}
-              : { flexGrow: 1, flexBasis: 'auto', minWidth: wordmarkWidth, alignItems: 'flex-start' }
+            inline && {
+              flexGrow: 1,
+              flexBasis: 'auto',
+              minWidth: layout.wordmarkWidth,
+              alignItems: 'flex-start',
+            }
           }
         >
           <Tap label="AskCloset home" on={home} style={[center, { minHeight: 44 }]}>
-            <Brand width={wordmarkWidth} />
+            <Brand width={layout.wordmarkWidth} />
           </Tap>
         </View>
-        {!mobile && <TabBar tab={tab} go={go} mobile={false} />}
+        {inline && <TabBar tab={tab} go={go} mobile={false} />}
         <View
           style={[
             row,
             {
               flexGrow: 1,
-              flexBasis: mobile ? 0 : 'auto',
+              flexBasis: inline ? 'auto' : 0,
               justifyContent: 'flex-end',
-              gap: w < 380 ? 7 : w < 1100 ? 11 : 18,
+              gap: layout.gap,
             },
           ]}
         >
           {guest && (
-            <Tap
-              label="Sign in"
-              on={account.signIn}
-              style={[row, { minHeight: 44, paddingHorizontal: 3 }]}
-            >
-              <T f="s" color={accent} size={compact ? 14 : 15}>
+            <Tap label="Sign in" on={account.signIn} style={[row, { minHeight: 44, padding: 3 }]}>
+              <T f="s" color={accent} size={layout.compact ? 14 : 15}>
                 {Platform.OS !== 'web' ? 'Guest' : 'Sign in'}
               </T>
             </Tap>
           )}
-          {addIconOnly && tab === 'Shopping' ? null : addIconOnly || (!mobile && w < 1190 && guest) ? (
+          {guest && layout.compact && tab === 'Shopping' ? null : layout.iconOnly ? (
             <Tap
               label="Add item"
+              hitSlop={2}
               on={add}
               style={[center, { backgroundColor: '#292134', width: 40, height: 40, borderRadius: 20 }]}
             >
@@ -150,8 +163,8 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
               label="Add item"
               on={add}
               style={{
-                height: mobile ? 40 : 44,
-                paddingHorizontal: w < 380 ? 9 : mobile ? 14 : 19,
+                height: mobile && Platform.OS === 'web' ? 40 : 44,
+                paddingHorizontal: layout.padding,
                 borderRadius: 30,
                 gap: 6,
               }}
@@ -159,12 +172,13 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
           )}
           <Tap
             label="Profile and preferences"
+            hitSlop={mobile ? 2 : 0}
             on={profile}
             style={[
               center,
               {
-                width: mobile ? 40 : 44,
-                height: mobile ? 40 : 44,
+                width: layout.profile,
+                height: layout.profile,
                 borderRadius: 50,
                 overflow: 'hidden',
                 backgroundColor: lilac,
@@ -172,8 +186,12 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             ]}
           >
             {name?.trim() ? (
-              <T color={accent} f="s" size={mobile ? 16 : 18}>
-                {Array.from(name.trim())[0]?.toLocaleUpperCase()}
+              <T
+                color={accent}
+                f="s"
+                size={Math.min(mobile ? 16 : 18, (layout.profile - 4) / (1.4 * fontScale))}
+              >
+                {Array.from(name.trim().toLocaleUpperCase())[0]}
               </T>
             ) : (
               <UserRound color={accent} strokeWidth={1.8} size={mobile ? 18 : 21} />
@@ -181,6 +199,11 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
           </Tap>
         </View>
       </View>
+      {layout.separate && (
+        <View style={frame}>
+          <TabBar tab={tab} go={go} mobile={false} room={room} />
+        </View>
+      )}
     </View>
   )
 }
