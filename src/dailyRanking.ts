@@ -1,3 +1,5 @@
+import { highHeels, isBoot, isRainBoot, isWinterBoot, openShoes } from './footwear.ts'
+export { highHeels, isBoot, isRainBoot, isWinterBoot, openShoes } from './footwear.ts'
 import { knownFabric } from './fabric.ts'
 import { bundledTop as bundled } from './outfitBase.ts'
 import { wearStats, rotationBias } from './wear.ts'
@@ -54,18 +56,7 @@ function taste(data: Data, available: Map<string, Piece>) {
 
 const rainLayer = /\b(?:rain ?coats?|rain ?jackets?|trench|shells?|waterproof|water[ -]resistant)\b/i
 const winterLayer = /\b(?:puffers?|parkas?|(?:down|winter|ski|insulated)[ -](?:coats?|jackets?))\b/i
-const boots = /\b(?:(?:snow|rain)?boots?|booties|wellies)\b/i
-const winterBoots = /\b(?:snow|winter|insulated)[ -]?boots?\b/i
-const rainBoots = /\b(?:(?:rain|rubber)[ -]?boots?|wellies)\b/i
 const tee = /\b(?:tee|t[ ‐‑-]?shirt)\b/i
-// Share the garment cues with the notes. Warmth and grip still need
-// checking in person, even for an item called a winter coat or snow boot.
-export const openShoes = /\b(?:sandals?|slippers?|slides?|flip[ -]?flops?|open[ -]?toed?)\b/i
-export const highHeels = /\b(?:heels?|heeled|stilettos?|pumps)\b/i
-export const isWinterBoot = (p: Piece) => p.category === 'Shoes' && winterBoots.test(p.name)
-export const isRainBoot = (p: Piece) => p.category === 'Shoes' && rainBoots.test(p.name)
-export const isBoot = (p: Piece) =>
-  p.category === 'Shoes' && (boots.test(p.name) || isWinterBoot(p) || isRainBoot(p))
 export const warmCoat = (p: Piece) =>
   p.category === 'Outerwear' &&
   (winterLayer.test(p.name) ||

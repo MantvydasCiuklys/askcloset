@@ -1,3 +1,4 @@
+import { shoeDifference } from './footwear.ts'
 import { visualMatch } from './appearance.ts'
 import { sameColor, sameTypeAndColor } from './purchase.ts'
 import { isPersonal, type Piece } from './stylist.ts'
@@ -12,7 +13,7 @@ export function purchaseMatch(candidate: Piece, wardrobe: Piece[]): Piece | unde
     let best: Piece | undefined
     let highest = 0
     for (const p of others) {
-      if (!p.photo) continue
+      if (!p.photo || shoeDifference(candidate, p)) continue
       const { similarity, detailed } = visualMatch(candidate, p)
       if (similarity >= (detailed ? 0.995 : 0.999) && similarity > highest) {
         highest = similarity
@@ -27,7 +28,8 @@ export function purchaseMatch(candidate: Piece, wardrobe: Piece[]): Piece | unde
         !p.photo &&
         p.template === candidate.template &&
         p.category === candidate.category &&
-        sameColor(p, candidate),
+        sameColor(p, candidate) &&
+        !shoeDifference(candidate, p),
     )
     if (same) return same
   }

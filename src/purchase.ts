@@ -1,3 +1,4 @@
+import { shoeDifference, shoeCheck } from './footwear.ts'
 import { hasOutfitBase, bundledTop, completeOutfit } from './outfitBase.ts'
 import { knownFabric } from './fabric.ts'
 import { wearStats } from './wear.ts'
@@ -119,7 +120,7 @@ const kindNames: Record<Category, RegExp[]> = {
   ],
   Shoes: [
     /sneaker|trainer|running shoes/,
-    /boot/,
+    /boot|wellies|wellingtons?/,
     /loafer/,
     /sandal|flip[- ]?flop|slides/,
     /heels?|slingback|pumps|stiletto/,
@@ -163,7 +164,7 @@ export function sameType(a: Piece, b: Piece) {
   return a.category === b.category && first >= 0 && first === kind(b)
 }
 export function sameTypeAndColor(a: Piece, b: Piece) {
-  return sameColor(a, b) && sameType(a, b)
+  return sameColor(a, b) && sameType(a, b) && !shoeDifference(a, b)
 }
 const illustrated = (p: Piece) => !!p.template && !p.photo
 
@@ -181,6 +182,8 @@ const shape: Partial<Record<Category, RegExp[][]>> = {
 }
 function detailDifference(a: Piece, b: Piece) {
   if (a.category !== b.category) return
+  const footwear = shoeDifference(a, b)
+  if (footwear) return footwear
   const first = namedPattern(a)
   const second = first && namedPattern(b)
   if (second && first !== second) return 'print'
@@ -267,7 +270,7 @@ export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
       // a visually similar piece with a different function.
       let priority = type ? (color ? 2 : 1) : 0
       if (comparable) priority = type && color ? 4 : 3
-      if (sim >= 0.98) priority = 5
+      if (sim >= 0.98 && !shoeDifference(candidate, piece)) priority = 5
       // Fine-grained comparisons should still find a back view when a label
       // is slightly wrong. The swap decision below requires a compatible role.
       const score =
@@ -494,6 +497,7 @@ function fitsInPlace(piece: Piece, rest: Piece[]) {
 function samePiece(a: Piece, b: Piece) {
   if (a.category !== b.category) return false
   if (a.id === b.id || (a.photo && a.photo === b.photo)) return true
+  if (shoeDifference(a, b)) return false
   if (illustrated(a) || illustrated(b)) return sameTypeAndColor(a, b) && !detailDifference(a, b)
   const { similarity: visual, detailed } = visualMatch(a, b)
   if (visual >= 0.995) return true
@@ -794,17 +798,20 @@ function decide(
     const note =
       (piece.laundry ? ' It’s in the laundry.' : '') +
       (alternative && alternative !== piece ? ' Try your ' + garment(alternative) + ' instead.' : '')
-    const explanation = mismatch
-      ? 'The ' + mismatch + ' differs from your ' + name + '. Check the details before deciding.'
-      : conflict
-        ? 'The photo looks like your ' +
-          name +
-          ', but the labels differ. Check the details before deciding.'
-        : back
-          ? 'Compare the front with your ' + name + ' before deciding.'
-          : shift
-            ? 'The store photo looks ' + shift + '. Compare the shades in daylight.'
-            : 'Compare ' + pronoun + ' with your ' + name + ' before buying.'
+    const check = shoeCheck(mismatch)
+    const explanation = check
+      ? 'The photo resembles your ' + name + '. ' + check
+      : mismatch
+        ? 'The ' + mismatch + ' differs from your ' + name + '. Check the details before deciding.'
+        : conflict
+          ? 'The photo looks like your ' +
+            name +
+            ', but the labels differ. Check the details before deciding.'
+          : back
+            ? 'Compare the front with your ' + name + ' before deciding.'
+            : shift
+              ? 'The store photo looks ' + shift + '. Compare the shades in daylight.'
+              : 'Compare ' + pronoun + ' with your ' + name + ' before buying.'
     return answer(
       conflict || back || shift || !replaces ? 'Think twice' : 'Probably skip',
       back ? 'The back looks similar.' : 'There’s a very close visual match.',
@@ -832,6 +839,34 @@ function decide(
     )
   }
   const count = coverage.complete
+  if (!best && candidate.category === 'Shoes') {
+    const other = comparisons.find((c) => c.sameKind && !c.piece.laundry)
+    const check = other && shoeCheck(shoeDifference(candidate, other.piece))
+    if (other && check) {
+      return answer(
+        count ? 'Think twice' : missing,
+        'These pairs serve different needs.',
+        'Compare with your ' + garment(other.piece) + '. ' + check,
+      )
+    }
+  }
+  // A piece can complete an outfit without verifying what it is made of.
+  // Keep that distinction in the headline when the shopper asks about fabric.
+  if (best && covered && focus !== 'color' && !buttons && material && !knownFabric(best.piece).trim()) {
+    return answer(
+      count < 2 ? missing : 'Think twice',
+      'Check the material first.',
+      'Your ' +
+        garment(best.piece) +
+        ' could work in ' +
+        (covered === 1 ? 'one look' : covered + ' looks') +
+        '. Check ' +
+        (pronoun === 'them' ? 'their' : 'its') +
+        ' label for ' +
+        material +
+        '.',
+    )
+  }
   if (count < 2) {
     const listed = comparisons.find(({ piece, hue, sameKind }) => !piece.laundry && hue && sameKind)
     if (listed) {
