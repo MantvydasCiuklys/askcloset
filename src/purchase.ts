@@ -1,3 +1,4 @@
+import { hasOutfitBase, bundledTop, completeOutfit } from './outfitBase.ts'
 import { knownFabric } from './fabric.ts'
 import { wearStats } from './wear.ts'
 import { features, namedPattern, shadeShift, visualMatch } from './appearance.ts'
@@ -321,7 +322,6 @@ const pairable: Record<Category, Category[]> = {
   Bags: ['Tops', 'Bottoms', 'Shoes', 'Dresses', 'Outerwear', 'Accessories'],
   Accessories: ['Tops', 'Bottoms', 'Shoes', 'Dresses', 'Outerwear', 'Bags'],
 }
-const bundledTop = (p: Piece) => p.id === 'suede' && !p.photo && !p.template
 function compatible(a: Piece, b: Piece) {
   if (a.id === b.id || (a.photo && a.photo === b.photo)) return false
   // The sample suede jacket has a tee in its photo. It occupies both slots.
@@ -485,14 +485,6 @@ function tipFor(candidate: Piece, rest: Piece[], occasion: Occasion) {
     '.'
   )
 }
-function hasOutfitBase(items: Piece[]) {
-  return (
-    items.some((p) => p.category === 'Dresses') ||
-    (items.some((p) => p.category === 'Tops' || bundledTop(p)) &&
-      items.some((p) => p.category === 'Bottoms'))
-  )
-}
-
 function fitsInPlace(piece: Piece, rest: Piece[]) {
   return hasOutfitBase([piece, ...rest]) && rest.every((p) => compatible(piece, p))
 }
@@ -674,7 +666,7 @@ function ideasFor(
 function measureCoverage(ideas: Idea[], alternativesFor: (idea: Idea) => Piece[]) {
   const rows = ideas.map((idea) => ({
     idea,
-    complete: hasOutfitBase(idea.items) && idea.items.some((p) => p.category === 'Shoes'),
+    complete: completeOutfit(idea.items),
     alternatives: alternativesFor(idea),
   }))
   const complete = rows.filter((row) => row.complete).length

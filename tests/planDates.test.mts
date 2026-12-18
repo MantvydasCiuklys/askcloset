@@ -1,0 +1,44 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { dayLabel, daysFrom, initialPlanDate, swapLocks, targetStatus } from '../src/planDates.ts'
+import type { Look } from '../src/stylist.ts'
+
+const outfit: Look = {
+  ids: ['tee', 'pants', 'shoes'],
+  title: 'Classic',
+  occasion: 'Everyday',
+  story: '',
+}
+const other = { ...outfit, ids: ['dress', 'shoes'] }
+const plan = { '2026-12-30': outfit, '2026-12-31': other }
+
+test('planning another day skips occupied dates and crosses the year in local time', () => {
+  assert.equal(initialPlanDate(plan, outfit, '2026-12-29'), '2026-12-29')
+  assert.equal(initialPlanDate(plan, outfit, '2026-12-29', '2026-12-30'), '2027-01-01')
+  assert.equal(initialPlanDate(plan, outfit, '2026-12-30'), '2027-01-01')
+  assert.equal(initialPlanDate(plan, outfit, '2027-02-01', '2026-12-30'), '2027-02-01')
+  assert.equal(dayLabel('2027-01-01'), 'Fri, Jan 1')
+  assert.deepEqual(daysFrom('2027-03-27', 3), ['2027-03-27', '2027-03-28', '2027-03-29'])
+})
+
+test('browsing to another month suspends confirmation until a visible day is picked', () => {
+  assert.equal(targetStatus(plan, outfit, '2026-12-31', '2027-01'), 'choose')
+  assert.equal(targetStatus(plan, outfit, '2026-12-30', '2026-12'), 'same')
+  assert.equal(targetStatus(plan, outfit, '2026-12-31', '2026-12'), 'replace')
+  assert.equal(targetStatus(plan, outfit, '2027-01-02', '2027-01'), 'open')
+})
+
+test('pins and locks follow only the swapped garment without importing unrelated constraints', () => {
+  assert.deepEqual(swapLocks(outfit, 'shoes', 'boots', 'tee', ['pants', 'dress']), {
+    fixed: 'tee',
+    kept: ['pants'],
+  })
+  assert.deepEqual(swapLocks(outfit, 'tee', 'shirt', 'tee', ['pants']), {
+    fixed: 'shirt',
+    kept: ['pants'],
+  })
+  assert.deepEqual(swapLocks(outfit, 'pants', 'jeans', 'dress', ['tee', 'pants']), {
+    fixed: undefined,
+    kept: ['tee', 'jeans'],
+  })
+})

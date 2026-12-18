@@ -1,3 +1,4 @@
+import { completeOutfit } from './outfitBase.ts'
 import type { Data, Look, Piece, Wear } from './stylist.ts'
 
 export function wearKey(w: Wear) {
@@ -29,9 +30,7 @@ export function compactWears(history: Data['worn'], keep: (id: string) => boolea
 // should open the full outfit editor where it can be saved or planned.
 export function wearStatus(items: readonly Piece[]) {
   if (items.some((item) => item.laundry)) return 'laundry'
-  const categories = new Set(items.map((item) => item.category))
-  const dressed = categories.has('Dresses') || (categories.has('Tops') && categories.has('Bottoms'))
-  return dressed && categories.has('Shoes') ? 'ready' : 'partial'
+  return completeOutfit(items) ? 'ready' : 'partial'
 }
 
 // Wear dates are local calendar days. Never subtract 24 hours from the

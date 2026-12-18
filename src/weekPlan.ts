@@ -1,3 +1,4 @@
+import { bundledTop as bundled } from './outfitBase.ts'
 import { outfitSignature, weatherFit } from './dailyRanking.ts'
 import {
   isPersonal,
@@ -45,8 +46,6 @@ type Slot = { day: WeekDay; choices: Choice[]; selected?: Choice; restored?: boo
 // Use a calendar day number so adjacency works across DST and month boundaries.
 const dayNumber = (date: string) => Date.parse(date + 'T00:00:00Z') / 86400000
 const noPins = new Set<string>()
-// The sample suede jacket comes with a tee.
-const bundled = (p: Piece) => p.id === 'suede' && !isPersonal(p)
 const upper = (p: Piece) => p.category === 'Tops' || p.category === 'Dresses' || bundled(p)
 
 function resolve(look: Look, date: number, clean: Map<string, Piece>): Choice | undefined {
