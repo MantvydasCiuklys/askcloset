@@ -7,6 +7,8 @@ from uuid import UUID
 
 from playwright.sync_api import expect, sync_playwright
 
+from photo_analysis import analyze
+
 
 def store_screenshots(browser):
     """Keep the same product coordinates in a two-piece and a single-piece store screenshot."""
@@ -56,30 +58,10 @@ def run(browser, width, pair, store):
     def tap(name):
         page.get_by_role("button", name=name, exact=True).last.click()
 
-    def analyze(action):
-        # Chromium can discard the DevTools copy of a large analysis response
-        # even when both cutouts rendered. Forward the real POST once and inspect
-        # the same response we give the page, without asking Chromium for it again.
-        response = None
-
-        def forward(route):
-            nonlocal response
-            response = route.fetch(max_redirects=0, timeout=60000)
-            route.fulfill(response=response)
-
-        page.route("**/api/analyze", forward, times=1)
-        with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as found:
-            action()
-        assert found.value.ok and response is not None
-        try:
-            return found.value.request, response.json()
-        finally:
-            response.dispose()
-
     def upload(photo):
         with page.expect_file_chooser() as picker:
             tap("Upload photo")
-        request, result = analyze(lambda: picker.value.set_files(photo))
+        request, result = analyze(page, lambda: picker.value.set_files(photo))
         assert request.post_data_json["mode"] == "auto"
         return result
 
@@ -157,7 +139,7 @@ def run(browser, width, pair, store):
         assert abs(selection["height"] / original["height"] - .8) < .02, selection
         shot("selection")
         # The new cutout should retain the shopper's own label.
-        _, result = analyze(lambda: tap("Reanalyze crop"))
+        _, result = analyze(page, lambda: tap("Reanalyze crop"))
         assert result["name"] == "Blue jeans"
         expect(name).to_have_value("Keep my edit")
         expect(page.get_by_role("button", name="Undo crop", exact=True)).to_be_enabled()

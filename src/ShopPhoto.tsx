@@ -4,7 +4,6 @@ import {
   Box,
   ChevronRight,
   Crop,
-  Layers,
   Pencil,
   Plus,
   X,
@@ -224,21 +223,8 @@ type QuickProps = {
   hasCategory: boolean
   addCategory?: Category
   show: (part: 'pairs' | 'similar' | 'breakdown' | 'compare') => void
-  scope: React.ReactNode
-  save?: React.ReactNode
-  choose?: () => void
 }
-export function QuickMatches({
-  similar,
-  pairs,
-  looks,
-  hasCategory,
-  addCategory,
-  show,
-  scope,
-  choose,
-  save,
-}: QuickProps) {
+export function QuickMatches({ similar, pairs, looks, hasCategory, addCategory, show }: QuickProps) {
   const { width: w } = useWindowDimensions()
   const small = w < 640
   const stats = [
@@ -262,69 +248,54 @@ export function QuickMatches({
     },
   ] as const
   return (
-    <View style={{ gap: small ? 4 : 8, marginBottom: small ? 13 : 18 }}>
-      <View style={[spread, { flexWrap: 'wrap', gap: 6 }]}>
-        {choose ? (
-          <Tap
-            label="Pick another piece from this photo"
-            on={choose}
-            style={[row, { gap: 5, minHeight: 36 }]}
-          >
-            <Layers color={accent} size={16} />
-            <T size={small ? 13 : 14} color={accent} f="s">
-              Other pieces
+    <View
+      style={[row, { borderRadius: 15, backgroundColor: '#f6f3fc', paddingVertical: small ? 1 : 2 }]}
+    >
+      {stats.map(({ count, title, action, label }, i) => {
+        const add = action === 'compare'
+        const active = !!count || action === 'breakdown' || add
+        const content = (
+          <>
+            {add ? (
+              <Plus color={accent} size={small ? 15 : 18} />
+            ) : (
+              <T color={count ? accent : muted} f="s" size={small ? 17 : 20}>
+                {count ?? '—'}
+              </T>
+            )}
+            <T color={add ? accent : ink} f={add ? 's' : 'm'} size={small ? 12 : 15}>
+              {title}
             </T>
+            {active && !add && w >= 380 && <ChevronRight color={accent} size={small ? 13 : 16} />}
+          </>
+        )
+        const style = [
+          row,
+          center,
+          {
+            flex: 1,
+            minHeight: 44,
+            gap: w < 380 ? 4 : 7,
+            borderLeftWidth: i ? 1 : 0,
+            borderColor: '#e2daee',
+          },
+        ]
+        return active ? (
+          <Tap
+            key={action}
+            label={add ? 'Compare, ' + label : (count ?? 0) + ' ' + title}
+            hint={label}
+            on={() => show(action)}
+            style={style}
+          >
+            {content}
           </Tap>
         ) : (
-          (save ?? (
-            <T size={small ? 13 : 15} f="s">
-              Wardrobe check
-            </T>
-          ))
-        )}
-        {scope}
-      </View>
-      <View style={[row, { borderRadius: 15, backgroundColor: '#f6f3fc', paddingVertical: 6 }]}>
-        {stats.map(({ count, title, action, label }, i) => {
-          const add = action === 'compare'
-          const active = !!count || action === 'breakdown' || add
-          const content = (
-            <>
-              {add ? (
-                <Plus color={accent} size={small ? 15 : 18} />
-              ) : (
-                <T color={count ? accent : muted} f="s" size={small ? 17 : 20}>
-                  {count ?? '—'}
-                </T>
-              )}
-              <T color={add ? accent : ink} f={add ? 's' : 'm'} size={small ? 12 : 15}>
-                {title}
-              </T>
-              {active && !add && w >= 380 && <ChevronRight color={accent} size={small ? 13 : 16} />}
-            </>
-          )
-          const style = [
-            row,
-            center,
-            {
-              flex: 1,
-              minHeight: small ? 36 : 42,
-              gap: w < 380 ? 4 : 7,
-              borderLeftWidth: i ? 1 : 0,
-              borderColor: '#e2daee',
-            },
-          ]
-          return active ? (
-            <Tap key={action} label={label} on={() => show(action)} style={style}>
-              {content}
-            </Tap>
-          ) : (
-            <View key={action} style={style}>
-              {content}
-            </View>
-          )
-        })}
-      </View>
+          <View key={action} style={style}>
+            {content}
+          </View>
+        )
+      })}
     </View>
   )
 }

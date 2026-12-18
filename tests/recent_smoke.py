@@ -6,6 +6,8 @@ from uuid import UUID
 
 from playwright.sync_api import expect, sync_playwright
 
+from photo_analysis import analyze
+
 
 def run(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 850})
@@ -29,13 +31,9 @@ def run(browser, width):
     def upload(asset):
         with page.expect_file_chooser() as picker:
             tap("Upload photo")
-        with page.expect_response(
-            lambda r: r.url.endswith("/api/analyze"), timeout=45000
-        ) as analysis:
-            picker.value.set_files(photos / (asset + ".webp"))
-        assert analysis.value.ok
+        _, result = analyze(page, lambda: picker.value.set_files(photos / (asset + ".webp")))
         visible("Your photo")
-        return analysis.value.json()
+        return result
 
     def empty_checks():
         expect(button("Upload photo")).to_be_visible()
