@@ -16,8 +16,14 @@ import {
 
 const day = '2026-03-19'
 const basics = basicCatalog.map((b) => basicPiece(b.template, b.color, 'my-' + b.template))
-const pick = (...templates: string[]) => basics.filter((p) => templates.includes(p.template!))
-const wardrobe = (items: Piece[] = basics) => ({ ...freshData(), firstDay: day, items })
+// A test can put shoes in laundry without changing any later fixture.
+const pick = (...templates: string[]) =>
+  basics.filter((p) => templates.includes(p.template!)).map((p) => ({ ...p }))
+const wardrobe = (items: Piece[] = basics.map((p) => ({ ...p }))) => ({
+  ...freshData(),
+  firstDay: day,
+  items,
+})
 const core = (data: Data, look: Look) =>
   keyFor({
     ids: partOf(data.items, look)
@@ -66,6 +72,25 @@ test('small closets rotate every available lead before cycling and collapse dupl
   assert.ok(
     locked.every((look) => ['my-tee', 'my-jeans', 'my-sneakers'].every((id) => look.ids.includes(id))),
   )
+})
+
+test('a partially filled final page wraps only after every outfit has had a turn', () => {
+  const [shoe] = pick('sneakers')
+  const shoes = Array.from({ length: 12 }, (_, i) => ({
+    ...shoe,
+    id: 'shoe' + i,
+    template: undefined,
+    photo: 'shoe-' + i,
+  }))
+  for (const size of [4, 5, 6, 9, 10, 11, 12]) {
+    const data = wardrobe([...pick('tee', 'jeans'), ...shoes.slice(0, size)])
+    const page = (round: number) => recommend(data, 'Any style', undefined, round, day)
+    const pages = Array.from({ length: size }, (_, i) => page(i))
+    assert.ok(pages.every((looks) => looks.length === Math.min(size, 5)))
+    assert.equal(new Set(pages.map((looks) => keyFor(looks[0]))).size, size)
+    assert.equal(new Set(pages.flat().slice(0, size).map(keyFor)).size, size)
+    assert.deepEqual(page(size), pages[0])
+  }
 })
 
 test('pins and keeps are hard constraints with explicit demo scope and no mixing', () => {
@@ -326,4 +351,105 @@ test('a travel week respects booked days, laundry and day-specific weather', () 
   assert.ok(evening.look && !evening.pieces.some((p) => p.category === 'Outerwear'))
   assert.ok(!week.packed.some((p) => p.laundry))
   assert.deepEqual(data, before)
+})
+
+test('snow picks favor winter shoes and outerwear over dressier pieces, with honest sparse and locked fallbacks', () => {
+  const parka: Piece = { ...pick('utility')[0], name: 'Winter parka', id: 'parka' }
+  const boots: Piece = { ...pick('boots')[0], name: 'Snow boots', id: 'winter' }
+  const heels: Piece = { ...boots, name: 'Heeled ankle boots', id: 'heeled', style: 'Elegant' }
+  const data: Data = {
+    ...wardrobe([...pick('tee', 'jeans', 'sneakers', 'blazer', 'boots'), parka, boots, heels]),
+    occasion: 'Evening',
+    weather: { temp: -12, condition: 'Snowy' },
+  }
+  const suggest = (pin?: string) => recommend(data, 'Elegant', pin, 0, day)
+  const practical = suggest()
+  assert.ok(
+    practical.length && practical.every((l) => l.ids.includes('winter') && l.ids.includes('parka')),
+  )
+  const locked = suggest('heeled')[0]
+  assert.ok(locked.ids.includes('heeled'))
+  assert.match(locked.story, /boots indoors/)
+  parka.laundry = true
+  const thin = suggest()[0]
+  assert.ok(thin.ids.includes('my-blazer') && !thin.ids.includes('parka'))
+  assert.match(thin.story, /too light for snow/)
+  data.items = pick('tee', 'jeans', 'sneakers')
+  const sparse = suggest()[0]
+  assert.deepEqual(sparse.ids, ['my-tee', 'my-jeans', 'my-sneakers'])
+  assert.match(sparse.story, /warm outer layer.*sneakers.*grip/)
+})
+
+test('a suede caution does not promote sandals for walking in snow', () => {
+  const boots = { ...pick('boots')[0], name: 'Snow boots', material: 'Suede' }
+  const sandals = { ...pick('sneakers')[0], name: 'Sandals' }
+  const data: Data = {
+    ...wardrobe([...pick('tee', 'jeans'), boots, sandals]),
+    weather: { temp: -16, condition: 'Snowy' },
+  }
+  const [look] = recommend(data, 'Any style', undefined, 0, day)
+  assert.ok(look.ids.includes(boots.id))
+  assert.match(look.story, /warm outer layer.*boots.*suede/)
+  const [kept] = recommend(data, 'Any style', sandals.id, 0, day)
+  assert.ok(kept.ids.includes(sandals.id))
+  assert.match(kept.story, /sandals indoors/)
+})
+
+test('rain boots in mild rain and lighter options in extreme heat win ahead of less suitable favorites', () => {
+  const rain: Piece = { ...pick('boots')[0], name: 'Rain boots', id: 'rain' }
+  const coat: Piece = { ...pick('utility')[0], name: 'Down jacket', id: 'coat' }
+  const data: Data = {
+    ...wardrobe([...pick('tee', 'shirt', 'jeans', 'sneakers', 'loafers', 'boots', 'knit'), rain, coat]),
+    occasion: 'Work',
+    weather: { temp: 12, condition: 'Rainy' },
+  }
+  const suggest = (pin?: string) => recommend(data, 'Classic', pin, 0, day)
+  assert.ok(suggest()[0].ids.includes('rain'))
+  data.weather = { temp: 36, condition: 'Sunny' }
+  for (const look of suggest()) {
+    assert.ok(!look.ids.some((id) => ['rain', 'my-boots', 'coat', 'my-knit'].includes(id)))
+  }
+  const kept = suggest('coat')[0]
+  assert.ok(kept.ids.includes('coat'))
+  assert.match(kept.story, /too warm.*lighter option/)
+  rain.name = 'Wellies'
+  assert.ok(suggest().every((look) => !look.ids.includes(rain.id)))
+  assert.match(suggest('rain')[0].story, /wellies.*too warm/)
+})
+
+test('a sample look retains its outfit but replaces generic styling advice in cold rain', () => {
+  const data = freshData()
+  data.occasion = 'Work'
+  data.weather = { temp: 4, condition: 'Rainy' }
+  const sample = ['trench', 'breton', 'pants', 'loafers', 'redbag']
+  const [look] = recommend(data, 'Classic', undefined, 0, day, sample)
+  assert.equal(keyFor(look), keyFor({ ids: sample }))
+  assert.match(look.story, /warm layer.*loafers.*wet pavement/)
+  assert.doesNotMatch(look.story, /roll the cuffs/i)
+})
+
+test('a pinned color on a travel day does not force heeled shoes', () => {
+  const red = basicPiece('tee', 'Red', 'red')
+  const flats = { ...pick('sneakers')[0], color: 'Green' }
+  const heels = { ...pick('heels')[0], name: 'Red pumps', color: 'Red' }
+  const data: Data = { ...wardrobe([...pick('pants'), red, flats, heels]), occasion: 'Travel' }
+  const options = recommend(data, 'Elegant', 'red', 0, day)
+  assert.ok(options.length && options.every((look) => look.ids.includes(flats.id)))
+})
+
+test('exact image identity compares the entire vector and keeps zero-vector photos distinct from basics', () => {
+  const vector = Array(512).fill(0)
+  vector[0] = 0.1
+  const base = pick('tee')[0]
+  const upload: Piece = { ...base, id: 'one', template: undefined, photo: 'one', visual: vector }
+  const copy = { ...upload, id: 'copy', photo: 'copy', visual: [...vector] }
+  const similar = { ...upload, id: 'similar', photo: 'similar', visual: [...vector.slice(0, -1), 0.01] }
+  const noVector = { ...upload, id: 'zero', photo: 'tee', visual: [0, 0] }
+  const data = wardrobe([...pick('jeans', 'sneakers'), base, upload, copy, similar, noVector])
+  const suggestions = recommend(data, 'Any style', undefined, 0, day)
+  const tops = suggestions.map((look) => look.ids[0])
+  assert.equal(tops.length, 4)
+  assert.ok(tops.includes('similar') && tops.includes('zero') && tops.includes(base.id))
+  assert.notEqual(tops.includes('one'), tops.includes('copy'))
+  assert.ok(recommend(data, 'Any style', 'copy', 0, day).every((look) => look.ids.includes('copy')))
 })

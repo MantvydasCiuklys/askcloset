@@ -106,3 +106,65 @@ test('compromises forced by a sparse wardrobe are clear without treating a guess
     /suede/i,
   )
 })
+
+test('cold risk precedes styling details without assuming that a jacket is insulated', () => {
+  const snow = { temp: -12, condition: 'Snowy' as const }
+  const sparse = pick('tee', 'jeans', 'sneakers')
+  const outside = styleNotes(sparse, 'Work', snow)
+  assert.equal(styleNotes(sparse, 'Everyday', snow).title, styleNotes(sparse, 'Everyday').title)
+  assert.match(outside.story, /warm outer layer.*tee/i)
+  assert.match(outside.story, /snow.*sneakers.*grip/i)
+  assert.doesNotMatch(outside.story, /cuff|waterproof|your coat/i)
+  assert.match(styleNotes(sparse, 'Evening', { temp: 3, condition: 'Cloudy' }).story, /warm outer layer/)
+  const [blazer] = pick('blazer')
+  assert.match(styleNotes([...sparse, blazer], 'Work', snow).story, /blazer may be too light for snow/)
+  const coat = { ...blazer, name: 'Wool coat', materialEstimated: true }
+  assert.match(styleNotes([...sparse, coat], 'Work', snow).story, /may be too light/)
+  const parka = { ...coat, name: 'Winter parka' }
+  const story = styleNotes([...sparse, parka], 'Travel', snow).story
+  assert.match(story, /check.*warm.*parka.*grip/i)
+  assert.doesNotMatch(story, /will keep|waterproof|weather.ready/i)
+})
+
+test('rain advice uses confirmed leather care information and still considers exposed feet', () => {
+  const rain = { temp: 11, condition: 'Rainy' as const }
+  const [shoes] = pick('loafers')
+  const base = pick('shirt', 'pants')
+  const story = (piece: Piece) => styleNotes([...base, piece], 'Work', rain).story
+  assert.match(story(shoes), /grip on wet pavement.*leather/i)
+  assert.doesNotMatch(story({ ...shoes, materialEstimated: true }), /leather/i)
+  assert.match(story({ ...shoes, name: 'Open-toed heels' }), /indoors.*grip/)
+  const jacket = { ...pick('utility')[0], material: 'Leather' }
+  assert.match(story(jacket), /care label.*leather jacket/)
+  assert.match(styleNotes([...base, jacket, ...pick('heels')], 'Work', rain).story, /heels indoors/)
+})
+
+test('very hot days flag a heavy fallback without treating estimated fabric as fact', () => {
+  const hot = { temp: 37, condition: 'Sunny' as const }
+  const [coat] = pick('utility')
+  const story = (piece: Piece) =>
+    styleNotes(
+      [...pick('tee', 'pants', 'sneakers').map((p) => ({ ...p, material: '' })), piece],
+      'Travel',
+      hot,
+    ).story
+  assert.match(story({ ...coat, name: 'Puffer jacket' }), /too warm.*lighter option/)
+  assert.match(story({ ...coat, material: 'Leather' }), /too warm/)
+  assert.doesNotMatch(
+    story({ ...coat, material: 'Leather', materialEstimated: true }),
+    /leather|too warm/i,
+  )
+})
+
+test('the same three garments get practical occasion changes without invented accessories', () => {
+  const outfit = pick('tee', 'jeans', 'sneakers')
+  const tips = occasions.map((occasion) => styleNotes(outfit, occasion).story)
+  assert.equal(new Set(tips).size, occasions.length)
+  assert.match(styleNotes(outfit, 'Work').story, /^Tuck/)
+  assert.match(styleNotes(outfit, 'Travel').story, /walk.*sneakers.*rubbing/)
+  assert.match(styleNotes(pick('dress', 'heels'), 'Travel').story, /heels.*walking/)
+  for (const tip of tips) assert.doesNotMatch(tip, /bag|belt|earrings|coat|blazer/)
+  const separates = pick('shirt', 'pants', 'loafers')
+  assert.match(styleNotes(separates, 'Weekend').story, /untucked/)
+  assert.match(styleNotes(separates, 'Evening').story, /smooth any folds/)
+})

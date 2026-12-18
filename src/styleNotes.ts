@@ -1,4 +1,5 @@
 import { knownFabric } from './fabric.ts'
+import { heavyInHeat, highHeels, isBoot, openShoes, warmCoat } from './dailyRanking.ts'
 import type { Category, Occasion, Piece, Weather } from './stylist.ts'
 
 // Use the garment terms we recognize. Free-form names can include notes,
@@ -9,10 +10,13 @@ const terms: Record<Category, [RegExp, string]> = {
     'top',
   ],
   Bottoms: [/\b(jeans|trousers|pants|chinos|shorts|leggings|skirt|sweatpants|joggers)\b/, 'bottoms'],
-  Outerwear: [/\b(blazer|trench coat|trench|bomber|jacket|coat|parka|raincoat)\b/, 'outer layer'],
+  Outerwear: [
+    /\b(blazer|trench coat|trench|bomber|jacket|coat|parka|raincoat|puffer|shell|windbreaker)\b/,
+    'outer layer',
+  ],
   Dresses: [/\b(dress|jumpsuit)\b/, 'one-piece'],
   Shoes: [
-    /\b(sneakers|trainers|heels|boots|loafers|sandals|slides|slippers|flip[ -]?flops|flats|pumps)\b/,
+    /\b(sneakers|trainers|heels|boots|booties|loafers|sandals|slides|slippers|flip[ -]?flops|flats|pumps|stilettos|wellies)\b/,
     'shoes',
   ],
   Bags: [/\b(tote|backpack|handbag|clutch)\b/, 'bag'],
@@ -24,7 +28,12 @@ const shades =
 function describe(p: Piece) {
   const [pattern, fallback] = terms[p.category]
   const term = p.name.toLowerCase().match(pattern)?.[0] ?? fallback
-  const noun = /^t[ ‐‑-]?shirt$/.test(term) ? 'T-shirt' : term
+  const heeled = p.category === 'Shoes' && highHeels.test(p.name)
+  const noun = /^t[ ‐‑-]?shirt$/.test(term)
+    ? 'T-shirt'
+    : heeled && term === 'boots'
+      ? 'heeled boots'
+      : term
   const color = p.color.trim().toLowerCase()
   const shade = shades.test(color) ? color : ''
   const fabric = knownFabric(p).trim().toLowerCase()
@@ -35,7 +44,11 @@ function describe(p: Piece) {
     buttons: p.buttonFront,
     cropped: /\bcrop(ped)?\b/i.test(p.name),
     delicate: fabric === 'suede' || fabric === 'silk' ? fabric : '',
-    open: /^(sandals|slides|slippers|flip)/.test(term) || /\bopen[ -]?toed?\b/i.test(p.name),
+    leather: fabric === 'leather',
+    open: p.category === 'Shoes' && openShoes.test(p.name),
+    heeled,
+    winter: warmCoat(p),
+    piece: p,
   }
 }
 
@@ -77,50 +90,93 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
     if (full.length <= 26) outfit = full
     else if (short.length <= 26) outfit = short
   }
-  const note = (story: string, heading = title) => ({ title: heading, story })
-  const wet = weather?.condition === 'Rainy' || weather?.condition === 'Snowy'
+  // Worn can reconstruct an outfit without the original forecast. Start
+  // with the same garment pair so a change of weather keeps it recognizable.
+  const note = (story: string, heading = outfit) => ({ title: heading, story })
+  const snow = weather?.condition === 'Snowy'
+  const wet = weather?.condition === 'Rainy' || snow
+  const delicate = wet && pieces.find((p) => p.delicate)
+  // A sparse wardrobe may have only an indoor outfit. Flag that before
+  // offering styling details, even when the user explicitly kept a piece.
+  if (weather && (snow || weather.temp <= 0 || (weather.temp < 7 && !layer?.winter))) {
+    const outside = snow ? 'snow' : wet ? 'cold rain' : 'the cold'
+    const chillyRain = !snow && wet && weather.temp > 0 && layer && base
+    let warmth: string
+    if (!layer)
+      warmth = `For ${outside}, add a warm outer layer${base ? ' over your ' + base.noun : ''}.`
+    else if (layer.winter)
+      warmth = `Check how warm the ${layer.noun} feels${base ? ' over your ' + base.noun : ''} in ${outside}.`
+    else if (chillyRain)
+      warmth = `Add a warm layer to your ${base.noun}${bottom ? ' and ' + bottom.noun : ''}.`
+    else warmth = `Your ${layer.noun} may be too light for ${outside}. Add a warm layer.`
+    if (shoes?.open || shoes?.heeled) return note(`${warmth} Keep your ${shoes.noun} indoors.`)
+    if (delicate)
+      return note(`${warmth} Keep the ${delicate.noun} dry. Water can mark ${delicate.delicate}.`)
+    if (bottom?.noun === 'shorts') return note(`${warmth} Cover your legs before heading out.`)
+    if (wet && layer?.leather) return note(`${warmth} Check the leather care label before going out.`)
+    if (wet && shoes) {
+      const grip = `Test your ${shoes.noun} for grip${chillyRain ? ' on wet pavement' : ''}.`
+      return note(`${warmth} ${grip}${shoes.leather ? ' Air-dry wet leather.' : ''}`)
+    }
+    return note(warmth)
+  }
+
+  if (weather && weather.temp >= 32) {
+    const heavy = pieces.find((p) => heavyInHeat(p.piece) || (!wet && isBoot(p.piece)))
+    if (heavy)
+      return note(
+        `Your ${heavy.label} may feel too warm. Pick a lighter option for the hottest hours if you can.`,
+      )
+    if (!wet && layer)
+      return note(`Keep your ${layer.label} off outdoors. Save it for air-conditioned spaces.`)
+    if (!wet && base && bottom?.noun === 'jeans')
+      return note(
+        `Check that your ${bottom.label} feel light enough for the heat. Wear your ${base.noun} loose.`,
+      )
+  }
 
   if (wet) {
-    const piece = pieces.find((p) => p.delicate)
-    if (piece)
+    if (shoes?.open || shoes?.heeled)
+      return note(`Keep your ${shoes.label} indoors. Choose shoes with grip for wet pavement.`)
+    if (delicate)
       return note(
-        `Save the ${piece.label} for indoors today. Moisture can mark ${piece.delicate}.`,
-        outfit,
+        `Save the ${delicate.label} for indoors today. Moisture can mark ${delicate.delicate}.`,
+      )
+    if (layer?.leather)
+      return note(
+        `Check the care label before wearing your leather ${layer.noun} in rain. Watch for slick spots on wet pavement.`,
       )
     if (shoes) {
-      const surface = weather.condition === 'Snowy' ? 'snow' : 'wet pavement'
-      if (shoes.open)
+      if (shoes.leather) {
+        const pairing = top && bottom ? `Try the ${top.noun} with ${bottom.noun}. ` : ''
+        return note(`${pairing}Check your ${shoes.label} for grip on wet pavement. Air-dry wet leather.`)
+      }
+      if (layer && weather.temp >= 25)
         return note(
-          `Keep your ${shoes.label} for indoors. Choose closed shoes with grip for ${surface}.`,
-          outfit,
+          `Carry your ${layer.noun} between showers. Check your ${shoes.label} for grip on wet pavement.`,
         )
-      const hazard = weather.condition === 'Snowy' ? 'slush' : 'puddles'
       if (dress?.noun === 'dress')
         return note(
-          `Walk a few steps in your ${shoes.label} to check that the hem of your ${dress.label} clears ${hazard}.`,
-          outfit,
+          `Walk a few steps in your ${shoes.label} to check that the hem of your ${dress.label} clears puddles.`,
         )
       if (bottom?.noun === 'jeans') {
         if (top?.buttons && top.noun === 'cardigan')
           return note(
-            `Leave the last button of your ${top.label} open. Cuff your ${bottom.label} above the ${shoes.noun} to avoid ${hazard}.`,
-            outfit,
+            `Leave the last button of your ${top.label} open. Cuff your ${bottom.label} above the ${shoes.noun} to avoid puddles.`,
           )
         const start = top
-          ? `Wear your ${top.label} with the ${bottom.label}. Cuff the hems`
+          ? `Wear your ${top.label} with the ${bottom.noun}. Cuff the hems`
           : `Cuff your ${bottom.label}`
-        return note(`${start} above your ${shoes.label} to avoid ${hazard}.`, outfit)
+        return note(`${start} above your ${shoes.label} to avoid puddles.`)
       }
       if (top && bottom)
         return note(
-          `Pair the ${top.label} with your ${bottom.noun}. Check your ${shoes.label} for grip on ${surface}.`,
-          outfit,
+          `Pair the ${top.label} with your ${bottom.noun}. Check your ${shoes.label} for grip on wet pavement.`,
         )
       const anchor = base ?? bottom ?? layer ?? bag ?? detail
       if (anchor)
         return note(
-          `Pair your ${anchor.label} with the ${shoes.label}. Check the soles for grip on ${surface}.`,
-          outfit,
+          `Pair your ${anchor.label} with the ${shoes.label}. Check the soles for grip on wet pavement.`,
         )
     }
   }
@@ -132,8 +188,7 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
   if (layer && base) {
     if (weather && weather.temp < 12)
       return note(
-        `Layer your ${layer.label} over the ${base.label} for extra warmth on the way out.`,
-        outfit,
+        `Layer your ${layer.label} over the ${base.label}. Check that it feels warm enough outdoors.`,
       )
     if (weather && weather.temp >= 25)
       return note(`Start with your ${base.label} and carry the ${layer.label} until it cools down.`)
@@ -148,6 +203,29 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
       return note(`Wear the ${layer.label} open to show your ${base.label} underneath.`)
   }
 
+  if (occasion === 'Travel' && shoes)
+    return note(
+      shoes.heeled
+        ? `Save the ${shoes.label} for arrival if you’ll be walking far.`
+        : `Take a short walk in your ${shoes.label} before the trip. Check for rubbing at the heel.`,
+    )
+  const tuckable =
+    top &&
+    bottom &&
+    !top.cropped &&
+    ['T-shirt', 'tee', 'shirt', 'blouse'].includes(top.noun) &&
+    !['leggings', 'sweatpants', 'joggers'].includes(bottom.noun)
+  if (tuckable && occasion === 'Work')
+    return note(
+      `Tuck your ${top.label} into the ${bottom.label} for a clean line at the waist.`,
+      top.shade ? capitalize(top.shade) + ' at work' : title,
+    )
+  if (tuckable && occasion === 'Date night')
+    return note(
+      `Try a loose front tuck with the ${top.label}. Let the sides drape over your ${bottom.noun}.`,
+    )
+  if (occasion === 'Weekend' && bottom?.noun === 'jeans' && shoes?.noun === 'sneakers')
+    return note(`Let the hems of your ${bottom.label} skim the tops of your ${shoes.label}.`)
   if (bag && shoes && bag.shade && bag.shade === shoes.shade)
     return note(
       base
@@ -169,7 +247,9 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
   if (top && bottom) {
     if (shoes && shoes.shade && shoes.shade === top.shade && bottom.shade && bottom.shade !== top.shade)
       return note(
-        `Wear the ${top.label} with your ${bottom.label}. Repeat the ${top.shade} in your ${shoes.noun}.`,
+        occasion === 'Evening' && tuckable
+          ? `Tuck in your ${top.label} for evening. Repeat the ${top.shade} in your ${shoes.noun}.`
+          : `Wear the ${top.label} with your ${bottom.label}. Repeat the ${top.shade} in your ${shoes.noun}.`,
       )
     if (top.buttons && top.noun === 'cardigan')
       return note(
@@ -181,16 +261,13 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
       )
     if (top.buttons && occasion !== 'Work' && ['shirt', 'blouse'].includes(top.noun))
       return note(`Wear your ${top.label} with the ${bottom.label}. Try leaving the top button undone.`)
-    if (
-      !top.cropped &&
-      ['T-shirt', 'tee', 'shirt', 'blouse'].includes(top.noun) &&
-      !['leggings', 'sweatpants'].includes(bottom.noun)
-    )
+    if (tuckable && occasion === 'Evening')
+      return note(`Tuck in the ${top.label} and smooth any folds at the waist of your ${bottom.noun}.`)
+    if (tuckable && occasion === 'Weekend')
+      return note(`Try wearing your ${top.label} untucked over the ${bottom.label} for a relaxed fit.`)
+    if (tuckable)
       return note(
-        occasion === 'Work'
-          ? `Tuck your ${top.label} into the ${bottom.label} for a clean line at the waist.`
-          : `Try a loose front tuck with the ${top.label} to show the waist of your ${bottom.label}.`,
-        occasion === 'Work' && top.shade ? capitalize(top.shade) + ' at work' : title,
+        `Try a loose front tuck with the ${top.label} to show the waist of your ${bottom.label}.`,
       )
   }
   if (bottom?.noun === 'jeans' && shoes) {
