@@ -387,6 +387,7 @@ export function Clothes({
   onLaundry,
   onOutfits,
   sample = false,
+  heading = false,
 }: {
   items: Piece[]
   onItem: (p: Piece) => void
@@ -395,6 +396,7 @@ export function Clothes({
   onLaundry?: (ids: string[], laundry: boolean) => void
   onOutfits?: () => void
   sample?: boolean
+  heading?: boolean
 }) {
   const strip = useRef<ScrollView>(null)
   const [category, select] = useState<CategoryName>('All')
@@ -510,6 +512,7 @@ export function Clothes({
         >
           <View style={[{ flexShrink: 1 }, !stacked && row, { gap: stacked ? 0 : small ? 8 : 13 }]}>
             <T
+              heading={heading}
               size={onAll ? (small ? 23 : 28) : small ? (w < 365 ? 24 : 30) : 41}
               f="h"
               style={{ flexShrink: 1 }}

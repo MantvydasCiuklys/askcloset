@@ -296,7 +296,7 @@ export function TodayHeader({
         ]}
       >
         <View style={[row, { gap: compact ? 5 : 12, flexShrink: 1 }]}>
-          <T f="h" size={greetingSize} lines={2} style={{ flexShrink: 1 }}>
+          <T f="h" heading size={greetingSize} lines={2} style={{ flexShrink: 1 }}>
             {greeting}
             {data.name ? ', ' + data.name : ''}
           </T>

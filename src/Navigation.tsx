@@ -3,6 +3,7 @@ import { Platform, View, useWindowDimensions, type ViewStyle } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ShoppingBag, Sun, Shirt, Heart, CalendarDays, Plus, UserRound } from 'lucide-react-native'
 import { Brand } from './Brand'
+import { enterPage } from './JumpLinks'
 import type { Account } from './account'
 import { headerLayout, tabGap, tabLayout } from './navigationLayout'
 import { Action, Tap, T, accent, center, line, lilac, muted, row, spread } from './ui'
@@ -32,6 +33,7 @@ export function TabBar({ tab, go, mobile, room }: Navigation & { room?: number }
   const stacked = !inline && !layout.horizontal
   return (
     <View
+      nativeID="page-navigation"
       role={Platform.OS === 'web' ? 'navigation' : undefined}
       accessibilityLabel={Platform.OS === 'web' ? 'Main navigation' : undefined}
       style={[
@@ -49,7 +51,7 @@ export function TabBar({ tab, go, mobile, room }: Navigation & { room?: number }
               <Tap
                 key={t}
                 selected={active}
-                on={() => go(t)}
+                on={() => enterPage(() => go(t))}
                 label={t}
                 style={[
                   center,
@@ -125,7 +127,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             }
           }
         >
-          <Tap label="AskCloset home" on={home} style={[center, { minHeight: 44 }]}>
+          <Tap label="AskCloset home" on={() => enterPage(home)} style={[center, { minHeight: 44 }]}>
             <Brand width={layout.wordmarkWidth} />
           </Tap>
         </View>

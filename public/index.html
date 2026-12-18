@@ -103,6 +103,29 @@
         display: flex;
         flex: 1;
       }
+      .jump {
+        position: fixed;
+        z-index: 2000;
+        left: max(12px, env(safe-area-inset-left));
+        top: max(12px, env(safe-area-inset-top));
+        padding: 13px 20px;
+        background: #281f31;
+        color: white;
+        border-radius: 14px;
+        font:
+          16px Semi,
+          system-ui,
+          sans-serif;
+        text-decoration: none;
+        transform: translateY(calc(-110% - 150px));
+      }
+      .jump:focus {
+        transform: none;
+      }
+      #page-content:focus-visible {
+        outline: 2px solid #7244b3;
+        outline-offset: -2px;
+      }
       #root:empty::before {
         content: '';
         width: 202px;

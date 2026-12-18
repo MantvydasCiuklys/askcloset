@@ -111,6 +111,7 @@ import { examples } from './purchase'
 import { startPage } from './startPage'
 
 import { Header, TabBar, type Tab } from './Navigation'
+import { JumpLinks } from './JumpLinks'
 import { useFieldVisibility } from './useFieldVisibility'
 
 type ModalName =
@@ -722,6 +723,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
+      <JumpLinks tab={tab} />
       <Header
         tab={tab}
         go={go}
@@ -738,6 +740,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       />
       <ScrollView
         ref={scroller}
+        nativeID="page-content"
+        {...(Platform.OS === 'web' && {
+          role: 'main' as const,
+          tabIndex: -1 as const,
+          accessibilityLabel: tab,
+        })}
         contentContainerStyle={{ paddingBottom: mobile ? 32 : 56 }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -1015,7 +1023,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             <View style={{ gap: 17 }}>
               {!personal.length && (
                 <View style={{ gap: 14, marginBottom: 8 }}>
-                  <T f="h" size={small ? 31 : 43}>
+                  <T f="h" heading size={small ? 31 : 43}>
                     Build your wardrobe
                   </T>
                   {account.kind === 'member' && <GuestImport data={data} onAdd={bringGuest} />}
@@ -1062,6 +1070,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               {!!collection.length && (
                 <Clothes
                   key={String(viewingSamples)}
+                  heading={!!personal.length}
                   items={collection}
                   sample={viewingSamples}
                   onLaundry={changeLaundry}
@@ -1078,7 +1087,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           {tab === 'Saved' && (
             <View style={{ gap: 22 }}>
               <View style={[spread, { gap: 12, flexWrap: 'wrap' }]}>
-                <T f="h" size={small ? 31 : 43}>
+                <T f="h" heading size={small ? 31 : 43}>
                   Saved
                 </T>
                 <View style={[row, { padding: 4, borderRadius: 24, backgroundColor: tile }]}>

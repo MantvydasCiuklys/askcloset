@@ -430,6 +430,7 @@ export function WeekPlanner({
     <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
       <View style={[spread, { gap: 8 }]}>
         <T
+          heading
           f="h"
           size={small ? (width < 365 ? 24 : 30) : width < 670 ? 35 : 43}
           style={{ flexShrink: 1 }}
