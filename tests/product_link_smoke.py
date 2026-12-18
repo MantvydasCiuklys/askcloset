@@ -40,7 +40,7 @@ def run(browser, url, w, h):
     def field(name):
         return page.get_by_label(name, exact=True).last
 
-    link = "https://shop.example/uk/knits/navy-wool-cardigan.html/p/3599?color=red"
+    link = "https://shop.example/uk/knits/navy-wool-cardigan.html/p/3599?color=red&size=M#regular"
     try:
         page.goto(url + "/?" + urlencode({"text": "Just found this " + link}))
         product = field("Product link")
@@ -110,11 +110,71 @@ def run(browser, url, w, h):
         owned = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).items.filter(p => p.template)")
         assert sorted(p["template"] for p in owned) == ["jeans", "sneakers"]
         capture("result-personal")
+
+        # Exact links offer to reopen the original check. Different sizes stay independent.
+        tap("Back to shopping")
+        tap("Check a product link")
+        product.fill(link.replace("size=M", "size=L"))
+        expect(button("Check linked item")).to_be_enabled()
+        product.fill(link)
+        expect(button("Check linked item")).to_have_count(0)
+        capture("resume-wish")
+        tap("Reopen check, Navy cardigan, On your wishlist · €39.95")
+        expect(button("Wishlisted")).to_be_visible()
+        expect(button("Compare with wishlist")).to_have_count(0)
+        tap("Skip")
+        expect(field("Price (€)")).to_have_value("39.95")
+        field("Price (€)").fill("65")
+        tap("Log skip")
+        page.wait_for_function("""() => {
+          const [entry] = JSON.parse(localStorage.getItem('demo:forma-state')).shopping
+          return entry.status === 'skipped' && entry.priceCents === 6500
+        }""")
+        assert not page.evaluate("window.attemptedSignIn")
+
+        # A fresh share after a restart should still reuse the saved ID and amount.
+        page.goto(url + "/?" + urlencode({"url": link}))
+        expect(product).to_have_value(link)
+        capture("resume-skip")
+        tap("Reopen check, Navy cardigan, Skipped · €65.00")
+        tap("Skipped")
+        expect(field("Price (€)")).to_have_value("65.00")
+        expect(product).to_have_value(link)
+        tap("Save changes")
+        expect(product).to_have_count(0)
+        history = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state')).shopping")
+        assert len(history) == 1 and history[0]["piece"]["id"] == saved[0]["piece"]["id"]
+        assert history[0]["priceCents"] == 6500 and history[0]["url"] == link
+        tap("Add to wardrobe")
+        tap("Close")
+        tap("Check a product link")
+        product.fill(link)
+        capture("resume-purchase")
+        tap("View purchase, Navy cardigan, Bought · €65.00")
+        expect(button("Edit item")).to_be_visible()
+        tap("Close")
+
+        # Deliberately checking another variant keeps the purchase and the new draft separate.
+        tap("Check a product link")
+        product.fill(link)
+        tap("Start a separate check")
+        tap("Check linked item")
+        tap("Cost per wear")
+        field("Price (€)").fill("42")
+        tap("Apply to check")
+        tap("Back to shopping")
+        tap("Check a product link")
+        product.fill(link)
+        expect(button("View purchase, Navy cardigan, Bought · €65.00")).to_be_visible()
+        capture("resume-multiple")
+        tap("Reopen check, Navy cardigan, Unsaved · €42.00")
+        tap("Cost per wear")
+        expect(field("Price (€)")).to_have_value("42.00")
         assert not page.evaluate("window.attemptedSignIn")
         assert not any("shop.example" in u and not u.startswith(url + "/") for _, u in requests)
         assert not [(m, u) for m, u in requests if m != "GET" or ("/api/" in u and not u.endswith("/api/auth/config"))]
         assert not errors, errors
-        print(f"Link preview, confirmation, edit, recovery and guest privacy passed at {w} × {h}.", flush=True)
+        print(f"Link preview, edit, recovery, repeat links and guest privacy passed at {w} × {h}.", flush=True)
     except Exception:
         capture("failure")
         print(page.locator("body").inner_text()[-900:], errors)

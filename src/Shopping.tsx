@@ -88,6 +88,7 @@ type Props = {
   guest: boolean
   wardrobe: () => void
   openWish: (entry: ShoppingEntry) => void
+  inspect: (piece: Piece) => void
   obscured: boolean
   backToTop: () => void
   setSession: React.Dispatch<React.SetStateAction<Session>>
@@ -198,6 +199,7 @@ export function Shopping({
   guest,
   wardrobe: openCloset,
   openWish,
+  inspect,
   obscured,
   backToTop,
   setSession,
@@ -1369,6 +1371,20 @@ export function Shopping({
           guest={guest}
           close={close}
           initial={session.shared ?? draftUrl}
+          recent={recent}
+          entries={data.shopping ?? []}
+          onResume={(id) => {
+            change(switchCheck(session, id))
+            backToTop()
+          }}
+          onSaved={(entry) => {
+            close()
+            if (entry.status === 'bought') {
+              const owned = data.items.find((p) => p.id === entry.piece.id)
+              if (owned) inspect(owned)
+              else openJournal()
+            } else openWish(entry)
+          }}
           onPhoto={(url) => pick(false, url)}
           onCheck={(piece, url) => {
             change(openCheck(session, { check: { piece, original: '' }, url }))

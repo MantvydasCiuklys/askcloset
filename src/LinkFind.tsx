@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react'
 import { TextInput, View, useWindowDimensions } from 'react-native'
-import { ArrowRight, Link2, PencilLine, Upload, X } from 'lucide-react-native'
+import { ArrowRight, Link2, PencilLine, Plus, Upload, X } from 'lucide-react-native'
 import * as Crypto from 'expo-crypto'
-import { productLink } from './journal'
+import type { Check } from './checks'
+import { euro, productLink, type ShoppingEntry } from './journal'
+import { linkMatches, type LinkMatch } from './linkMatches'
 import { productHint } from './productHint'
 import { describedPiece } from './describeFind'
 import type { Piece } from './stylist'
@@ -22,12 +24,17 @@ import {
   line,
   muted,
   row,
+  useSheetDismiss,
   useUnsavedSheet,
 } from './ui'
 
 type LinkProps = {
   initial?: string
   guest: boolean
+  recent: Check[]
+  entries: ShoppingEntry[]
+  onResume: (id: string) => void
+  onSaved: (entry: ShoppingEntry) => void
   onPhoto: (url: string) => void
   onDescribe: (url: string) => void
   onCheck: (piece: Piece, url: string) => void
@@ -37,25 +44,78 @@ type LinkProps = {
 export function LinkFind(props: LinkProps) {
   return (
     <Sheet title="Check a product link" close={props.close} width={500}>
-      <ProductForm {...props} />
+      <ProductForm key={props.initial} {...props} />
     </Sheet>
+  )
+}
+
+function PreviousFind({ match, open }: { match: LinkMatch; open: () => void }) {
+  const { piece, status, priceCents, edited } = match
+  const state = status
+    ? { bought: 'Bought', wish: 'On your wishlist', skipped: 'Skipped' }[status]
+    : 'Unsaved'
+  const details = priceCents === undefined ? state : state + ' · ' + euro(priceCents)
+  const action = status === 'bought' ? 'View purchase' : edited ? 'Resume edits' : 'Reopen check'
+  return (
+    <Tap
+      label={[action, piece.name, details].join(', ')}
+      on={open}
+      style={[row, { gap: 12, backgroundColor: lilac, borderRadius: 18, padding: 12 }]}
+    >
+      <View style={{ width: 70, height: 86 }}>
+        <Photo item={piece} shadow />
+      </View>
+      <View style={{ flex: 1, gap: 5 }}>
+        <T f="m" size={14} color={muted}>
+          {details}
+        </T>
+        <T f="s" size={17} lines={2}>
+          {piece.name}
+        </T>
+        <View style={[row, { gap: 6 }]}>
+          <T f="s" size={14} color={accent} style={{ flexShrink: 1 }}>
+            {action}
+          </T>
+          <ArrowRight color={accent} size={16} />
+        </View>
+      </View>
+    </Tap>
   )
 }
 
 // Keep the draft inside the sheet. Typing in a long link shouldn't repaint
 // every outfit or change the current check before the shopper confirms.
-function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: LinkProps) {
+function ProductForm({
+  initial = '',
+  guest,
+  recent,
+  entries,
+  onResume,
+  onSaved,
+  onPhoto,
+  onDescribe,
+  onCheck,
+}: LinkProps) {
   const { width, height } = useWindowDimensions()
   const tiny = width < 365
   const short = height < 510
   const [text, setText] = useState(initial)
   const [focused, focus] = useState(false)
+  const [separate, setSeparate] = useState(false)
   const url = productLink(text)
+  const matches = useMemo(() => linkMatches(text, recent, entries), [text, recent, entries])
+  const showPrevious = !!matches.length && !separate
   const hint = useMemo(() => url && productHint(url), [url])
   const ready = !!hint && !!hint.color && !hint.approximate
   const preview =
     hint && describedPiece(hint.basic, hint.color ?? hint.basic.color, 'preview', hint.material)
-  useUnsavedSheet(!!url && text !== initial, 'the product link you entered')
+  useSheetDismiss(separate ? () => setSeparate(false) : undefined)
+  useUnsavedSheet(!!url && text !== initial && !matches.length, 'the product link you entered')
+
+  function edit(value: string) {
+    setSeparate(false)
+    setText(value)
+  }
 
   function next() {
     if (!url) return
@@ -68,7 +128,9 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
     <>
       <View style={{ gap: 10 }}>
         <T color={muted} size={15} style={{ lineHeight: 21 }}>
-          Paste a store link. We look for details in the address without opening the site.
+          {showPrevious
+            ? 'You’ve checked this link before.'
+            : 'Paste a store link. We look for details in the address without opening the site.'}
         </T>
         <View
           style={[
@@ -87,7 +149,7 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
           <Link2 size={18} color={muted} />
           <TextInput
             value={text}
-            onChangeText={setText}
+            onChangeText={edit}
             onFocus={() => focus(true)}
             onBlur={() => focus(false)}
             keyboardType="url"
@@ -99,14 +161,7 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
             style={{ flex: 1, minWidth: 0, height: 44, fontFamily: font.r, fontSize: 16, color: ink }}
           />
           {!!text && (
-            <Round
-              label="Clear product link"
-              icon={X}
-              size={36}
-              glyph={18}
-              plain
-              on={() => setText('')}
-            />
+            <Round label="Clear product link" icon={X} size={36} glyph={18} plain on={() => edit('')} />
           )}
         </View>
         {!!text && !url && (
@@ -115,7 +170,19 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
           </T>
         )}
       </View>
-      {!!url && (
+      {showPrevious && (
+        <View accessibilityLiveRegion="polite" style={{ gap: 10 }}>
+          {matches.map((match) => (
+            <PreviousFind
+              key={match.piece.id}
+              match={match}
+              open={() => (match.saved ? onSaved(match.saved) : onResume(match.piece.id))}
+            />
+          ))}
+          <Action secondary icon={Plus} label="Start a separate check" on={() => setSeparate(true)} />
+        </View>
+      )}
+      {!showPrevious && !!url && (
         <View accessibilityLiveRegion="polite">
           {hint && preview ? (
             <View
@@ -169,7 +236,7 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
           )}
         </View>
       )}
-      {!guest && url && (
+      {!showPrevious && !guest && url && (
         <Tap
           label="Choose product screenshot"
           style={[row, center, { gap: 7, minHeight: 44 }]}
@@ -181,23 +248,25 @@ function ProductForm({ initial = '', guest, onPhoto, onDescribe, onCheck }: Link
           </T>
         </Tap>
       )}
-      <SheetFooter>
-        <View style={{ gap: 10 }}>
-          <Action
-            disabled={!url}
-            label={ready ? 'Check linked item' : 'Describe linked item'}
-            caption={ready ? 'Check my closet' : hint ? 'Review details' : 'Describe item'}
-            icon={ready || hint ? ArrowRight : PencilLine}
-            style={{ flexDirection: ready || hint ? 'row-reverse' : 'row' }}
-            on={next}
-          />
-          {!short && (
-            <T color={muted} size={13} style={{ textAlign: 'center' }}>
-              We keep the link if you save the find.
-            </T>
-          )}
-        </View>
-      </SheetFooter>
+      {!showPrevious && (
+        <SheetFooter>
+          <View style={{ gap: 10 }}>
+            <Action
+              disabled={!url}
+              label={ready ? 'Check linked item' : 'Describe linked item'}
+              caption={ready ? 'Check my closet' : hint ? 'Review details' : 'Describe item'}
+              icon={ready || hint ? ArrowRight : PencilLine}
+              style={{ flexDirection: ready || hint ? 'row-reverse' : 'row' }}
+              on={next}
+            />
+            {!short && (
+              <T color={muted} size={13} style={{ textAlign: 'center' }}>
+                We keep the link if you save the find.
+              </T>
+            )}
+          </View>
+        </SheetFooter>
+      )}
     </>
   )
 }

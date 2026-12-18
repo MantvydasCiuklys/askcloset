@@ -792,6 +792,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 go('Wardrobe')
               }}
               openWish={reopen}
+              inspect={inspect}
               data={data}
               session={session}
               setSession={setSession}
