@@ -59,6 +59,7 @@ import {
   center,
   row,
   spread,
+  dialogOrientation,
 } from './ui'
 
 import {
@@ -759,6 +760,7 @@ export function Shopping({
       )}
       {buying || bookmarking ? (
         <Modal
+          {...dialogOrientation}
           transparent
           accessibilityLabel={bookmarking ? 'Saving to wishlist' : 'Adding to wardrobe'}
           onRequestClose={() => {}}

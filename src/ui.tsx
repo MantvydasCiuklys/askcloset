@@ -423,6 +423,14 @@ export function SheetFooter({ children }: { children: ReactNode }) {
   }, [place, children])
   return place ? null : <>{children}</>
 }
+// iPhone modals otherwise request portrait even when the app allows rotation.
+export const dialogOrientation: Pick<
+  React.ComponentProps<typeof Modal>,
+  'supportedOrientations'
+> = Platform.OS === 'ios'
+  ? { supportedOrientations: ['portrait', 'portrait-upside-down', 'landscape'] }
+  : {}
+
 export function Sheet({
   title,
   close,
@@ -446,6 +454,10 @@ export function Sheet({
   const short = height < 510
   const reduced = useReducedMotion()
   const bottom = mobile && !viewport.bottom ? safe.bottom : 0
+  const gap = short ? 8 : 24
+  const topMargin = Math.max(safe.top - viewport.top, gap)
+  const bottomMargin = mobile ? 0 : Math.max(safe.bottom - viewport.bottom, gap)
+  const usableWidth = Math.max(0, w - safe.left - safe.right)
   const [confirmation, confirm] = useState<DismissGuard['draft']>()
   const [guard] = useState<DismissGuard>(() => ({ confirm }))
   function requestClose() {
@@ -456,6 +468,7 @@ export function Sheet({
   }
   return (
     <Modal
+      {...dialogOrientation}
       transparent
       accessibilityLabel={title}
       // RN Web activates the dialog only after its built-in fade ends.
@@ -471,6 +484,8 @@ export function Sheet({
           {
             flex: 1,
             justifyContent: mobile ? 'flex-end' : 'center',
+            paddingLeft: safe.left,
+            paddingRight: safe.right,
             paddingTop: viewport.top,
             paddingBottom: viewport.bottom,
             backgroundColor: 'rgba(28,19,39,.4)',
@@ -488,12 +503,10 @@ export function Sheet({
           accessibilityViewIsModal
           onAccessibilityEscape={requestClose}
           style={{
-            width: mobile ? w : Math.min(stepWidth ?? width, w - 48 - safe.left - safe.right),
+            width: mobile ? usableWidth : Math.min(stepWidth ?? width, usableWidth - 48),
             flexShrink: 1,
-            maxHeight: Math.max(
-              0,
-              height - Math.max(short ? 8 : 24, safe.top) - (mobile ? 0 : short ? 8 : 24),
-            ),
+            maxHeight: Math.max(0, height - topMargin - bottomMargin),
+            ...(!mobile && { marginTop: topMargin, marginBottom: bottomMargin }),
             borderRadius: 25,
             borderBottomLeftRadius: mobile ? 0 : 25,
             borderBottomRightRadius: mobile ? 0 : 25,
