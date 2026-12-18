@@ -24,11 +24,13 @@ def local_guest(route):
 
 
 def visible(pill):
-    expect(pill).to_be_in_viewport(ratio=0.98)
+    # Probe both edges as well as the center. A visible sliver can belong
+    # to the pill even when the next arrow receives a click on its label.
     assert pill.evaluate("""el => {
         const { x, y, width, height } = el.getBoundingClientRect()
-        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
-    }"""), "The category is covered by another control"
+        return [1, width / 2, width - 1].every(dx =>
+            el.contains(document.elementFromPoint(x + dx, y + height / 2)))
+    }"""), f"{pill.get_attribute('aria-label')} is clipped or covered"
 
 
 def run(browser, width, height, partial, touch):
