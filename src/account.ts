@@ -21,16 +21,27 @@ export type Account =
       manage: () => void
     }
 
-function script(src: string, key?: string) {
-  return new Promise<void>((resolve, reject) => {
-    const tag = document.createElement('script')
-    tag.crossOrigin = 'anonymous'
-    tag.src = src
-    if (key) tag.dataset.clerkPublishableKey = key
-    tag.onload = () => resolve()
-    tag.onerror = () => reject(new Error('Could not load Clerk.'))
-    document.head.appendChild(tag)
-  })
+type Wait = <T>(work: Promise<T>) => Promise<T>
+
+async function script(wait: Wait, src: string, key?: string) {
+  const tag = document.createElement('script')
+  tag.crossOrigin = 'anonymous'
+  tag.src = src
+  if (key) tag.dataset.clerkPublishableKey = key
+  try {
+    await wait(
+      new Promise<void>((resolve, reject) => {
+        tag.onload = () => resolve()
+        tag.onerror = () => reject(new Error('Could not load Clerk.'))
+        document.head.appendChild(tag)
+      }),
+    )
+  } catch (error) {
+    tag.remove()
+    throw error
+  } finally {
+    tag.onload = tag.onerror = null
+  }
 }
 
 // This screen lives outside the app and its private sheets. A modal dialog
@@ -114,14 +125,51 @@ function showSignOut(reload: () => void) {
   }
 }
 
-// The same Expo bundle works for both modes. Only load Clerk after the server
-// confirms the instance, and never send a legacy device key to a different host.
+// A detached script can still execute, and Clerk.load() has no cancellation API.
+// Only an explicit retry after one of these stalls needs a fresh document.
+let restartOnRetry = false
+
 export async function initializeAccount(root: string, nativeNotice?: () => void): Promise<Account> {
   if (!nativeNotice && new URL(root || '/', location.href).origin !== location.origin)
     throw new Error('Use a same-origin API.')
-  const response = await fetch(root + '/api/auth/config', { cache: 'no-store', redirect: 'error' })
+  if (!nativeNotice && restartOnRetry) {
+    location.reload()
+    throw new Error('Restarting sign-in.')
+  }
+
+  // One budget for the entire handshake. Race each step, including JSON reads
+  // and non-cancellable SDK calls, so late results cannot start the next step.
+  const controller = new AbortController()
+  let timer!: ReturnType<typeof setTimeout>
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error('Account check timed out.'))
+    }, 20_000)
+  })
+  const wait: Wait = (work) => Promise.race([expired, work])
+  try {
+    return await checkAccount(root, wait, controller.signal, nativeNotice)
+  } catch (error) {
+    controller.abort()
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// The same Expo bundle works for both modes. Only load Clerk after the server
+// confirms the instance, and never send a legacy device key to a different host.
+async function checkAccount(
+  root: string,
+  wait: Wait,
+  signal: AbortSignal,
+  nativeNotice?: () => void,
+): Promise<Account> {
+  const options = { cache: 'no-store', redirect: 'error', signal } as const
+  const response = await wait(fetch(root + '/api/auth/config', options))
   if (!response.ok) throw new Error('Account settings unavailable.')
-  const config = await response.json()
+  const config = await wait(response.json())
   if (config.enabled === false) return { kind: 'legacy' }
   if (config.enabled !== true) throw new Error('Invalid account settings.')
   if (nativeNotice) return { kind: 'demo', signIn: nativeNotice }
@@ -141,12 +189,23 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
     throw new Error('Account settings do not match this site.')
 
   const client = window as Window & { Clerk?: Clerk; __internal_ClerkUICtor?: unknown }
-  if (!client.__internal_ClerkUICtor) await script(config.issuer + '/npm/@clerk/ui@1/dist/ui.browser.js')
-  if (!client.Clerk)
-    await script(config.issuer + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js', config.publishableKey)
-  const clerk = client.Clerk
-  if (!clerk || !client.__internal_ClerkUICtor) throw new Error('Could not start Clerk.')
-  await clerk.load({ ui: { ClerkUI: client.__internal_ClerkUICtor } })
+  let clerk: Clerk
+  try {
+    if (!client.__internal_ClerkUICtor)
+      await script(wait, config.issuer + '/npm/@clerk/ui@1/dist/ui.browser.js')
+    if (!client.Clerk)
+      await script(
+        wait,
+        config.issuer + '/npm/@clerk/clerk-js@6/dist/clerk.browser.js',
+        config.publishableKey,
+      )
+    if (!client.Clerk || !client.__internal_ClerkUICtor) throw new Error('Could not start Clerk.')
+    clerk = client.Clerk
+    await wait(clerk.load({ ui: { ClerkUI: client.__internal_ClerkUICtor } }))
+  } catch (error) {
+    if (signal.aborted) restartOnRetry = true
+    throw error
+  }
 
   const user = clerk.user
   const session = clerk.session
@@ -168,7 +227,7 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
     signOutScreen?.close()
     location.reload()
   }
-  clerk.addListener(() => {
+  const unsubscribe = clerk.addListener(() => {
     // Clerk may clear the active session before the sign-out request has settled.
     // Reloading here cancels that request. A different user or session still exits.
     if (
@@ -179,9 +238,10 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
       return
     if (!current()) leave()
   })
-  window.addEventListener('pageshow', (event) => {
+  function onPageShow(event: PageTransitionEvent) {
     if (event.persisted) leave()
-  })
+  }
+  window.addEventListener('pageshow', onPageShow)
   if (!session || !user) return { kind: 'demo', signIn: () => clerk.openSignIn() }
 
   async function authorization() {
@@ -190,15 +250,22 @@ export async function initializeAccount(root: string, nativeNotice?: () => void)
     if (!token || !current()) throw new Error('Sign in again.')
     return { Authorization: 'Bearer ' + token }
   }
-  const identity = await fetch(root + '/api/auth/session', {
-    headers: await authorization(),
-    cache: 'no-store',
-    redirect: 'error',
-  })
-  if (!identity.ok) throw new Error('Could not verify session.')
-  const { scope } = await identity.json()
-  if (typeof scope !== 'string' || !/^clerk:[A-F0-9]{64}$/.test(scope) || !current())
-    throw new Error('Invalid account scope.')
+  let scope: string
+  try {
+    const headers = await wait(authorization())
+    const identity = await wait(fetch(root + '/api/auth/session', { ...options, headers }))
+    if (!identity.ok) throw new Error('Could not verify session.')
+    scope = (await wait(identity.json())).scope
+    if (typeof scope !== 'string' || !/^clerk:[A-F0-9]{64}$/.test(scope) || !current())
+      throw new Error('Invalid account scope.')
+  } catch (error) {
+    // Keep account-switch protection during verification, but never let a
+    // failed attempt reload the page after the user has successfully retried.
+    ended = true
+    window.removeEventListener('pageshow', onPageShow)
+    unsubscribe?.()
+    throw error
+  }
   return {
     kind: 'member',
     scope,
