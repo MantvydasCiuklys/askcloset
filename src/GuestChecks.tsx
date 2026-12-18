@@ -35,10 +35,11 @@ function take() {
 
 type Props = {
   guest: boolean
+  reviewBeforeSignIn?: () => void
   session: Session
   setSession: React.Dispatch<React.SetStateAction<Session>>
 }
-export function GuestChecks({ guest, session, setSession }: Props) {
+export function GuestChecks({ guest, session, setSession, reviewBeforeSignIn }: Props) {
   const [prompt, setPrompt] = useState<{ finds: string[]; proceed: () => void }>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -60,12 +61,13 @@ export function GuestChecks({ guest, session, setSession }: Props) {
       new Set([...keys.filter((k) => k !== active), active].filter(isFindReference)),
     )
     return beforeGuestSignIn((proceed) => {
+      if (reviewBeforeSignIn) return reviewBeforeSignIn()
       take()
       if (!finds.length) return proceed()
       setFailed(false)
       setPrompt({ finds, proceed })
     })
-  }, [guest, session])
+  }, [guest, session, reviewBeforeSignIn])
 
   if (!prompt) return null
   function close() {

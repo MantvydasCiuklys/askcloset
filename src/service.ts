@@ -13,6 +13,7 @@ import { UPLOAD_PREFIX, uploadReceipts } from './uploadCleanup'
 import { requestWithDeadline } from './requestDeadline'
 import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
+export type { TabField, TabReview } from './tabReview'
 
 const root = process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web' ? '' : 'http://localhost:3000')
 let access: Account | undefined
@@ -107,6 +108,7 @@ export function prepareAccount() {
               .filter((key) => key.startsWith(prefix + UPLOAD_PREFIX))
               .map((key) => key.slice(prefix.length)),
           locks: Platform.OS === 'web' ? (navigator.locks ?? null) : undefined,
+          localTabs: Platform.OS === 'web' && !member,
         },
       )
       // Failed imports never change wardrobe state, so there may be no normal
@@ -132,6 +134,9 @@ export const persist = (data: Data, removedPhotos?: string[]) => wardrobe.persis
 export const retrySync = (data: Data) => wardrobe.retrySync(data)
 export const hasPendingSync = () => wardrobe.hasPendingSync()
 export const hasVolatileEdits = () => wardrobe?.hasVolatileEdits() ?? false
+export const reviewTabChanges = () => wardrobe.reviewTabChanges()
+export const resolveTabChanges = (...args: Parameters<typeof wardrobe.resolveTabChanges>) =>
+  wardrobe.resolveTabChanges(...args)
 
 export function requirePhotoAccount() {
   if (access?.kind === 'demo') access.signIn()

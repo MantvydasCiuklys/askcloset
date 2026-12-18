@@ -109,6 +109,8 @@ export const MapPin: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/map-pin.js').default
 export const Maximize2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/maximize-2.js').default
+export const Merge: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/merge.js').default
 export const Minimize2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/minimize-2.js').default
 export const Minus: LucideIcon =

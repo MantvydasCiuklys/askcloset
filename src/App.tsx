@@ -102,6 +102,7 @@ import { startPage } from './startPage'
 import { Header, TabBar, type Tab } from './Navigation'
 import { JumpLinks } from './JumpLinks'
 import { removedMedia } from './removedMedia'
+import { TabReviewSheet } from './TabReviewSheet'
 import { AccountCopy, usePageExitWarning } from './SaveRecovery'
 import { useFieldVisibility } from './useFieldVisibility'
 
@@ -111,6 +112,7 @@ type ModalName =
   | 'laundry'
   | 'profile'
   | 'accountCopy'
+  | 'tabReview'
   | 'item'
   | 'purchase'
   | 'weather'
@@ -286,7 +288,9 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       : tab,
   )
   const [issue, setIssue] = useState<SaveError['kind'] | 'retrying'>()
-  const safeExit = usePageExitWarning(issue === 'local' || (issue === 'retrying' && hasVolatileEdits()))
+  const safeExit = usePageExitWarning(
+    issue === 'tab' || issue === 'local' || (issue === 'retrying' && hasVolatileEdits()),
+  )
   const saveAttempt = useRef(0)
   const [generating, setGenerating] = useState(false)
   const scroller = useRef<ScrollView>(null)
@@ -328,7 +332,14 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       if (current === saveAttempt.current) setIssue(undefined)
       return current === saveAttempt.current && !hasPendingSync()
     } catch (error) {
-      if (current === saveAttempt.current) setIssue(error instanceof SaveError ? error.kind : 'local')
+      if (current === saveAttempt.current) {
+        const problem = error instanceof SaveError ? error.kind : 'local'
+        setIssue(problem)
+        if (problem === 'tab') {
+          clearNotice()
+          scroller.current?.scrollTo({ y: 0, animated: false })
+        }
+      }
       return false
     }
   }
@@ -349,6 +360,30 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     })
     return () => sub.remove()
   }, [issue, data])
+  function adoptTabChanges(next: Data, combined: boolean) {
+    const latest = new Map(next.shopping?.map(({ piece }) => [piece.id, piece]))
+    const stale = entries.filter(({ piece }) => {
+      const updated = latest.get(piece.id)
+      return !updated || updated.photo !== piece.photo || updated.modelId !== piece.modelId
+    })
+    // Keep live store checks. Old receipts may now refer to removed photos.
+    setSession((s) =>
+      forgetChecks(
+        s,
+        stale.map(({ piece }) => piece.id),
+      ),
+    )
+    pickFor(undefined)
+    editDay(undefined)
+    filterHistory(undefined)
+    select(undefined)
+    clearNotice()
+    setData(next)
+    refresh(next, next.preference, undefined, [])
+    setIssue(undefined)
+    void store(next, true)
+    notify(combined ? 'Wardrobe changes saved' : 'Using the saved wardrobe')
+  }
   function change(next: Data) {
     next = prunePacking(next, data)
     // A later edit invalidates the previous undo action.
@@ -752,22 +787,26 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             <View
               accessibilityLiveRegion="polite"
               style={[
-                !(issue === 'conflict' && small) && row,
+                !((issue === 'conflict' || issue === 'tab') && small) && row,
                 { gap: 12, backgroundColor: '#fff5e4', borderRadius: 13, marginBottom: 15, padding: 14 },
               ]}
             >
               <T size={14} color="#714712" style={{ flexGrow: 1, flexShrink: 1, lineHeight: 20 }}>
-                {issue === 'local'
-                  ? 'Couldn’t save changes on this device. Check available storage before closing the app.'
-                  : issue === 'conflict'
-                    ? 'Your account wardrobe changed elsewhere. These edits are saved only on this device.'
-                    : issue === 'cleanup'
-                      ? 'Changes saved. We’ll retry removing the old files when you reconnect.'
-                      : issue === 'retrying'
-                        ? 'Syncing changes…'
-                        : 'Changes saved on this device. Waiting to sync.'}
+                {issue === 'tab'
+                  ? 'Another tab changed this wardrobe. Review both versions to save your edits.'
+                  : issue === 'local'
+                    ? 'Couldn’t save changes on this device. Check available storage before closing the app.'
+                    : issue === 'conflict'
+                      ? 'Your account wardrobe changed elsewhere. These edits are saved only on this device.'
+                      : issue === 'cleanup'
+                        ? 'Changes saved. We’ll retry removing the old files when you reconnect.'
+                        : issue === 'retrying'
+                          ? 'Syncing changes…'
+                          : 'Changes saved on this device. Waiting to sync.'}
               </T>
-              {issue === 'conflict' ? (
+              {issue === 'tab' ? (
+                <Action label="Review changes" secondary on={() => open('tabReview')} />
+              ) : issue === 'conflict' ? (
                 <Action label="Load account copy" secondary on={() => open('accountCopy')} />
               ) : issue === 'retrying' ? (
                 <ActivityIndicator color={accent} />
@@ -1176,6 +1215,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           />
         </Sheet>
       )}
+      {modal === 'tabReview' && <TabReviewSheet close={close} apply={adoptTabChanges} />}
       {modal === 'accountCopy' && <AccountCopy close={close} />}
       {modal === 'profile' && (
         <Sheet title="Profile & preferences" close={close} width={504}>
@@ -1416,7 +1456,12 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       <StillCamera />
       {recovery.prompt}
       {Platform.OS === 'web' && account.kind !== 'legacy' && (
-        <GuestChecks guest={account.kind === 'demo'} session={session} setSession={setSession} />
+        <GuestChecks
+          guest={account.kind === 'demo'}
+          session={session}
+          setSession={setSession}
+          reviewBeforeSignIn={issue === 'tab' ? () => open('tabReview') : undefined}
+        />
       )}
     </SafeAreaView>
   )
