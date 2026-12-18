@@ -1,0 +1,216 @@
+import React from 'react'
+import { Platform, useWindowDimensions, View } from 'react-native'
+import {
+  Box,
+  Camera,
+  ChevronRight,
+  Pencil,
+  ShoppingBag,
+  Sparkles,
+  Trash2,
+  WashingMachine,
+} from 'lucide-react-native'
+import { basicColors } from './basicColors'
+import { fabricLabel } from './fabric'
+import { euro, type ShoppingEntry } from './journal'
+import { isPersonal, type Piece, type Data } from './stylist'
+import { WearSummary } from './WearHistory'
+import { Action, Photo, Sheet, SheetFooter, T, Tap, accent, ink, center, muted, row, tile } from './ui'
+
+type ActionName = 'edit' | 'purchase' | 'delete' | 'replace' | 'view3d' | 'attach3d'
+
+type Props = {
+  item: Piece
+  data: Data
+  guest: boolean
+  purchase?: ShoppingEntry
+  open: (action: ActionName) => void
+  close: () => void
+  styleItem: () => void
+  toggleLaundry: () => void
+  history: () => void
+}
+
+export function ItemDetails({
+  item,
+  data,
+  guest,
+  purchase,
+  open,
+  close,
+  styleItem,
+  toggleLaundry,
+  history,
+}: Props) {
+  const { width, height } = useWindowDimensions()
+  const compact = height < 680
+  const split = width >= 660 || (width >= 500 && height < 500)
+  const personal = isPersonal(item)
+  const model = Platform.OS === 'web' && personal
+  const tone = basicColors[item.color]
+  const description = [item.color, item.category, item.style, fabricLabel(item)]
+    .filter(Boolean)
+    .join(' · ')
+  const info = item.template
+    ? guest
+      ? model
+        ? 'Reference image. Sign in to add your photo or a 3D view.'
+        : 'Reference image. Sign in on the web to add your photo.'
+      : 'This is a reference image. Add your photo for a closer comparison.'
+    : !personal
+      ? 'Sample wardrobe'
+      : undefined
+  return (
+    <Sheet title={item.name} close={close} width={split ? 694 : 478}>
+      <View style={{ flexDirection: split ? 'row' : 'column', gap: split ? 18 : 8 }}>
+        <View
+          style={{
+            ...(split ? { width: width < 560 ? ('34%' as const) : ('40%' as const) } : {}),
+            height: split
+              ? Math.max(120, Math.min(296, height - 168))
+              : Math.min(266, width * 0.64, height * 0.3),
+            padding: compact ? 12 : 18,
+            backgroundColor: tile,
+            borderRadius: 19,
+          }}
+        >
+          <Photo item={item} shadow />
+        </View>
+        <View style={{ ...(split ? { flex: 1 } : {}), gap: height < 360 ? 4 : compact ? 7 : 10 }}>
+          <View style={[row, { gap: 8 }]}>
+            {!!tone && (
+              <View
+                style={{
+                  width: 13,
+                  height: 13,
+                  borderRadius: 7,
+                  backgroundColor: tone,
+                  borderColor: '#24172c26',
+                  borderWidth: 1,
+                }}
+              />
+            )}
+            <T f="m" size={14} style={{ flex: 1, lineHeight: 20 }}>
+              {description}
+            </T>
+            <Tap
+              label="Delete item"
+              on={() => open('delete')}
+              style={[center, { width: 44, height: 44, borderRadius: 22 }]}
+            >
+              <Trash2 size={18} color={muted} />
+            </Tap>
+          </View>
+          {item.laundry && (
+            <View style={[row, { gap: 7 }]}>
+              <WashingMachine size={17} color={accent} />
+              <T f="s" size={14} color={accent} style={{ flex: 1 }}>
+                In laundry · Paused for outfits
+              </T>
+            </View>
+          )}
+          {personal && <WearSummary data={data} item={item} open={history} />}
+          {purchase && (
+            <Tap
+              label="Edit purchase details"
+              hint={
+                purchase.priceCents === undefined
+                  ? 'Add what you paid'
+                  : 'Paid ' + euro(purchase.priceCents)
+              }
+              on={() => open('purchase')}
+              style={[row, { gap: 10, minHeight: 44 }]}
+            >
+              <ShoppingBag size={19} color={accent} />
+              <T f="s" size={15} style={{ flex: 1 }}>
+                Purchase details
+              </T>
+              <T f="m" color={purchase.priceCents === undefined ? accent : ink} size={14}>
+                {purchase.priceCents === undefined ? 'Add price' : euro(purchase.priceCents)}
+              </T>
+              <ChevronRight size={17} color={muted} />
+            </Tap>
+          )}
+          {!!info && (
+            <T color={muted} size={14} style={{ lineHeight: 20 }}>
+              {info}
+            </T>
+          )}
+          {(item.template || model) && (
+            <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+              {!!item.template && (
+                <Action
+                  label="Add my photo"
+                  secondary
+                  icon={Camera}
+                  on={() => open('replace')}
+                  style={{ flexGrow: 1, paddingHorizontal: 8, height: 46 }}
+                />
+              )}
+              {model && (
+                <Action
+                  label={item.modelId ? 'View in 3D' : 'Add 3D view'}
+                  secondary
+                  icon={Box}
+                  on={() => open(item.modelId ? 'view3d' : 'attach3d')}
+                  style={{ flexGrow: 1, paddingHorizontal: 8, height: 46 }}
+                />
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+      <SheetFooter>
+        <View style={[row, { gap: 8 }]}>
+          <Action
+            label={item.laundry ? 'Mark clean' : 'Style this item'}
+            icon={item.laundry ? WashingMachine : Sparkles}
+            on={item.laundry ? toggleLaundry : styleItem}
+            style={{ flex: 1, paddingHorizontal: 7, height: 48 }}
+          />
+          {!item.laundry &&
+            (split ? (
+              <Action
+                secondary
+                label="To laundry"
+                icon={WashingMachine}
+                on={toggleLaundry}
+                style={{ height: 48 }}
+              />
+            ) : (
+              <Tap
+                label="To laundry"
+                on={toggleLaundry}
+                style={[center, { minWidth: 60, minHeight: 48, gap: 3, borderRadius: 12 }]}
+              >
+                <WashingMachine size={19} color={ink} />
+                <T f="m" size={12}>
+                  Laundry
+                </T>
+              </Tap>
+            ))}
+          {split ? (
+            <Action
+              secondary
+              label="Edit item"
+              icon={Pencil}
+              on={() => open('edit')}
+              style={{ height: 48 }}
+            />
+          ) : (
+            <Tap
+              label="Edit item"
+              on={() => open('edit')}
+              style={[center, { minWidth: 46, minHeight: 48, gap: 3, borderRadius: 12 }]}
+            >
+              <Pencil size={19} color={ink} />
+              <T f="m" size={12}>
+                Edit
+              </T>
+            </Tap>
+          )}
+        </View>
+      </SheetFooter>
+    </Sheet>
+  )
+}

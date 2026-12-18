@@ -47,8 +47,10 @@ def run(browser, width):
             tap(look["title"])
             tap("Ruby cardigan")
         assert image.value.ok
-        visible("Merino wool")
+        expect(page.get_by_role("dialog")).to_contain_text("Merino wool")
         expect(button("Add my photo")).to_have_count(0)
+        tap("Close")
+        expect(page.get_by_role("dialog")).to_contain_text(look["title"])
         tap("Close")
 
     try:

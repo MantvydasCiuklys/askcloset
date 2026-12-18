@@ -1,4 +1,3 @@
-import { fabricLabel } from './fabric'
 import React, { useEffect, useRef, useState } from 'react'
 import {
   Platform,
@@ -15,24 +14,12 @@ import { useFonts } from 'expo-font'
 import { fonts } from './typefaces'
 import { Brand } from './Brand'
 import type { Account } from './account'
-import {
-  Box,
-  Camera,
-  ChevronRight,
-  ShoppingBag,
-  Plus,
-  Shirt,
-  Sparkles,
-  Trash2,
-  Pencil,
-  WashingMachine,
-} from 'lucide-react-native'
+import { ChevronRight, Plus, Shirt, Trash2, WashingMachine } from 'lucide-react-native'
 import {
   Tap,
   T,
   Photo,
   Action,
-  Round,
   Sheet,
   row,
   spread,
@@ -86,7 +73,8 @@ import { dayLabel as labelForDay } from './planDates'
 import { replacements, swapPiece } from './lookSwap'
 import { WeekPlanner } from './WeekPlanner'
 import { prunePacking, rememberTrip } from './packing'
-import { WearHistory, WearSummary } from './WearHistory'
+import { ItemDetails } from './ItemDetails'
+import { WearHistory } from './WearHistory'
 import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
 import { StillCamera } from './stillCamera'
@@ -107,7 +95,7 @@ import { WeatherForm } from './WeatherForm'
 import { Shopping } from './Shopping'
 import { shoppingHome, forgetChecks, personalChecks, resumeSaved, type Session } from './checks'
 import { Journal, RecordSheet } from './ShoppingLog'
-import { euro, sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
+import { sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
 import { examples } from './purchase'
 import { startPage } from './startPage'
 
@@ -283,6 +271,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const entries = data.shopping ?? []
   const [modal, open] = useState<ModalName>()
   const [item, select] = useState<Piece>()
+  const [itemFromLook, setItemFromLook] = useState(false)
   const purchase = item && entries.find((e) => e.status === 'bought' && e.piece.id === item.id)
   const [detail, setDetail] = useState<Look>()
   const [editingDay, editDay] = useState<{ day: string; original: Look }>()
@@ -565,6 +554,10 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     )
   }
   function inspect(p: Piece) {
+    // LookDetails asks before discarding an unsaved plan swap. Return to the
+    // saved version after inspection so closing the item cannot restore a discarded swap.
+    setItemFromLook(modal === 'look')
+    if (modal === 'look' && planned) setDetail(planned.original)
     select(p)
     open('item')
   }
@@ -1323,7 +1316,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           target={modal === 'attach3d' ? item : undefined}
           owned={personal}
           signIn={account.kind === 'demo' ? account.signIn : undefined}
-          close={close}
+          close={modal === 'attach3d' ? () => open('item') : close}
           back={() => open(modal === 'attach3d' ? 'item' : 'add')}
           save={(p) => {
             editItem(p)
@@ -1356,125 +1349,27 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         />
       )}
       {item && modal === 'item' && (
-        <Sheet title={item.name} close={close}>
-          <View
-            style={{
-              height: Math.min(288, w * 0.62),
-              padding: 16,
-              paddingBottom: Platform.OS === 'web' && isPersonal(item) ? 54 : 16,
-              backgroundColor: tile,
-              borderRadius: 20,
-            }}
-          >
-            <Photo item={item} shadow />
-            {Platform.OS === 'web' && isPersonal(item) && (
-              <Tap
-                label={item.modelId ? 'View in 3D' : 'Add 3D view'}
-                on={() => open(item.modelId ? 'view3d' : 'attach3d')}
-                style={[
-                  row,
-                  {
-                    position: 'absolute',
-                    bottom: 10,
-                    right: 10,
-                    gap: 6,
-                    backgroundColor: item.modelId ? accent : 'white',
-                    paddingHorizontal: 13,
-                    minHeight: 40,
-                    borderRadius: 20,
-                  },
-                ]}
-              >
-                <Box size={17} color={item.modelId ? 'white' : accent} />
-                <T f="s" size={14} color={item.modelId ? 'white' : accent}>
-                  {item.modelId ? 'View in 3D' : 'Add 3D view'}
-                </T>
-              </Tap>
-            )}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
-            {[item.category, item.color, fabricLabel(item), item.style].filter(Boolean).map((tag, i) => (
-              <View
-                key={i}
-                style={{
-                  maxWidth: '100%',
-                  paddingVertical: 7,
-                  paddingHorizontal: 13,
-                  borderRadius: 24,
-                  backgroundColor: lilac,
-                }}
-              >
-                <T size={13} f="m">
-                  {tag}
-                </T>
-              </View>
-            ))}
-          </View>
-          {isPersonal(item) && (
-            <WearSummary
-              data={data}
-              item={item}
-              open={() => {
-                filterHistory(item.id)
-                setSavedPage('Worn')
-                go('Saved')
-              }}
-            />
-          )}
-          {purchase && (
-            <Tap
-              label="Edit purchase"
-              hint={
-                purchase.priceCents === undefined
-                  ? 'Add what you paid'
-                  : 'Paid ' + euro(purchase.priceCents)
-              }
-              on={() => open('purchase')}
-              style={[row, { gap: 12, minHeight: 46 }]}
-            >
-              <ShoppingBag size={19} color={accent} />
-              <T f="s" size={15} style={{ flex: 1 }}>
-                Purchase details
-              </T>
-              <T f="m" color={purchase.priceCents === undefined ? accent : ink} size={14}>
-                {purchase.priceCents === undefined ? 'Add price' : euro(purchase.priceCents)}
-              </T>
-              <ChevronRight size={17} color={muted} />
-            </Tap>
-          )}
-          {!!item.template && (
-            <View style={{ gap: 10 }}>
-              <T color={muted} size={14} style={{ lineHeight: 20 }}>
-                This basic uses a reference image. Add a photo of yours to compare the actual details.
-              </T>
-              <Action label="Add my photo" secondary icon={Camera} on={() => open('replace')} />
-            </View>
-          )}
-          {!item.laundry && (
-            <Action
-              label="Style this item"
-              icon={Sparkles}
-              on={() => {
-                go('Today')
-                refresh(data, style, item.id, [])
-              }}
-            />
-          )}
-          <View style={[row, { gap: 10 }]}>
-            <Action
-              icon={WashingMachine}
-              secondary
-              label={item.laundry ? 'Mark clean' : 'To laundry'}
-              on={() => changeLaundry([item.id], !item.laundry)}
-              style={{ flex: 1, paddingHorizontal: 7 }}
-            />
-            <Round label="Edit item" icon={Pencil} on={() => open('edit')} size={46} />
-            <Round label="Delete item" icon={Trash2} on={() => open('delete')} size={46} />
-          </View>
-        </Sheet>
+        <ItemDetails
+          item={item}
+          data={data}
+          guest={account.kind === 'demo'}
+          purchase={purchase}
+          open={open}
+          close={itemFromLook && current ? () => open('look') : close}
+          styleItem={() => {
+            go('Today')
+            refresh(data, style, item.id, [])
+          }}
+          toggleLaundry={() => changeLaundry([item.id], !item.laundry)}
+          history={() => {
+            filterHistory(item.id)
+            setSavedPage('Worn')
+            go('Saved')
+          }}
+        />
       )}
       {item && modal === 'delete' && (
-        <Sheet title="Remove item?" close={close}>
+        <Sheet title="Remove item?" close={() => open('item')}>
           <T color={muted} style={{ lineHeight: 22 }}>
             Remove {item.name}
             {item.modelId ? ', its 3D view' : ''}, any saved or planned looks containing it
@@ -1505,7 +1400,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         modal === 'replace') && (
         <Sheet
           title={modal === 'edit' ? 'Edit item' : modal === 'replace' ? 'Add my photo' : 'Add item'}
-          close={close}
+          close={modal === 'edit' || modal === 'replace' ? () => open('item') : close}
         >
           <Editor
             recovered={recovery.wardrobe}
