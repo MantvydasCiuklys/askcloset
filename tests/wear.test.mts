@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { basicPiece } from '../src/basics.ts'
+import { freshData, makeLook, removePieces, type Data, type Wear } from '../src/stylist.ts'
+import {
+  compactWears,
+  costPerWear,
+  updateWears,
+  wasWorn,
+  wearDate,
+  wearKey,
+  wearOf,
+  wearStats,
+  wearStatus,
+} from '../src/wear.ts'
+
+const tee = basicPiece('tee', 'White', 'tee1')
+const jeans = basicPiece('jeans', 'Blue', 'jeans1')
+const shoes = basicPiece('sneakers', 'White', 'shoes1')
+const boots = basicPiece('boots', 'Black', 'boots1')
+const bag = basicPiece('blackbag', 'Black', 'bag1')
+const dress = basicPiece('dress', 'Black', 'dress1')
+const look = makeLook([tee, jeans, shoes], 'Everyday')
+const day = '2027-03-28'
+const previous = '2027-03-27'
+const worn: Wear = wearOf(look, day)
+const data: Data = { ...freshData(), items: [tee, jeans, shoes, boots, bag, dress] }
+
+test('deleting shoes coalesces identical remnants while preserving each distinct local day', () => {
+  const withBoots = wearOf(makeLook([boots, jeans, tee], 'Work'), day)
+  const earlier = wearOf(look, previous)
+  const original = { ...data, worn: [withBoots, worn, earlier], saved: [look], plan: { [day]: look } }
+  const modified = removePieces(original, [boots.id, shoes.id])
+  assert.deepEqual(modified.worn, [
+    { date: day, occasion: 'Work', ids: [jeans.id, tee.id] },
+    { date: previous, occasion: 'Everyday', ids: [tee.id, jeans.id] },
+  ])
+  assert.equal(daysWorn(modified, tee.id), 2)
+  assert.deepEqual(modified.saved, [])
+  assert.deepEqual(modified.plan, {})
+  assert.deepEqual(original.worn[0].ids, [boots.id, jeans.id, tee.id])
+  assert.deepEqual(removePieces(modified, [jeans.id, tee.id]).worn, [])
+})
+
+function daysWorn(d: Data, id: string) {
+  return wearStats(d.worn).get(id)?.days
+}
+
+test('accessory removal keeps a full look and a second outfit for that day', () => {
+  const a = wearOf(makeLook([tee, jeans, shoes, bag], 'Everyday'), day)
+  const b = wearOf(makeLook([dress, shoes, bag], 'Evening'), day)
+  const next = removePieces({ ...data, worn: [a, b] }, [bag.id])
+  assert.equal(next.worn?.length, 2)
+  assert.equal(daysWorn(next, shoes.id), 1)
+  assert.equal(daysWorn(next, bag.id), undefined)
+  assert.deepEqual(next.worn?.[0], worn)
+  assert.deepEqual(updateWears(next, worn, true).worn, [{ ...b, ids: [dress.id, shoes.id] }])
+})
+
+test('old duplicate and stale IDs project to the same removable wear without retaining snapshots', () => {
+  const legacy = {
+    ...data,
+    worn: [
+      { ...worn, ids: ['missing', tee.id, jeans.id, shoes.id, tee.id], title: 'old photo' },
+      { ...worn, ids: [shoes.id, jeans.id, tee.id] },
+      { ...worn, ids: ['missing'] },
+      wearOf(look, previous),
+    ],
+  }
+  const visible = compactWears(legacy.worn, (id) => data.items.some((p) => p.id === id))
+  assert.deepEqual(visible, [worn, wearOf(look, previous)])
+  assert.equal(legacy.worn.length, 4)
+  assert.equal(wasWorn({ ...legacy, worn: [legacy.worn[0]] }, worn), true)
+  assert.equal(wasWorn({ ...legacy, worn: [{ ...worn, ids: [...worn.ids, bag.id] }] }, worn), false)
+  assert.deepEqual(updateWears(data, legacy.worn[0], false).worn, [worn])
+  assert.deepEqual(updateWears(legacy, visible[0], true).worn, [wearOf(look, previous)])
+  assert.deepEqual(removePieces(legacy, [bag.id]).worn, visible)
+})
+
+test('wear identity includes the calendar date and distinct garment IDs regardless of ordering', () => {
+  const reversed = { ...worn, ids: [shoes.id, tee.id, jeans.id, tee.id] }
+  assert.equal(wearKey(reversed), wearKey(worn))
+  assert.notEqual(wearKey({ ...worn, ids: ['a|b', 'c'] }), wearKey({ ...worn, ids: ['a', 'b|c'] }))
+  const next = updateWears(data, worn, false)
+  assert.equal(wasWorn(next, reversed), true)
+  assert.equal(wasWorn(next, wearOf(look, previous)), false)
+  assert.equal(updateWears(next, worn, false).worn?.length, 1)
+  assert.deepEqual(Object.keys(worn).sort(), ['date', 'ids', 'occasion'])
+})
+
+test('only clean complete combinations open the full planning controls', () => {
+  assert.equal(wearStatus([tee, jeans, shoes]), 'ready')
+  assert.equal(wearStatus([dress, boots]), 'ready')
+  assert.equal(wearStatus([tee, jeans, bag]), 'partial')
+  assert.equal(wearStatus([dress]), 'partial')
+  assert.equal(wearStatus([shoes]), 'partial')
+  assert.equal(wearStatus([{ ...boots, laundry: true }, dress]), 'laundry')
+})
+
+test('date labels respect local dates, daylight saving changes and prior years', () => {
+  assert.deepEqual(wearDate('2026-12-31', '2027-01-01'), {
+    relative: 'Yesterday',
+    calendar: '31 Dec 2026',
+  })
+  assert.equal(wearDate(day, day).relative, 'Today')
+  assert.equal(wearDate(day, '2027-03-29').relative, 'Yesterday')
+  assert.equal(wearDate('2027-10-31', '2027-11-01').relative, 'Yesterday')
+  assert.equal(wearDate('2027-03-26', day).relative, undefined)
+  assert.equal(wearStats([worn], '2027-03-29').get(tee.id)?.gap, 1)
+})
+
+test('wear cost uses paid cents per unique day, without inventing unknown prices', () => {
+  const history = [worn, wearOf(makeLook([dress, shoes], 'Evening'), day), wearOf(look, previous)]
+  const days = wearStats(history).get(shoes.id)!.days
+  assert.equal(days, 2)
+  const purchase = { piece: shoes, status: 'bought' as const, priceCents: 1901, date: 1 }
+  const paid = { ...data, shopping: [purchase] }
+  assert.equal(costPerWear(paid, shoes.id, days), 951)
+  assert.equal(costPerWear(paid, shoes.id, 0), undefined)
+  assert.equal(costPerWear(paid, jeans.id, days), undefined)
+  assert.equal(
+    costPerWear({ ...data, shopping: [{ ...purchase, status: 'wish' }] }, shoes.id, days),
+    undefined,
+  )
+  assert.equal(costPerWear({ ...data, shopping: [{ ...purchase, priceCents: 0 }] }, shoes.id, days), 0)
+})

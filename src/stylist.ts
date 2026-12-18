@@ -1,5 +1,6 @@
 import { dailyPicks, type Preset } from './dailyRanking.ts'
 import { styleNotes } from './styleNotes.ts'
+import { compactWears } from './wear.ts'
 export const categories = [
   'Tops',
   'Bottoms',
@@ -330,17 +331,18 @@ export function recommend(
   )
 }
 export function removePieces(data: Data, ids: string[]): Data {
-  const keep = (look: Look) => !look.ids.some((x) => ids.includes(x))
+  const removed = new Set(ids)
+  const keepPiece = (id: string) => !removed.has(id)
+  const keep = (look: Look) => look.ids.every(keepPiece)
+  const items = data.items.filter((p) => keepPiece(p.id))
+  const remaining = new Set(items.map((p) => p.id))
   return {
     ...data,
-    items: data.items.filter((p) => !ids.includes(p.id)),
+    items,
     saved: data.saved.filter(keep),
-    // Keep wear counts for the remaining items, without retaining deleted IDs.
-    worn: data.worn
-      ?.map((row) => ({ ...row, ids: row.ids.filter((id) => !ids.includes(id)) }))
-      .filter((row) => row.ids.length),
+    worn: data.worn && compactWears(data.worn, (id) => remaining.has(id)),
     ratings: Object.fromEntries(
-      Object.entries(data.ratings).filter(([k]) => keep({ ids: k.split('|') } as Look)),
+      Object.entries(data.ratings).filter(([k]) => k.split('|').every(keepPiece)),
     ),
     plan: Object.fromEntries(Object.entries(data.plan).filter(([, look]) => keep(look))),
   }
