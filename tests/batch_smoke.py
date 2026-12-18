@@ -63,7 +63,7 @@ def run(browser, width):
         page.reload()
         tap("Wardrobe")
         tap(name)
-        expect(page.get_by_text("Indigo", exact=True).last).to_be_visible()
+        expect(page.get_by_role("dialog")).to_contain_text("Indigo · Tops")
         shot("reloaded")
         assert not errors, errors
         print(f"Passed batch import and reload at {width}px.", flush=True)
