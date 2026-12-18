@@ -16,7 +16,6 @@ import {
   Action,
   T,
   Tap,
-  Round,
   Sheet,
   SheetFooter,
   Tags,
@@ -39,8 +38,8 @@ import {
   type WardrobeFilters,
 } from './wardrobeFilters'
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
-import { Data, Piece, categories, Look, partOf, styles, type Category, wardrobeHint } from './stylist'
-import { Collage } from './Outfit'
+import { Data, Piece, categories, Look, styles, type Category, wardrobeHint } from './stylist'
+import { SavedOutfits } from './SavedOutfits'
 export function Empty({
   icon: I,
   title,
@@ -648,11 +647,12 @@ export function Saved({
   unsave: (l: Look) => void
   go: () => void
 }) {
-  const { width } = useWindowDimensions()
-  const cols = width < 620 ? 1 : width < 960 ? 2 : 3
   return (
-    <View style={{ gap: 22 }}>
-      {!data.saved.length && (
+    <SavedOutfits
+      data={data}
+      view={view}
+      unsave={unsave}
+      empty={
         <Empty
           icon={Heart}
           title="Keep your best looks"
@@ -660,54 +660,8 @@ export function Saved({
           label="Discover outfits"
           on={go}
         />
-      )}
-      {Array.from({ length: Math.ceil(data.saved.length / cols) }, (_, r) => (
-        <View key={r} style={[row, { gap: 22 }]}>
-          {Array.from({ length: cols }, (_, i) => {
-            const idx = r * cols + i,
-              l = data.saved[idx]
-            return l ? (
-              <View key={idx} style={{ flex: 1 }}>
-                <Tap
-                  label={l.title}
-                  on={() => view(l)}
-                  style={{ gap: 10 }}
-                  hover={{ transform: [{ translateY: -3 }] }}
-                >
-                  <Collage
-                    items={partOf(data.items, l)}
-                    tint={idx}
-                    style={{ aspectRatio: 1.35, width: '100%', borderRadius: 20 }}
-                  />
-                  <View style={spread}>
-                    <T f="h" size={22} lines={1} style={{ flexShrink: 1, marginRight: 9 }}>
-                      {l.title}
-                    </T>
-                    <T color={muted} size={14}>
-                      {l.occasion}
-                    </T>
-                  </View>
-                </Tap>
-                <View style={{ position: 'absolute', top: 12, right: 12 }}>
-                  <Round
-                    label="Unsave outfit"
-                    icon={Heart}
-                    active
-                    fill
-                    on={() => unsave(l)}
-                    size={35}
-                    glyph={18}
-                    plain
-                  />
-                </View>
-              </View>
-            ) : (
-              <View key={idx} style={{ flex: 1 }} />
-            )
-          })}
-        </View>
-      ))}
-    </View>
+      }
+    />
   )
 }
 
