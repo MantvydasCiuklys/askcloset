@@ -49,7 +49,7 @@ import {
 import { WishlistComparison } from './WishlistComparison'
 import { saveScan } from './scanService'
 
-type Outcome = 'wish' | 'skipped'
+type Outcome = ShoppingEntry['status']
 
 function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
   return (
@@ -113,6 +113,7 @@ export function RecordSheet({
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
   const wish = status === 'wish'
+  const bought = status === 'bought'
   const editing = existing?.status === status
   const label = editing ? 'Save changes' : wish ? 'Save to wishlist' : 'Log skip'
   async function submit() {
@@ -122,6 +123,9 @@ export function RecordSheet({
     if (price.trim() && priceCents === undefined)
       return warn('Enter a price like 79 or 79.95, or leave it blank.')
     if (link.trim() && !url) return warn('Enter a full product link beginning with https:// or http://.')
+    // The purchase already owns its photo and history. Editing the receipt
+    // must never upload it again, change the purchase date or replace feedback.
+    if (bought && existing?.status === 'bought') return save({ ...existing, priceCents, url })
     working(true)
     warn('')
     try {
@@ -145,15 +149,17 @@ export function RecordSheet({
   return (
     <Sheet
       title={
-        editing && changed
-          ? wish
-            ? 'Update wishlist'
-            : 'Update skipped item'
-          : editing
-            ? 'Edit details'
-            : wish
-              ? 'Save to wishlist'
-              : 'Skipped this item?'
+        bought
+          ? 'Purchase details'
+          : editing && changed
+            ? wish
+              ? 'Update wishlist'
+              : 'Update skipped item'
+            : editing
+              ? 'Edit details'
+              : wish
+                ? 'Save to wishlist'
+                : 'Skipped this item?'
       }
       close={() => {
         if (!busy) close()
@@ -162,22 +168,33 @@ export function RecordSheet({
       <ProtectDetails dirty={!busy && (price.trim() !== startPrice || link.trim() !== startLink)} />
       <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
-        {changed && editing
-          ? 'Save to replace the details for ' +
-            existing.piece.name +
-            (existing.priceCents !== undefined ? ' (' + euro(existing.priceCents) + ')' : '') +
-            (outfit ? ' and keep this ' + outfit + ' outfit.' : '.')
-          : outfit
-            ? 'Save this find and its ' +
-              outfit +
-              ' outfit to your wishlist. Price and store link are optional.'
-            : wish
-              ? 'Save the find for later. Add a price or a link if you like.'
-              : 'Save this find to your history. Add a price to include it in the skipped total.'}
+        {bought
+          ? 'Enter what you paid to track cost per wear. The price and store link are optional.'
+          : changed && editing
+            ? 'Save to replace the details for ' +
+              existing.piece.name +
+              (existing.priceCents !== undefined ? ' (' + euro(existing.priceCents) + ')' : '') +
+              (outfit ? ' and keep this ' + outfit + ' outfit.' : '.')
+            : outfit
+              ? 'Save this find and its ' +
+                outfit +
+                ' outfit to your wishlist. Price and store link are optional.'
+              : wish
+                ? 'Save the find for later. Add a price or a link if you like.'
+                : 'Save this find to your history. Add a price to include it in the skipped total.'}
         {!!pendingModel && ' This saves the front photo and 3D model.'}
       </T>
       <View>
-        <Field label="Price (€)" value={price} numeric on={setPrice} text="79.00" />
+        <Field
+          label={bought ? 'Price paid (€)' : 'Price (€)'}
+          value={price}
+          numeric
+          on={(next) => {
+            setPrice(next)
+            warn('')
+          }}
+          text="79.00"
+        />
       </View>
       <View style={{ gap: 7 }}>
         <T size={14} f="s">
@@ -186,7 +203,10 @@ export function RecordSheet({
         <TextInput
           accessibilityLabel="Product link"
           value={link}
-          onChangeText={setLink}
+          onChangeText={(next) => {
+            setLink(next)
+            warn('')
+          }}
           keyboardType="url"
           autoCorrect={false}
           autoCapitalize="none"
@@ -266,6 +286,11 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
 
   function update(next: ShoppingEntry) {
     onChange(upsertEntry(entries, next))
+    if (next.status === 'bought') {
+      setFailed(false)
+      panel('view')
+      return
+    }
     setTab(next.status === 'wish' ? 'Wishlist' : 'History')
     close()
   }
@@ -360,13 +385,13 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
           }}
         />
       )}
-      {entry && (mode === 'wish' || mode === 'skipped') && (
+      {entry && (mode === 'wish' || mode === 'skipped' || mode === 'bought') && (
         <RecordSheet
           piece={entry.piece}
           existing={entry}
           status={mode}
           verdict={mode === 'skipped' && review ? review.verdict : entry.verdict}
-          close={close}
+          close={mode === 'bought' ? () => panel('view') : close}
           save={update}
         />
       )}
@@ -435,21 +460,21 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
               )}
             </View>
           )}
+          {!!url && (
+            <Tap
+              label="Open product link"
+              on={() => Linking.openURL(url).catch(() => setFailed(true))}
+              style={[row, { gap: 8, paddingVertical: 6 }]}
+            >
+              <ExternalLink size={17} color={accent} />
+              <T color={accent} f="m" lines={1} style={{ flexShrink: 1 }}>
+                {new URL(url).hostname}
+              </T>
+            </Tap>
+          )}
+          {failed && <T color="#904530">Couldn’t open the store link. Check the saved address.</T>}
           {entry.status !== 'bought' && (
             <>
-              {!!url && (
-                <Tap
-                  label="Open product link"
-                  on={() => Linking.openURL(url).catch(() => setFailed(true))}
-                  style={[row, { gap: 8, paddingVertical: 6 }]}
-                >
-                  <ExternalLink size={17} color={accent} />
-                  <T color={accent} f="m" lines={1} style={{ flexShrink: 1 }}>
-                    {new URL(url).hostname}
-                  </T>
-                </Tap>
-              )}
-              {failed && <T color="#904530">Couldn’t open the store link. Check the saved address.</T>}
               <Action
                 label="Check again"
                 icon={Sparkles}
@@ -471,14 +496,12 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             </>
           )}
           <View style={[row, { gap: 10 }]}>
-            {entry.status !== 'bought' && (
-              <Action
-                label="Edit details"
-                secondary
-                on={() => panel(wish ? 'wish' : 'skipped')}
-                style={{ flex: 1 }}
-              />
-            )}
+            <Action
+              label={entry.status === 'bought' ? 'Edit purchase' : 'Edit details'}
+              secondary
+              on={() => panel(entry.status)}
+              style={{ flex: 1, paddingHorizontal: 6 }}
+            />
             <Action
               label="Remove"
               secondary

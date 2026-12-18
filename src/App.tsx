@@ -19,6 +19,7 @@ import {
   Box,
   Camera,
   ChevronRight,
+  ShoppingBag,
   Plus,
   Shirt,
   Sparkles,
@@ -103,8 +104,8 @@ import { TodayHeader, useClock, useWeatherUpdate } from './TodayHeader'
 import { WeatherForm } from './WeatherForm'
 import { Shopping } from './Shopping'
 import { shoppingHome, forgetChecks, personalChecks, resumeSaved, type Session } from './checks'
-import { Journal } from './ShoppingLog'
-import { sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
+import { Journal, RecordSheet } from './ShoppingLog'
+import { euro, sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
 import { examples } from './purchase'
 import { startPage } from './startPage'
 
@@ -117,6 +118,7 @@ type ModalName =
   | 'laundry'
   | 'profile'
   | 'item'
+  | 'purchase'
   | 'weather'
   | 'edit'
   | 'delete'
@@ -278,6 +280,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const entries = data.shopping ?? []
   const [modal, open] = useState<ModalName>()
   const [item, select] = useState<Piece>()
+  const purchase = item && entries.find((e) => e.status === 'bought' && e.piece.id === item.id)
   const [detail, setDetail] = useState<Look>()
   const [editingDay, editDay] = useState<{ day: string; original: Look }>()
   const [picking, pickFor] = useState<string>()
@@ -1319,6 +1322,18 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           }}
         />
       )}
+      {purchase && modal === 'purchase' && (
+        <RecordSheet
+          status="bought"
+          existing={purchase}
+          piece={purchase.piece}
+          close={() => open('item')}
+          save={(entry) => {
+            updateShopping(upsertEntry(entries, entry))
+            open('item')
+          }}
+        />
+      )}
       {item && modal === 'item' && (
         <Sheet title={item.name} close={close}>
           <View
@@ -1384,6 +1399,27 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 go('Saved')
               }}
             />
+          )}
+          {purchase && (
+            <Tap
+              label="Edit purchase"
+              hint={
+                purchase.priceCents === undefined
+                  ? 'Add what you paid'
+                  : 'Paid ' + euro(purchase.priceCents)
+              }
+              on={() => open('purchase')}
+              style={[row, { gap: 12, minHeight: 46 }]}
+            >
+              <ShoppingBag size={19} color={accent} />
+              <T f="s" size={15} style={{ flex: 1 }}>
+                Purchase details
+              </T>
+              <T f="m" color={purchase.priceCents === undefined ? accent : ink} size={14}>
+                {purchase.priceCents === undefined ? 'Add price' : euro(purchase.priceCents)}
+              </T>
+              <ChevronRight size={17} color={muted} />
+            </Tap>
           )}
           {!!item.template && (
             <View style={{ gap: 10 }}>
