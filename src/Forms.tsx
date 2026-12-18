@@ -32,7 +32,6 @@ import {
   RotateCcw,
   RotateCw,
   Check,
-  Trash2,
   Pencil,
   Crop as CropIcon,
   Eraser,
@@ -49,7 +48,6 @@ import {
   Photo,
   Action,
   Tap,
-  Tags,
   T,
   accent,
   lilac,
@@ -60,7 +58,7 @@ import {
   row,
   spread,
 } from './ui'
-import { Piece, Data, isPersonal, styles } from './stylist'
+import { Piece } from './stylist'
 import { analyze, deletePhoto, lookup, requirePhotoAccount, upload } from './service'
 import { Retouch } from './Retouch'
 import { prepareEdges, trimEdges, type EdgeEditor } from './edgeEditor'
@@ -1084,37 +1082,6 @@ export function Editor(props: EditorProps) {
           describe={() => setManual(true)}
         />
       )}
-    </>
-  )
-}
-export function Profile({ data, on, clear }: { data: Data; on: (d: Data) => void; clear: () => void }) {
-  const [name, set] = useState(data.name)
-  const [preference, choose] = useState(data.preference)
-  useUnsavedSheet(name !== data.name || preference !== data.preference, 'your profile edits')
-  const personal = data.items.filter(isPersonal).length
-  const samples = data.items.length - personal
-  return (
-    <>
-      <Field label="First name" text="Optional" value={name} maxLength={20} on={set} />
-      <T f="s" size={14} style={{ marginBottom: -9 }}>
-        Preferred style
-      </T>
-      <Tags list={styles} active={preference} on={choose} />
-      <Action
-        label="Save preferences"
-        icon={Check}
-        on={() => on({ ...data, name: name.trim(), preference })}
-      />
-      <View style={{ borderTopColor: line, borderTopWidth: 1, paddingTop: 15, gap: 11 }}>
-        <T f="s">Your wardrobe</T>
-        <T size={14} color={muted} style={{ lineHeight: 22 }}>
-          {personal} personal {personal === 1 ? 'item' : 'items'} · {samples}{' '}
-          {samples === 1 ? 'sample' : 'samples'}
-        </T>
-        {samples > 0 && (
-          <Action secondary danger label="Clear sample wardrobe" icon={Trash2} on={clear} />
-        )}
-      </View>
     </>
   )
 }

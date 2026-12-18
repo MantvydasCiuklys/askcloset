@@ -97,7 +97,8 @@ import { WardrobeStart } from './WardrobeStart'
 import type { BasicChoice } from './basics'
 import { Basics } from './BasicsPicker'
 import { applyImport } from './basicPhotos'
-import { Editor, Profile } from './Forms'
+import { Editor } from './Forms'
+import { Profile } from './Profile'
 import { GarmentScan } from './GarmentScan'
 import { GuestChecks } from './GuestChecks'
 import { GuestImport } from './GuestImport'
@@ -123,7 +124,6 @@ type ModalName =
   | 'weather'
   | 'edit'
   | 'delete'
-  | 'reset'
   | 'swap'
   | 'add'
   | 'single'
@@ -262,7 +262,7 @@ function Transfer({
           disabled={busy}
           on={move}
         />
-        <Action label="Continue without transferring" secondary disabled={busy} on={proceed} />
+        <Action label="Skip for now" secondary disabled={busy} on={proceed} />
         <Action
           label="Sign out"
           secondary
@@ -299,7 +299,6 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       ? (session.check?.piece.id ?? (session.example ? 'example-' + session.index : 'shopping'))
       : tab,
   )
-  const [signOutFailed, setSignOutFailed] = useState(false)
   const [issue, setIssue] = useState<SaveError['kind'] | 'retrying'>()
   const saveAttempt = useRef(0)
   const [generating, setGenerating] = useState(false)
@@ -608,6 +607,16 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     if (index < 0 && !isPersonal(entry.piece)) return notify('Photo unavailable')
     setSession((s) => resumeSaved(s, entry, index))
     go('Shopping')
+  }
+  function bringGuest(next: Data, summary: string, stay = false) {
+    reversible(next, summary, true)
+    const added = next.items.length > data.items.length
+    if (added) {
+      setBrowseSamples(false)
+      setSession(personalChecks)
+    } else setSavedPage(next.saved.length > data.saved.length ? 'Outfits' : 'Shopping')
+    if (stay) open('profile')
+    else go(added ? 'Wardrobe' : 'Saved')
   }
   function addBatch(pieces: Piece[]) {
     const { items, added } = applyImport(data.items, pieces)
@@ -1005,6 +1014,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   <T f="h" size={small ? 31 : 43}>
                     Build your wardrobe
                   </T>
+                  {account.kind === 'member' && <GuestImport data={data} onAdd={bringGuest} />}
                   <WardrobeStart
                     wide
                     basics={pickBasics}
@@ -1171,80 +1181,22 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         </Sheet>
       )}
       {modal === 'profile' && (
-        <Sheet title="Profile & preferences" close={close}>
-          {account.kind === 'member' && (
-            <View style={{ gap: 10 }}>
-              <T f="s">Signed in as {account.label}</T>
-              <View style={[row, { gap: 10 }]}>
-                <Action
-                  label="Account"
-                  secondary
-                  on={() => {
-                    close()
-                    account.manage()
-                  }}
-                />
-                <Action
-                  label="Sign out"
-                  secondary
-                  on={() => {
-                    setSignOutFailed(false)
-                    void account.signOut().catch(() => setSignOutFailed(true))
-                  }}
-                />
-              </View>
-              {signOutFailed && <T color="#923050">Could not sign out. Try again.</T>}
-              <GuestImport
-                data={data}
-                onAdd={(next, summary) => {
-                  reversible(next, summary, true)
-                  if (next.items.length > data.items.length) {
-                    setBrowseSamples(false)
-                    setSession(personalChecks)
-                    go('Wardrobe')
-                  } else {
-                    setSavedPage(next.saved.length > data.saved.length ? 'Outfits' : 'Shopping')
-                    go('Saved')
-                  }
-                }}
-              />
-            </View>
-          )}
-          {account.kind === 'demo' && (
-            <View style={{ gap: 12 }}>
-              <T color={muted} style={{ lineHeight: 22 }}>
-                {Platform.OS === 'web'
-                  ? 'Guest items stay in this browser. Sign in for photos and forecasts. You can pick these basics again from your account profile.'
-                  : 'Your guest wardrobe is saved on this device. Open AskCloset in a browser to sign in and use photos.'}
-              </T>
-              <Action
-                label={Platform.OS === 'web' ? 'Sign in' : 'Learn more'}
-                on={() => {
-                  close()
-                  account.signIn()
-                }}
-              />
-            </View>
-          )}
+        <Sheet title="Profile & preferences" close={close} width={504}>
           <Profile
+            account={account}
             data={data}
-            on={(next) => {
+            close={close}
+            save={(next) => {
               change(next)
               refresh(next, next.preference, undefined)
               notify('Preferences saved')
             }}
-            clear={() => open('reset')}
+            clear={(stay) => {
+              remove(samples.map((p) => p.id))
+              if (stay) open('profile')
+            }}
+            bring={bringGuest}
           />
-        </Sheet>
-      )}
-      {modal === 'reset' && (
-        <Sheet title="Clear sample wardrobe?" close={close}>
-          <T color={muted} style={{ lineHeight: 23 }}>
-            This removes all sample garments and any outfits that use them. Your own items will stay in
-            your wardrobe.
-          </T>
-          <Action label="Clear samples" icon={Trash2} on={() => remove(samples.map((p) => p.id))} />
-          <Action label="Cancel" secondary on={close} />
         </Sheet>
       )}
       {modal === 'laundry' && (

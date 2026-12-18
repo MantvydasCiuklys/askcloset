@@ -1,0 +1,184 @@
+import React, { useState } from 'react'
+import { Platform, View, useWindowDimensions } from 'react-native'
+import { Check, LogOut, Shirt, Trash2, UserRound } from 'lucide-react-native'
+import { type Account } from './account'
+import { isPersonal, styles, type Data } from './stylist'
+import { GuestImport } from './GuestImport'
+import { ChoiceField } from './ChoiceField'
+import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
+import { useUnsavedSheet } from './sheetDismiss'
+
+type Props = {
+  account: Account
+  data: Data
+  close: () => void
+  save: (next: Data) => void
+  clear: (stay: boolean) => void
+  bring: (next: Data, summary: string, stay: boolean) => void
+}
+
+// Nested confirmation and import sheets leave the editor mounted. Only an
+// action that really leaves this session needs the discard confirmation.
+export function Profile({ data, account, close, save, clear, bring }: Props) {
+  const { width, height, fontScale } = useWindowDimensions()
+  const tiny = width < 365
+  const sideBySide = width >= 400 && fontScale <= 1.12
+  const [name, set] = useState(data.name)
+  const [preference, choose] = useState(data.preference)
+  const [leaving, leave] = useState<'busy' | 'failed'>()
+  const [confirm, show] = useState(false)
+  const [note, setNote] = useState('')
+  const dirty = name !== data.name || preference !== data.preference
+  const guard = useUnsavedSheet(dirty, 'your profile edits')
+  const personal = data.items.filter(isPersonal).length
+  const samples = data.items.length - personal
+  const submit = () => save({ ...data, name: name.trim(), preference })
+  return (
+    <>
+      {account.kind === 'member' && (
+        <View style={{ gap: 10 }}>
+          <T size={15} f="s" style={{ lineHeight: 21 }}>
+            Signed in as {account.label}
+          </T>
+          <View style={[row, { gap: 10 }]}>
+            <Action
+              label="Account"
+              icon={UserRound}
+              style={{ flex: 1, height: 44, paddingHorizontal: 7 }}
+              secondary
+              on={() =>
+                guard(() => {
+                  close()
+                  account.manage()
+                })
+              }
+            />
+            <Action
+              label="Sign out"
+              icon={LogOut}
+              style={{ flex: 1, height: 44, paddingHorizontal: 7 }}
+              secondary
+              disabled={leaving === 'busy'}
+              on={() =>
+                guard(() => {
+                  leave('busy')
+                  void account.signOut().catch(() => leave('failed'))
+                })
+              }
+            />
+          </View>
+          {leaving === 'failed' && (
+            <View accessibilityLiveRegion="polite">
+              <T color="#923050" size={14}>
+                Could not sign out. Try again.
+              </T>
+            </View>
+          )}
+          <GuestImport
+            data={data}
+            onAdd={(next, summary) => {
+              if (dirty) setNote(summary)
+              bring(next, summary, dirty)
+            }}
+          />
+        </View>
+      )}
+      {account.kind === 'demo' && (
+        <View style={{ gap: 10 }}>
+          <T color={muted} size={tiny ? 14 : 15} style={{ lineHeight: 21 }}>
+            {Platform.OS === 'web'
+              ? 'Guest items stay in this browser. Sign in to add photos, check forecasts and bring over the items you choose.'
+              : 'Your guest wardrobe stays on this device. Open AskCloset in a browser to sign in and add photos.'}
+          </T>
+          <Action
+            label={Platform.OS === 'web' ? 'Sign in' : 'Learn more'}
+            icon={UserRound}
+            secondary
+            on={() =>
+              guard(() => {
+                close()
+                account.signIn()
+              })
+            }
+            style={{ height: 44 }}
+          />
+        </View>
+      )}
+      <View style={{ flexDirection: sideBySide ? 'row' : 'column', gap: 14 }}>
+        <View style={sideBySide ? { flex: 1 } : undefined}>
+          <Field
+            label="First name"
+            text="Optional"
+            value={name}
+            on={set}
+            maxLength={20}
+            submit={submit}
+          />
+        </View>
+        <View style={sideBySide ? { flex: 1.04 } : row}>
+          <ChoiceField
+            name="Preferred style"
+            icon={Shirt}
+            list={styles}
+            value={preference}
+            onChange={choose}
+          />
+        </View>
+      </View>
+      <View
+        style={{ borderTopColor: line, borderTopWidth: 1, paddingTop: height < 510 ? 10 : 15, gap: 8 }}
+      >
+        <View style={[spread, { gap: 6, flexWrap: 'wrap' }]}>
+          <T f="s" size={15}>
+            Your wardrobe
+          </T>
+          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+            {personal} personal {personal === 1 ? 'item' : 'items'} · {samples}{' '}
+            {samples === 1 ? 'sample' : 'samples'}
+          </T>
+        </View>
+        {!!samples && (
+          <Tap
+            label="Clear sample wardrobe"
+            on={() => show(true)}
+            style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start', paddingHorizontal: 2 }]}
+          >
+            <Trash2 size={17} color="#9a303e" />
+            <T f="m" size={14} color="#9a303e">
+              Clear sample wardrobe
+            </T>
+          </Tap>
+        )}
+        {!!note && (
+          <View accessibilityLiveRegion="polite">
+            <T size={14} color={accent} f="m">
+              {note}
+            </T>
+          </View>
+        )}
+      </View>
+      <SheetFooter>
+        <Action label="Save preferences" icon={Check} on={submit} />
+      </SheetFooter>
+      {confirm && (
+        <Sheet title="Clear sample wardrobe?" close={() => show(false)} width={425}>
+          <T color={muted} style={{ lineHeight: 23 }}>
+            Remove {samples} sample {samples === 1 ? 'garment' : 'garments'} and any outfits that use
+            them? Your own items will stay in your wardrobe.
+          </T>
+          <Action
+            label="Clear samples"
+            danger
+            icon={Trash2}
+            on={() => {
+              show(false)
+              if (dirty) setNote('Sample wardrobe cleared')
+              clear(dirty)
+            }}
+          />
+          <Action label="Cancel" secondary on={() => show(false)} />
+        </Sheet>
+      )}
+    </>
+  )
+}

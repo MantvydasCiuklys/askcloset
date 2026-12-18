@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, useWindowDimensions, View } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import { ArrowRight, Check, ChevronDown, ChevronRight, CopyPlus } from 'lucide-react-native'
+import { useUnsavedSheet } from './sheetDismiss'
 import { guestStateKey, readGuestCatalog } from './service'
 import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import { browseWardrobe } from './wardrobeFilters'
@@ -174,6 +175,13 @@ function GuestOutfits({ outfits, selected, toggle }: Selection & { outfits: Gues
   )
 }
 
+// Mount under the nested sheet's own dismissal context, so guarding a
+// guest selection never replaces the profile editor's independent guard.
+function ProtectSelection({ selected }: { selected: boolean }) {
+  useUnsavedSheet(selected, 'your guest selection')
+  return null
+}
+
 function Review({
   options,
   close,
@@ -203,6 +211,7 @@ function Review({
   }
   return (
     <Sheet title={review ? 'Choose guest items' : 'Guest items'} width={520} close={close}>
+      <ProtectSelection selected={review && selected.size > 0} />
       {!review ? (
         <>
           <T color={muted} style={{ lineHeight: 22 }}>
@@ -312,38 +321,55 @@ function Review({
 export function GuestImport({ data, onAdd }: Props) {
   const [catalog, setCatalog] = useState<GuestCatalog>()
   const [open, show] = useState(false)
+  const [changed, alertChange] = useState(false)
   useEffect(() => {
     if (Platform.OS !== 'web') return
-    let active = true
-    // Close the picker if a guest changes or clears the list in another tab.
-    // A fresh profile visit will require ownership confirmation again.
+    let revision = 0
+    const load = () => {
+      const reading = ++revision
+      void readGuestCatalog().then((source) => {
+        if (reading === revision) setCatalog(source)
+      })
+    }
+    // A changed guest list is a new source. Revoke the prior selection and
+    // require fresh ownership confirmation before displaying any of it.
     const invalidate = (event: StorageEvent) => {
       if (event.key !== null && event.key !== guestStateKey) return
-      active = false
       setCatalog(undefined)
       show(false)
+      alertChange(true)
+      load()
     }
     window.addEventListener('storage', invalidate)
-    void readGuestCatalog().then((source) => {
-      if (active) setCatalog(source)
-    })
+    load()
     return () => {
-      active = false
+      revision++
       window.removeEventListener('storage', invalidate)
     }
   }, [])
   const options = useMemo(() => catalog && guestOptions(catalog, data), [catalog, data])
+  const notice = changed && (
+    <View accessibilityLiveRegion="polite">
+      <T size={14} color={muted} style={{ lineHeight: 20 }}>
+        Guest items changed in another tab. Review them again before adding.
+      </T>
+    </View>
+  )
   if (
     !catalog ||
     !options ||
     !(options.pieces.length || options.outfits.length || options.wishes.length)
   )
-    return null
+    return notice
   return (
     <>
+      {notice}
       <Tap
         label="Bring your guest items"
-        on={() => show(true)}
+        on={() => {
+          alertChange(false)
+          show(true)
+        }}
         style={[row, { padding: 14, gap: 10, backgroundColor: lilac, borderRadius: 14 }]}
       >
         <CopyPlus color={accent} size={18} />

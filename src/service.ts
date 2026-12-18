@@ -175,7 +175,7 @@ export async function reloadCloud() {
 export const previousDevice = () => AsyncStorage.getItem('forma-device')
 export const guestStateKey = 'demo:forma-state'
 
-// Only the signed-in web profile can offer references to the public catalog.
+// Only the signed-in web app can offer references to the public catalog.
 // Neither the guest snapshot nor any browser identifier leaves this function.
 export async function readGuestCatalog() {
   const member = access
