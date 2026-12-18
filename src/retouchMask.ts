@@ -1,5 +1,7 @@
+import { eraseEdge } from './edgePatch'
+
 export type Point = { x: number; y: number }
-export type Tool = 'Erase' | 'Restore' | 'Move'
+export type Tool = 'Erase' | 'Erase area' | 'Restore' | 'Move'
 
 // The only permissible sources are local, metadata-free image previews.
 async function pixels(uri: string) {
@@ -100,9 +102,18 @@ export async function openMask(
       render()
     },
     commit,
+    eraseArea({ x, y }: Point) {
+      const next = eraseEdge({ rgba: picture.data, alpha, width, height }, x, y)
+      if (!next) return false
+      before = alpha
+      alpha = next
+      commit()
+      render()
+      return true
+    },
     // Rasterize the whole segment, including the first tap. Interpolating
     // from the start of each stroke keeps its softness independent of speed.
-    paint(a: Point, b: Point, radius: number, tool: Exclude<Tool, 'Move'>) {
+    paint(a: Point, b: Point, radius: number, tool: 'Erase' | 'Restore') {
       if (!before) {
         before = alpha
         alpha = before.slice()

@@ -11,6 +11,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Sparkles,
   Undo2,
 } from 'lucide-react-native'
 import { Action, SheetFooter, T, Tap, accent, center, ink, muted, row, spread, tile } from './ui'
@@ -20,7 +21,7 @@ import { openMask, type Point, type Tool } from './retouchMask'
 type Mask = Awaited<ReturnType<typeof openMask>>
 type Stroke = { id: number; point: Point; tool: Tool }
 const middle = { x: 0, y: 0 }
-const modes = { Erase: Eraser, Restore: Brush, Move: Hand }
+const modes = { Erase: Eraser, 'Erase area': Sparkles, Restore: Brush, Move: Hand }
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v))
 
 export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
@@ -33,13 +34,17 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
   const [status, setStatus] = useState<ReturnType<Mask['status']>>()
   const [error, warn] = useState('')
   const [tool, select] = useState<Tool>('Erase')
+  const [areaResult, setAreaResult] = useState<boolean>()
   const [size, setSize] = useState(27)
   const [dark, setDark] = useState(false)
   const [zoom, zoomTo] = useState(1)
   const [pan, move] = useState(middle)
   const [width, setWidth] = useState(0)
   const { side, tools, stage, compact, short } = usePhotoLayout('retouch')
-  const small = (side ? tools : width) < 322
+  const toolbarWidth = side ? tools : width
+  const small = toolbarWidth < 322
+  const area = tool === 'Erase area'
+  const diameter = area ? 13 : size
   const scale =
     mask && width ? Math.min((width - 26) / mask.width, (stage - 26) / mask.height) * zoom : 1
   const w = (mask?.width ?? 1) * scale
@@ -63,6 +68,7 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
     lens.current!.style.display = 'none'
     cursor.current!.style.display = 'none'
     setStatus(undefined)
+    setAreaResult(undefined)
     select('Erase')
     zoomTo(1)
     move(middle)
@@ -86,6 +92,24 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
   function edit(action?: () => void) {
     if (!mask || !action || stroke.current) return
     action()
+    setAreaResult(undefined)
+    setStatus(mask.status())
+    warn('')
+  }
+  function choose(mode: Tool) {
+    if (stroke.current) return
+    select(mode)
+    setAreaResult(undefined)
+  }
+  function imagePoint(p: Point) {
+    return {
+      x: (p.x - x - (width - w) / 2) / scale,
+      y: (p.y - y - (stage - h) / 2) / scale,
+    }
+  }
+  function eraseArea(p: Point) {
+    if (!mask || p.x < 0 || p.x >= width || p.y < 0 || p.y >= stage) return
+    setAreaResult(mask.eraseArea(imagePoint(p)))
     setStatus(mask.status())
     warn('')
   }
@@ -98,15 +122,13 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
   function paint(p: Point, touch: boolean) {
     const brush = cursor.current!
     brush.style.display = 'block'
-    brush.style.transform = 'translate(' + (p.x - size / 2) + 'px,' + (p.y - size / 2) + 'px)'
+    brush.style.transform = 'translate(' + (p.x - diameter / 2) + 'px,' + (p.y - diameter / 2) + 'px)'
     const current = stroke.current
     if (!mask || !current || current.tool === 'Move') return
-    const imagePoint = (q: Point) => ({
-      x: (q.x - x - (width - w) / 2) / scale,
-      y: (q.y - y - (stage - h) / 2) / scale,
-    })
     const end = imagePoint(p)
-    mask.paint(imagePoint(current.point), end, size / (2 * scale), current.tool)
+    // Area mode uses the lens to aim and makes exactly one edit on release.
+    if (current.tool !== 'Erase area')
+      mask.paint(imagePoint(current.point), end, size / (2 * scale), current.tool)
     // Keep the area hidden by a fingertip visible in the opposite corner.
     if (touch) {
       const view = lens.current!
@@ -115,7 +137,7 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
       view.style.right = p.x < width / 2 ? '9px' : 'auto'
       const ctx = view.getContext('2d')!
       const mid = view.width / 2
-      const ratio = Math.min(4, 138 / size)
+      const ratio = Math.min(4, 138 / diameter)
       const half = mid / (ratio * scale)
       ctx.clearRect(0, 0, view.width, view.height)
       ctx.drawImage(
@@ -130,7 +152,7 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
         view.height,
       )
       ctx.beginPath()
-      ctx.arc(mid, mid, (ratio * size) / 2, 0, 2 * Math.PI)
+      ctx.arc(mid, mid, (ratio * diameter) / 2, 0, 2 * Math.PI)
       ctx.lineWidth = 5
       ctx.strokeStyle = ink
       ctx.stroke()
@@ -158,10 +180,14 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
         paint(keys.current, false)
       }
     } else if (tool !== 'Move' && (key === ' ' || key === 'Enter')) {
-      stroke.current = { id: -1, point: start, tool }
-      paint(start, false)
-      stroke.current = null
-      edit(mask.commit)
+      if (area) {
+        if (!e.repeat) eraseArea(start)
+      } else {
+        stroke.current = { id: -1, point: start, tool }
+        paint(start, false)
+        stroke.current = null
+        edit(mask.commit)
+      }
     } else return
     e.preventDefault()
   }
@@ -188,11 +214,14 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
   }
   function finish(e: React.PointerEvent<HTMLDivElement>) {
     if (stroke.current?.id !== e.pointerId) return
-    if (e.type === 'pointerup' && stroke.current.tool !== 'Move') drag(e)
+    const active = stroke.current.tool
+    if (e.type === 'pointerup' && active !== 'Move' && active !== 'Erase area') drag(e)
     stroke.current = null
     lens.current!.style.display = 'none'
     cursor.current!.style.display = 'none'
-    edit(mask?.commit)
+    if (active === 'Erase area') {
+      if (e.type === 'pointerup') eraseArea(point(e))
+    } else edit(mask?.commit)
   }
   function apply() {
     if (!mask || empty || stroke.current || !status?.changed) return
@@ -228,7 +257,11 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
           }}
           role="application"
           aria-label="Garment cutout"
-          aria-description="Arrow keys move the brush. Hold Shift for fine adjustments. Press Space to paint."
+          aria-description={
+            area
+              ? 'Arrow keys move the pointer. Hold Shift for fine adjustments. Press Space to erase a small edge area.'
+              : 'Arrow keys move the brush. Hold Shift for fine adjustments. Press Space to paint.'
+          }
           tabIndex={mask ? 0 : -1}
           onKeyDown={keypress}
           onFocus={() => {
@@ -280,8 +313,8 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
               position: 'absolute',
               top: 0,
               left: 0,
-              width: size,
-              height: size,
+              width: diameter,
+              height: diameter,
               borderRadius: '50%',
               boxSizing: 'border-box',
               border: '2px solid white',
@@ -358,14 +391,12 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
                   label={mode}
                   selected={selected}
                   disabled={mode === 'Move' && zoom === 1}
-                  on={() => {
-                    if (!stroke.current) select(mode)
-                  }}
+                  on={() => choose(mode)}
                   style={[
                     row,
                     center,
                     {
-                      flex: mode === 'Restore' ? 1.18 : 1,
+                      flex: mode === 'Erase area' ? 1.48 : mode === 'Restore' ? 1.2 : 1,
                       minHeight: 40,
                       gap: small ? 4 : 6,
                       borderRadius: 12,
@@ -373,7 +404,7 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
                     },
                   ]}
                 >
-                  <I size={small ? 15 : 17} color={color} />
+                  {toolbarWidth >= 342 && <I size={16} color={color} />}
                   <T f="s" size={small ? 13 : 14} color={color}>
                     {mode}
                   </T>
@@ -381,7 +412,28 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
               )
             })}
           </View>
-          {tool === 'Move' ? (
+          {area ? (
+            <View style={[row, center, { height: 42, gap: 6 }]} accessibilityLiveRegion="polite">
+              <T size={small ? 13 : 14} style={{ flexShrink: 1, textAlign: 'center', lineHeight: 18 }}>
+                {areaResult === undefined
+                  ? 'Tap a small area at the edge to erase it, like part of a hanger.'
+                  : areaResult
+                    ? 'Area erased. Check the edges or undo.'
+                    : 'No small area found.'}
+              </T>
+              {areaResult === false && (
+                <Tap
+                  label="Use brush"
+                  on={() => choose('Erase')}
+                  style={[center, { height: 42, paddingHorizontal: 8 }]}
+                >
+                  <T f="s" size={14} color={accent}>
+                    Use brush
+                  </T>
+                </Tap>
+              )}
+            </View>
+          ) : tool === 'Move' ? (
             <View style={[center, { height: 42 }]}>
               <T size={14} color={muted}>
                 {hint}
@@ -416,7 +468,11 @@ export function Retouch({ cutout, restore, onCancel, onApply }: RetouchProps) {
           )}
           {!compact && (
             <T size={small ? 13 : 14} style={{ textAlign: 'center', lineHeight: 19 }} color={muted}>
-              {tool === 'Move' ? 'Tap the zoom level to fit the photo.' : hint}
+              {area
+                ? 'Works best on a distinct color.'
+                : tool === 'Move'
+                  ? 'Tap the zoom level to fit the photo.'
+                  : hint}
             </T>
           )}
         </View>
