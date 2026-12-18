@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>AskCloset — Before you buy it, ask your closet.</title>
+    <meta
+      name="description"
+      content="Check a find against the clothes you already own. Spot similar pieces, try outfit ideas and decide if it earns a place in your wardrobe."
+    />
+    <meta property="og:site_name" content="AskCloset" />
+    <meta property="og:title" content="Before you buy it, ask your closet." />
+    <meta
+      property="og:description"
+      content="Would you wear it? Compare a find with your clothes and try outfits before you buy."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#fffdf9" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./story.css" />
+    <script src="./looks.js" defer></script>
+  </head>
+  <body>
+    <svg aria-hidden="true" width="0" height="0" class="defs" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M4 12h16m-7-7 7 7-7 7" />
+      </symbol>
+      <symbol id="spark" viewBox="0 0 44 44">
+        <path
+          fill="currentColor"
+          d="M17 7C19.2 19.7 20.6 21.6 32 24C20.8 25.9 18.8 28 17 41C14.3 28.5 13.7 26.8 2 24C13.3 21.8 14.8 19.1 17 7ZM33 0Q34 9 42 10Q34.5 10.6 33 20Q31.8 11 24 10Q31.8 8.6 33 0ZM35 29Q35.7 34.8 41 35.5Q35.5 36.3 35 42Q34.2 36.1 29 35.5Q34.2 34.5 35 29Z"
+        />
+      </symbol>
+      <symbol id="swap" viewBox="0 0 24 24">
+        <path d="M3 8h18l-4-4M21 16H3l4 4" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#main">Skip to main content</a>
+    <header class="wrap">
+      <a class="brand" href="/" aria-label="AskCloset home"
+        ><img width="472" height="100" src="/askcloset.svg" alt="AskCloset"
+      /></a>
+      <nav aria-label="Page">
+        <a href="#compare">Try a look</a>
+        <a href="#closet">How to start</a>
+        <a href="#questions">Questions</a>
+      </nav>
+      <a class="open" href="/"
+        >Open app <svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
+      ></a>
+    </header>
+
+    <main id="main">
+      <section class="wrap hero" aria-labelledby="headline">
+        <div class="lead">
+          <h1 id="headline">Before you buy it,<br /><em>ask your closet.</em></h1>
+          <p>
+            Snap a photo in the shop. See what’s similar, what matches and how you’d wear it with clothes
+            you already own.
+          </p>
+          <a href="#compare" class="action"
+            >Try a sample check <svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+          <p class="aside">No photos or sign-up needed for the demo.</p>
+        </div>
+        <figure class="store">
+          <img
+            class="scene"
+            width="1122"
+            height="1402"
+            fetchpriority="high"
+            src="./in-the-shop.webp"
+            alt="Cherry red cardigan with dark buttons on a wooden hanger in a shop"
+          />
+          <div class="crop" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <figcaption>
+            <img src="/catalog/knit.webp" alt="" width="88" height="88" />
+            <div>
+              <span
+                ><svg width="17" height="17" aria-hidden="true"><use href="#spark" /></svg>Similar in the
+                sample closet</span
+              >
+              <strong>Red crew neck sweater</strong>
+            </div>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="compare" aria-labelledby="check-title">
+        <div class="wrap check">
+          <div class="chapter">
+            <span class="label"
+              ><svg aria-hidden="true" width="21" height="21"><use href="#spark" /></svg>Sample
+              wardrobe</span
+            >
+            <h2 id="check-title">Love the red.<br /><em>Need the cardigan?</em></h2>
+            <p>
+              The sweater in this closet works with the same outfits. The cardigan adds buttons, so you
+              could wear it open over a tee.
+            </p>
+            <a href="/?example=cherry&amp;occasion=Everyday" class="textlink"
+              >Check the cardigan in AskCloset
+              <svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
+            ></a>
+          </div>
+          <figure class="board" aria-label="Compare the two tops in a sample outfit">
+            <div class="options" role="group" aria-label="Choose an occasion" hidden>
+              <button aria-pressed="true">Everyday</button>
+              <button aria-pressed="false">Work</button>
+              <button aria-pressed="false">Date night</button>
+            </div>
+            <div
+              class="arrange"
+              data-occasion="0"
+              role="img"
+              aria-label="Red cardigan with relaxed jeans, court sneakers, a black bag and sunglasses"
+            >
+              <img src="/catalog/jeans.webp" class="bottom" alt="" />
+              <img src="/catalog/cherry.webp" class="top" alt="" />
+              <img src="/catalog/glasses.webp" class="extra" alt="" />
+              <img src="/catalog/blackbag.webp" class="bag" alt="" />
+              <img src="/catalog/sneakers.webp" class="shoes" alt="" />
+            </div>
+            <figcaption>
+              <span role="status">In the shop · Red cardigan</span>
+              <button class="swap" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#swap" /></svg
+                ><span>Try the sweater</span>
+              </button>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="closet" class="wrap steps" aria-labelledby="start-title">
+        <div>
+          <h2 id="start-title">Start with <em>what you wear.</em></h2>
+          <p>A few favorites are enough for your first check.</p>
+        </div>
+        <ol>
+          <li>
+            <div class="illustration basics" aria-hidden="true">
+              <img src="/catalog/jeans.webp" alt="" loading="lazy" />
+              <img src="/catalog/sneakers.webp" alt="" loading="lazy" />
+              <img src="/catalog/blackbag.webp" alt="" loading="lazy" />
+            </div>
+            <h3>Pick your basics</h3>
+            <p>Choose a few pieces and their colors. Add photos when you want a closer match.</p>
+          </li>
+          <li>
+            <div class="illustration checker" aria-hidden="true">
+              <img src="/catalog/olive.webp" alt="" loading="lazy" />
+              <div class="crop"><i></i><i></i><i></i><i></i></div>
+            </div>
+            <h3>Check a find</h3>
+            <p>
+              Take a photo, paste a product link or describe the item. Check the details before
+              comparing.
+            </p>
+          </li>
+          <li>
+            <div class="illustration choices" aria-hidden="true">
+              <img src="/catalog/olive.webp" alt="" loading="lazy" />
+              <svg class="icon"><use href="#swap" /></svg>
+              <img src="/catalog/blackbag.webp" alt="" loading="lazy" />
+            </div>
+            <h3>Decide for yourself</h3>
+            <p>
+              See what you can recreate with your clothes. Keep a find for later or save the outfit you
+              already own.
+            </p>
+          </li>
+        </ol>
+        <a class="action" href="/?start=basics"
+          >Pick my basics <svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
+        ></a>
+      </section>
+      <section class="wrap questions" id="questions" aria-labelledby="answers">
+        <h2 id="answers">Good to <em>know.</em></h2>
+        <div>
+          <details>
+            <summary>Do I have to photograph everything?</summary>
+            <p>
+              No. You can start with simple illustrations of the pieces you wear most. On the web, sign
+              in to photograph one item or review several from one photo. Pick which pieces to keep.
+            </p>
+          </details>
+          <details>
+            <summary>How does a shopping check work?</summary>
+            <p>
+              AskCloset compares things like color, shape and style with the pieces in your wardrobe. It
+              suggests outfits and looks for clothes you could swap in. Check the suggested details,
+              especially fabric. A photo can’t tell you how something will fit.
+            </p>
+          </details>
+          <details>
+            <summary>Can I try it without a photo?</summary>
+            <p>
+              Yes. Try a sample, describe a find or paste a product link. A link gives clues from its
+              text, so you may need to choose a color or correct the item. For described items, look for
+              the reference image label on the illustration.
+            </p>
+          </details>
+          <details>
+            <summary>What happens to my photos?</summary>
+            <p>
+              AskCloset sends photos to its server for analysis. Saving a find, recording a skip or
+              adding an item stores the photo. An unsaved shopping check stays in the current session and
+              clears when you reload.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="/" aria-label="AskCloset home"
+        ><img width="472" height="100" src="/askcloset.svg" alt="AskCloset"
+      /></a>
+      <a class="textlink" href="/"
+        >Open AskCloset <svg class="icon" aria-hidden="true"><use href="#arrow" /></svg
+      ></a>
+    </footer>
+  </body>
+</html>

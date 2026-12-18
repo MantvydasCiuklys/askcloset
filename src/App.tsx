@@ -106,6 +106,7 @@ import { shoppingHome, forgetChecks, personalChecks, resumeSaved, type Session }
 import { Journal } from './ShoppingLog'
 import { sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
 import { examples } from './purchase'
+import { startPage } from './startPage'
 
 import { Header, TabBar, type Tab } from './Navigation'
 import { useFieldVisibility } from './useFieldVisibility'
@@ -405,12 +406,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       go('Shopping')
     }
     if (Platform.OS === 'web') {
-      if (
-        new URLSearchParams(window.location.search).has('url') ||
-        new URLSearchParams(window.location.search).has('text')
-      ) {
-        receive(window.location.search)
-        window.history.replaceState(null, '', window.location.pathname)
+      const launch = startPage(window.location.search, initial)
+      if (launch) {
+        if ('basics' in launch) pickBasics()
+        else setSession(launch.session)
+        window.history.replaceState(window.history.state, '', window.location.pathname)
       }
       return
     }

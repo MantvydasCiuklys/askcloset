@@ -60,6 +60,7 @@ import {
   row,
   spread,
   dialogOrientation,
+  font,
 } from './ui'
 
 import {
@@ -1334,6 +1335,28 @@ export function Shopping({
             Photos go to the AskCloset server for analysis. Only save images you want to keep.
             Descriptions use reference images.
           </T>
+          {Platform.OS === 'web' && (
+            <a
+              href="/about/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Interactive shopping guide, opens in a new tab"
+              style={{
+                color: accent,
+                fontFamily: font.s,
+                fontSize: 15,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 7,
+                minHeight: 44,
+                alignSelf: 'flex-start',
+                textDecoration: 'none',
+              }}
+            >
+              Interactive shopping guide
+              <ArrowRight size={17} color={accent} style={{ transform: [{ rotate: '-45deg' }] }} />
+            </a>
+          )}
           {start && <Action label="Try the cardigan" on={() => example(0)} />}
           <Action
             secondary
