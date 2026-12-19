@@ -10,6 +10,7 @@ export type ChoiceFieldProps<V extends string> = {
   list: readonly V[]
   onChange: (value: V) => void
   icon: LucideIcon
+  paired?: boolean
 }
 
 // Let each operating system handle selection, dismissal and announcements.
@@ -19,8 +20,10 @@ export function ChoiceField<V extends string>({
   list,
   icon: Icon,
   onChange,
+  paired,
 }: ChoiceFieldProps<V>) {
-  const { width } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
+  const showIcon = Platform.OS === 'ios' && (!paired || width >= 400)
   function open() {
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -36,7 +39,14 @@ export function ChoiceField<V extends string>({
     )
   }
   return (
-    <View style={{ flex: 1, gap: 7 }}>
+    <View
+      style={[
+        { flex: 1, gap: 7 },
+        // Allow room for Streetwear at the user's text size, plus the
+        // spinner insets and arrow. A pair wraps when the card gets narrow.
+        paired && { flexBasis: (showIcon ? 72 : 62) + 85 * fontScale, flexShrink: 1 },
+      ]}
+    >
       <T size={14} f="m" color={muted}>
         {name}
       </T>
@@ -45,9 +55,9 @@ export function ChoiceField<V extends string>({
           <Tap
             label={name + ', ' + value}
             on={open}
-            style={[row, { minHeight: 46, gap: 7, paddingHorizontal: 11 }]}
+            style={[row, { minHeight: 46, gap: 7, paddingHorizontal: 11, paddingVertical: 9 }]}
           >
-            {width >= 375 && <Icon size={17} color={ink} />}
+            {showIcon && <Icon size={17} color={ink} />}
             <T size={15} f="m" style={{ flex: 1 }}>
               {value}
             </T>
@@ -56,6 +66,7 @@ export function ChoiceField<V extends string>({
         ) : (
           <Picker<V>
             mode="dropdown"
+            numberOfLines={2}
             accessibilityLabel={name}
             style={{ color: ink, minHeight: 48 }}
             dropdownIconColor={ink}

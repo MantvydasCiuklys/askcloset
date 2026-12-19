@@ -269,8 +269,9 @@ export function DailyCard(props: TodayProps) {
   const plannedToday = !props.target && today && keyFor(today) === key
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
   const preferences = (
-    <View style={[row, { gap: small ? 10 : 14, marginTop: small ? 12 : 17 }]}>
+    <View style={[row, { flexWrap: 'wrap', gap: small ? 10 : 14, marginTop: small ? 12 : 17 }]}>
       <ChoiceField
+        paired
         name="Occasion"
         value={data.occasion}
         list={occasions}
@@ -278,6 +279,7 @@ export function DailyCard(props: TodayProps) {
         onChange={props.chooseOccasion}
       />
       <ChoiceField
+        paired
         name="Style"
         value={props.style}
         list={styles}

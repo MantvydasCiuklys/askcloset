@@ -147,6 +147,9 @@
         grid-template-columns: minmax(0, 1fr);
         container-type: inline-size;
       }
+      .choice.paired {
+        flex-basis: calc(5.5rem + 34px);
+      }
       .choice-field {
         position: relative;
         display: flex;
@@ -164,6 +167,7 @@
       }
       .choice select {
         appearance: none;
+        align-items: center;
         color: inherit;
         cursor: pointer;
         font: inherit;
@@ -184,7 +188,7 @@
       .choice select:focus {
         border-color: #7244b3;
       }
-      @container (max-width: 163px) {
+      @container (max-width: calc(5.5rem + 75px)) {
         .choice-field > svg:first-child {
           display: none;
         }
@@ -192,7 +196,7 @@
           padding-left: 12px;
         }
       }
-      @container (max-width: 135px) {
+      @container (max-width: calc(5.5rem + 47px)) {
         .choice-field select {
           padding-inline: 8px 23px;
         }
