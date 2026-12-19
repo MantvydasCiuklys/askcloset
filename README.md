@@ -150,6 +150,8 @@ python3 scripts/check_browser.py
 
 ## Offline product tour
 
+[Download the tour](marketing/deliverables/AskCloset-Tour.html?raw=true) · [Watch the 24-second demo](marketing/deliverables/AskCloset-shopping.mp4?raw=true) · [Browse the campaign kit and product review](marketing/deliverables/)
+
 To build the seven-screen walkthrough from a running local app, install Playwright for Python and Chromium. Start the app with its local vision models, then run the following command from the repository root.
 
 ```sh
