@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Should I buy the cardigan? · AskCloset</title>
+    <style>
+      @font-face {
+        font-family: DM;
+        src: url(../public/fonts/DMSans_400Regular.woff2);
+      }
+      @font-face {
+        font-family: DM;
+        font-weight: 600;
+        src: url(../public/fonts/DMSans_600SemiBold.woff2);
+      }
+      @font-face {
+        font-family: Lora;
+        src: url(../public/fonts/Lora_400Regular.woff2);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #281f31;
+        --accent: #6635b7;
+        --lavender: #eee8fa;
+        --line: #e4dee7;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #fffcfa;
+        font:
+          16px DM,
+          sans-serif;
+      }
+      button {
+        color: inherit;
+        font:
+          600 15px DM,
+          sans-serif;
+        cursor: pointer;
+        background: none;
+        border: 0;
+        padding: 0;
+        touch-action: manipulation;
+      }
+      button:focus-visible {
+        outline: 3px solid #8e62cf;
+        outline-offset: 3px;
+      }
+      header,
+      main {
+        width: min(1140px, 90%);
+        margin: auto;
+      }
+      header,
+      nav,
+      .controls,
+      .group {
+        display: flex;
+        align-items: center;
+      }
+      header {
+        justify-content: space-between;
+        padding: 18px 0;
+        border-bottom: 1px solid var(--line);
+        gap: 10px;
+      }
+      .logo {
+        width: 161px;
+        max-width: 48%;
+      }
+      nav {
+        gap: 4px;
+      }
+      nav button {
+        border-radius: 24px;
+        padding: 0 18px;
+        min-height: 44px;
+        font-size: 14px;
+      }
+      nav button:hover,
+      .prev:hover {
+        background: #f2eff5;
+      }
+      nav button[aria-current] {
+        background: var(--lavender);
+        color: #542891;
+      }
+      .group {
+        gap: 14px;
+      }
+      .count,
+      .kicker {
+        color: var(--accent);
+        font-weight: 600;
+        font-size: 13px;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+      .count {
+        display: none;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1fr 0.97fr;
+        gap: 6%;
+        align-items: center;
+        padding: clamp(20px, 4vh, 44px) 0;
+      }
+      .copy {
+        padding-left: 2vw;
+      }
+      h1 {
+        font:
+          400 clamp(42px, 5.25vw, 78px)/1.07 Lora,
+          serif;
+        letter-spacing: -0.05em;
+        margin: 19px 0;
+        text-wrap: balance;
+      }
+      .caption {
+        font-size: clamp(17px, 1.52vw, 22px);
+        line-height: 1.55;
+        color: #5a5162;
+        max-width: 37ch;
+        margin: 0;
+        text-wrap: pretty;
+      }
+      .stage {
+        grid-area: 1/2/3/3;
+        border-radius: 36px;
+        background: var(--lavender);
+        padding: 26px 0;
+        display: grid;
+        place-items: center;
+        min-width: 0;
+      }
+      .stage button {
+        display: block;
+        width: min(84%, 330px, max(165px, calc((100svh - 215px) * 0.454)));
+        border-radius: 22px;
+      }
+      .stage img {
+        display: block;
+        width: 100%;
+        border-radius: inherit;
+        box-shadow:
+          0 17px 40px #2b144528,
+          0 1px 5px #34114a0e;
+      }
+      .copy {
+        align-self: end;
+      }
+      .walk {
+        align-self: start;
+        padding-left: 2vw;
+      }
+      .controls {
+        gap: 12px;
+      }
+      .prev,
+      .next,
+      .close {
+        height: 54px;
+        border-radius: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .prev,
+      .close {
+        width: 54px;
+        border: 1px solid #d5cfdb;
+      }
+      .next {
+        gap: 15px;
+        background: var(--ink);
+        color: #fff;
+        padding: 0 24px;
+      }
+      .next:hover {
+        background: #513b62;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .prev svg {
+        transform: rotate(180deg);
+      }
+      .note {
+        font-size: 13px;
+        color: #686070;
+        margin: 19px 0 0;
+      }
+      dialog {
+        border: 0;
+        border-radius: 22px;
+        max-height: 92svh;
+        padding: 0;
+        background: #fff;
+      }
+      dialog::backdrop {
+        background: #1b1129ad;
+      }
+      dialog img {
+        width: min(94vw, 420px);
+        display: block;
+        max-width: 100%;
+      }
+      .close {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        background: var(--ink);
+        color: white;
+        height: 44px;
+        width: 44px;
+      }
+      @media (min-width: 761px) {
+        main {
+          row-gap: 32px;
+        }
+        .stage {
+          min-height: calc(100svh - 160px);
+          max-height: 930px;
+        }
+      }
+      @media (max-width: 760px) {
+        header,
+        main {
+          width: min(92%, 480px);
+        }
+        header {
+          padding: 10px 0 8px;
+          display: grid;
+          grid-template-columns: auto auto;
+          gap: 6px;
+          border: 0;
+        }
+        .logo {
+          width: 132px;
+          max-width: 100%;
+        }
+        .count {
+          display: block;
+          text-align: right;
+          font-size: 12px;
+        }
+        .group {
+          grid-area: 2/1/3/3;
+        }
+        nav {
+          width: 100%;
+          border-bottom: 1px solid var(--line);
+          padding-bottom: 5px;
+        }
+        nav button {
+          padding: 0 4px;
+          flex: auto;
+          font-size: 13px;
+        }
+        main {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 14px;
+          padding: 8px 0 max(16px, env(safe-area-inset-bottom));
+        }
+        .copy,
+        .walk {
+          align-self: auto;
+          padding: 0;
+        }
+        h1 {
+          font-size: clamp(29px, 7vw, 37px);
+          letter-spacing: -0.045em;
+          margin: 0 0 8px;
+        }
+        .kicker {
+          display: none;
+        }
+        .caption {
+          font-size: 15px;
+          line-height: 1.42;
+          max-width: none;
+        }
+        .stage {
+          border-radius: 24px;
+          padding: 16px 0;
+        }
+        .stage button {
+          width: min(80%, max(154px, calc((100svh - 390px) * 0.454)));
+          border-radius: 13px;
+        }
+        .controls {
+          gap: 9px;
+        }
+        .next {
+          flex-grow: 1;
+        }
+        .controls button {
+          height: 48px;
+        }
+        .prev {
+          width: 48px;
+        }
+        .note {
+          text-align: center;
+          margin: 10px 0 0;
+          font-size: 12px;
+        }
+      }
+      @media (max-height: 690px) and (max-width: 760px) {
+        header {
+          padding: 7px 0 3px;
+          gap: 3px;
+        }
+        .logo {
+          width: 120px;
+        }
+        main {
+          gap: 9px;
+          padding: 5px 0 max(8px, env(safe-area-inset-bottom));
+        }
+        h1 {
+          font-size: 25px;
+          margin-bottom: 6px;
+        }
+        .caption {
+          font-size: 14px;
+          line-height: 1.35;
+        }
+        .note {
+          font-size: 11px;
+          margin-top: 8px;
+        }
+        .stage {
+          padding: 9px 0;
+        }
+        .stage button {
+          width: max(108px, calc((100svh - 339px) * 0.454));
+          border-radius: 8px;
+        }
+        .walk {
+          position: sticky;
+          bottom: 0;
+          background: #fffcfa;
+          padding: 6px 0 max(5px, env(safe-area-inset-bottom));
+        }
+      }
+      @media (min-width: 761px) and (max-height: 690px) {
+        header {
+          padding: 10px 0;
+        }
+        main {
+          row-gap: 23px;
+        }
+        .stage {
+          min-height: calc(100svh - 124px);
+          padding: 16px;
+        }
+        .stage button {
+          width: min(84%, max(165px, calc((100svh - 163px) * 0.454)));
+        }
+        h1 {
+          font-size: clamp(39px, 4.7vw, 57px);
+        }
+      }
+      @media (max-height: 490px) and (min-width: 520px) {
+        header,
+        main {
+          width: 95%;
+          max-width: 1050px;
+        }
+        header {
+          display: flex;
+          padding: 5px 0;
+        }
+        .logo {
+          width: 126px;
+        }
+        .count,
+        .note {
+          display: none;
+        }
+        nav {
+          border: 0;
+          padding: 0;
+        }
+        .group {
+          flex-shrink: 0;
+        }
+        nav button {
+          font-size: 13px;
+          padding: 0 9px;
+        }
+        main {
+          display: grid;
+          grid-template-columns: 57% auto;
+          gap: 14px;
+          padding: 5px 0;
+        }
+        .stage {
+          padding: 9px 0;
+          min-height: 0;
+          border-radius: 17px;
+        }
+        .stage button {
+          width: max(102px, calc((100svh - 98px) * 0.454));
+          border-radius: 9px;
+        }
+        .copy {
+          align-self: end;
+        }
+        .walk {
+          align-self: start;
+          position: static;
+          padding: 0;
+        }
+        h1 {
+          font-size: 28px;
+          margin: 0 0 8px;
+        }
+        .caption {
+          font-size: 14px;
+          line-height: 1.4;
+        }
+        .kicker {
+          display: none;
+        }
+        .controls button {
+          height: 44px;
+          font-size: 14px;
+        }
+        .prev {
+          width: 44px;
+        }
+        .next {
+          padding: 0 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img class="logo" src="../public/askcloset.svg" alt="AskCloset" />
+      <span class="count"></span>
+      <div class="group">
+        <nav aria-label="Tour chapters">
+          <button data-step="0">Shop</button>
+          <button data-step="1">Compare</button>
+          <button data-step="3">Share</button>
+          <button data-step="4">Wardrobe</button>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <section class="copy" aria-live="polite" aria-atomic="true">
+        <div class="kicker"></div>
+        <h1></h1>
+        <p class="caption"></p>
+      </section>
+      <section class="stage" aria-label="App screen">
+        <button id="enlarge" aria-label="Enlarge app screen"><img alt="" /></button>
+      </section>
+      <section class="walk" aria-label="Tour controls">
+        <div class="controls">
+          <button class="prev" aria-label="Previous step">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+          <button class="next">
+            <span></span
+            ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+        </div>
+        <p class="note">Sample wardrobe · Tap the screen to enlarge</p>
+      </section>
+    </main>
+    <dialog aria-label="App screen in detail">
+      <button class="close" aria-label="Close enlarged screen">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19" /></svg>
+      </button>
+      <img alt="" />
+    </dialog>
+    <script>
+      const slides = [
+        [
+          'tour/answer.png',
+          'Should I buy the cardigan?',
+          'One photo finds a similar sweater at home and four pieces that go with the cardigan. Compare both looks before you decide.',
+          'Try the cardigan',
+          'A red cardigan and red sweater shown with matching outfits.',
+          '#eee8fa',
+        ],
+        [
+          'tour/find.png',
+          'Would I wear it?',
+          'Try the cardigan with your blue jeans and white sneakers. Button it halfway and leave the hem loose. Your black bag and sunglasses finish the look.',
+          'Swap in my sweater',
+          'The new cardigan styled with four pieces from the wardrobe.',
+          '#eee8fa',
+        ],
+        [
+          'tour/owned.png',
+          'What if I skip it?',
+          'Your sweater gives you the same pop of red. The cardigan has one advantage. You can wear it open over a tee.',
+          'Ask a friend',
+          'The same outfit with the red sweater you already own.',
+          '#f5e9dd',
+        ],
+        [
+          'tour/share.png',
+          'Which look wins?',
+          'Preview a card before you share it. The app leaves out prices, store links and profile details. Check what’s visible in your garment photos first.',
+          'Build this wardrobe',
+          'Preview of the outfit card with a choice of backgrounds.',
+          '#e8f2f1',
+        ],
+        [
+          'tour/list.png',
+          'Start with five pieces.',
+          'Type the clothes you reach for most, or paste a list of up to 30. Include colors. AskCloset reads the list on your device.',
+          'Review my list',
+          'Five everyday garments entered as one sentence.',
+          '#e8f0fa',
+        ],
+        [
+          'tour/review.png',
+          'Did we get them right?',
+          'Check the shapes and colors. Use the pencil to correct a match. Unclear pieces and possible duplicates stay unchecked until you review them.',
+          'Open my wardrobe',
+          'The review shows five selected items with editable reference images.',
+          '#eee8fa',
+        ],
+        [
+          'tour/closet.png',
+          'Ready for the next find.',
+          'These five pieces are enough for a look. Replace the illustrations with photos whenever you like, then check a new find against what you own.',
+          'Check the cardigan',
+          'Five wardrobe pieces ready for shopping checks and outfits.',
+          '#f5e9dd',
+        ],
+      ]
+      const get = (selector) => document.querySelector(selector)
+      const panel = get('dialog')
+      const chapters = [...document.querySelectorAll('nav button')]
+      let step = 0
+      function show(i) {
+        step = (i + slides.length) % slides.length
+        const [img, title, caption, action, alt, color] = slides[step]
+        const count = step + 1 + ' / ' + slides.length
+        get('.count').textContent = count
+        get('.kicker').textContent = 'Product tour   ·   ' + count
+        get('h1').textContent = title
+        get('.caption').textContent = caption
+        get('.next span').textContent = action
+        get('.stage').style.backgroundColor = color
+        get('#enlarge img').alt = alt
+        get('#enlarge img').src = img
+        for (const button of chapters) button.removeAttribute('aria-current')
+        chapters
+          .filter((b) => +b.dataset.step <= step)
+          .pop()
+          .setAttribute('aria-current', 'step')
+        window.scrollTo(0, 0)
+      }
+      for (const button of chapters) button.onclick = () => show(+button.dataset.step)
+      get('.prev').onclick = () => show(step - 1)
+      get('.next').onclick = () => show(step + 1)
+      get('#enlarge').onclick = () => {
+        get('dialog img').src = slides[step][0]
+        get('dialog img').alt = slides[step][4]
+        panel.showModal()
+        panel.scrollTop = 0
+      }
+      get('.close').onclick = () => panel.close()
+      panel.onclick = (e) => {
+        if (e.target === panel) panel.close()
+      }
+      document.addEventListener('keydown', (e) => {
+        if (panel.open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          show(step + (e.key === 'ArrowRight' ? 1 : -1))
+        }
+      })
+      show(0)
+    </script>
+  </body>
+</html>

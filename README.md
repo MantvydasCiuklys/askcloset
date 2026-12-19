@@ -147,3 +147,15 @@ For browser tests run the app first and install Python Playwright. Set `CHROMIUM
 ```sh
 python3 scripts/check_browser.py
 ```
+
+## Offline product tour
+
+To build the seven-screen walkthrough from a running local app, install Playwright for Python and Chromium. Start the app with its local vision models, then run the following command from the repository root.
+
+```sh
+python3 marketing/tour.py /tmp/askcloset-tour --origin http://127.0.0.1:3000 --output /tmp/AskCloset-Tour.html
+```
+
+The capture opens an isolated browser, enters a five-piece wardrobe, checks the sample cardigan with the local photo analyzer and opens the outfit comparison. Wardrobe writes use a temporary in-memory test store. The resulting HTML includes the actual screens, wordmark and fonts. Open it offline, switch chapters or use the arrow keys, and select any screen to enlarge it. To change only the tour copy, edit `marketing/tour.html` and rerun the command without `--origin` to reuse the captured screens.
+
+See [campaign materials](marketing/README.md) for the portrait film, social posts, captions and downloadable outfit cards.
