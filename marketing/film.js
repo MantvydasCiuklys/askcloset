@@ -11,7 +11,9 @@ for (const scene of scenes) {
 window.duration = total
 window.markers = scenes.map((s) => (s.start + s.end) / 2)
 window.seek = (time) => {
-  progress.style.transform = 'scaleX(' + clamp(time / total) + ')'
+  const pixels = progress.offsetWidth
+  const completed = Math.round(pixels * clamp(time / total))
+  progress.style.transform = 'scaleX(' + completed / pixels + ')'
   scenes.forEach((scene, i) => {
     const local = time - scene.start
     const left = scene.end - time

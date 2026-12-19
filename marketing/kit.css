@@ -278,10 +278,26 @@ details[open] summary:after {
   border-radius: 24px;
   white-space: nowrap;
 }
+#cards,
 #brand {
   border-top: 1px solid var(--line);
   padding-top: 48px;
 }
+#cards {
+  padding-bottom: 32px;
+}
+#cards a {
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 12px;
+}
+#cards img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+#cards h2,
 #brand h2 {
   font-size: clamp(36px, 4vw, 54px);
 }
@@ -410,6 +426,7 @@ details[open] summary:after {
     margin-top: 14px;
     gap: 8px;
   }
+  #cards,
   #brand {
     padding-top: 28px;
   }

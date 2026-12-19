@@ -20,4 +20,6 @@ The portrait film runs for 24 seconds at 1080 × 1920 and 30 fps. It has no soun
 
 Start with the directory containing the exported `Carousel`, `Stories`, `share.jpg` and `AskCloset-shopping.mp4`. Run `python3 marketing/bundle.py /path/to/output /tmp/demo-screens --archive /tmp/AskCloset-Campaign.zip`. Optionally include the master brand kit with `--brand /path/to/AskCloset-brand-kit.zip`. Only specified campaign files are added. The output uses the headings in Captions.md, including the five image descriptions, to build the viewer.
 
+For the optional “Ask a friend” section, pass `--cards /path/to/cards` with the app’s three sample exports. Use `Should-I-get-it.png` for the cardigan, `Which-look.png` for the side-by-side comparison and `From-my-closet.png` for the white tee. Each card is 1080 × 1350. The viewer omits the section if the option is absent. Use the bundled `Cards` directory to reproduce this edition.
+
 To review, extract the ZIP and open `index.html` in a browser. All media, scripts and fonts load from local files. The copy tool selects the caption for manual copying if your browser blocks clipboard access. The editor files are under `Source`. Use a new output folder when rendering a new campaign so you keep the original files.

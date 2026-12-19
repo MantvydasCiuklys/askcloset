@@ -30,7 +30,7 @@ def captions():
     }
 
 
-def assemble(output, screens, brand=False):
+def assemble(output, screens, brand=False, cards=None):
     source = output / 'Source'
     parts = []
     for folder in ('Carousel', 'Stories'):
@@ -68,6 +68,12 @@ def assemble(output, screens, brand=False):
             include(file, source / file.relative_to(SOURCE.parent))
 
     html = (SOURCE / 'kit.html').read_text(encoding='utf-8')
+    if cards:
+        for name in ['Should-I-get-it.png', 'Which-look.png', 'From-my-closet.png']:
+            include(cards / name, output / 'Cards' / name)
+    else:
+        start, _, after = html.partition('<!-- START_CARDS -->')
+        html = start + after.split('<!-- END_CARDS -->', 1)[1]
     if brand:
         html = html.replace('<!-- BRAND_LINK -->',
                             '<a class="save" href="Brand/AskCloset-brand-kit.zip" download>'
@@ -85,8 +91,9 @@ def main():
     parser.add_argument('screens', type=Path, help='The six captured frames used for this film')
     parser.add_argument('--archive', type=Path, help='Also write only the included materials to a ZIP')
     parser.add_argument('--brand', type=Path, help='Optional original AskCloset brand kit ZIP')
+    parser.add_argument('--cards', type=Path, help='Optional folder with the three sample outfit cards')
     args = parser.parse_args()
-    files = assemble(args.output, args.screens, args.brand)
+    files = assemble(args.output, args.screens, args.brand, args.cards)
     if args.brand:
         target = args.output / 'Brand' / 'AskCloset-brand-kit.zip'
         target.parent.mkdir(exist_ok=True)
