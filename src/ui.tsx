@@ -23,12 +23,15 @@ import {
   type TextStyle,
   type ViewStyle,
   type StyleProp,
+  Keyboard,
   KeyboardAvoidingView,
 } from 'react-native'
 import { Svg, Path, Circle, G, Defs, Filter, FeColorMatrix, Image as SvgImage } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReducedMotion } from './motion'
 import { useStepFocus } from './sheetStep'
+import { useSheetKeyboard } from './useSheetKeyboard'
+import { fieldKeyboard, type NumericField } from './fieldKeyboard'
 import { useSheetViewport } from './sheetViewport'
 import { trackPickerSheet } from './pickerRecovery'
 import { DismissContext, type DismissGuard } from './sheetDismiss'
@@ -36,6 +39,7 @@ export { useSheetDismiss, useUnsavedSheet } from './sheetDismiss'
 import { tintFor } from './basicColors'
 import {
   Check,
+  ChevronDown,
   CloudRain,
   CloudSnow,
   Cloud,
@@ -276,7 +280,7 @@ export function Field({
   value: string
   on: (v: string) => void
   text?: string
-  numeric?: boolean
+  numeric?: NumericField
   submit?: () => void
   maxLength?: number
 }) {
@@ -292,7 +296,7 @@ export function Field({
         value={value}
         onChangeText={on}
         placeholder={text}
-        keyboardType={numeric ? 'numbers-and-punctuation' : 'default'}
+        keyboardType={fieldKeyboard(numeric, Platform.OS)}
         placeholderTextColor={muted}
         selectionColor={accent}
         maxLength={maxLength}
@@ -470,6 +474,7 @@ export function Sheet({
   const [footer, setFooter] = useState<ReactNode>(null)
   const [stepWidth, resize] = useState<number>()
   const [scroll] = useState(() => ({ ref: React.createRef<ScrollView>(), y: 0, resize }))
+  const { compact, hideFooter, footerRef, reveal } = useSheetKeyboard(scroll, w, h)
   const safe = useSafeAreaInsets()
   const mobile = w < 600
   const pad = w < 360 ? 16 : mobile ? 20 : 24
@@ -477,10 +482,10 @@ export function Sheet({
   const height = h - viewport.top - viewport.bottom
   const short = height < 510
   const reduced = useReducedMotion()
-  const bottom = mobile && !viewport.bottom ? safe.bottom : 0
+  const bottom = mobile && !compact && !viewport.bottom ? safe.bottom : 0
   const gap = short ? 8 : 24
   const topMargin = Math.max(safe.top - viewport.top, gap)
-  const bottomMargin = mobile ? 0 : Math.max(safe.bottom - viewport.bottom, gap)
+  const bottomMargin = mobile || compact ? 0 : Math.max(safe.bottom - viewport.bottom, gap)
   const usableWidth = Math.max(0, w - safe.left - safe.right)
   const [confirmation, confirm] = useState<DismissGuard['draft']>()
   const [guard] = useState<DismissGuard>(() => ({ confirm }))
@@ -529,11 +534,18 @@ export function Sheet({
           {...(Platform.OS === 'web' && { dataSet: { sheet: 'true' } })}
           accessibilityViewIsModal
           onAccessibilityEscape={requestClose}
+          onFocus={reveal}
           style={{
             width: mobile ? usableWidth : Math.min(stepWidth ?? width, usableWidth - 48),
             flexShrink: 1,
+            paddingRight: compact ? 56 : 0,
             maxHeight: Math.max(0, height - topMargin - bottomMargin),
-            ...(!mobile && { marginTop: topMargin, marginBottom: bottomMargin }),
+            // The iOS keyboard shortens the parent after maxHeight was calculated.
+            // Retain the safe top inset even for a bottom-aligned phone sheet.
+            ...((!mobile || Platform.OS !== 'web') && {
+              marginTop: topMargin,
+              marginBottom: bottomMargin,
+            }),
             borderRadius: 25,
             borderBottomLeftRadius: mobile ? 0 : 25,
             borderBottomRightRadius: mobile ? 0 : 25,
@@ -541,37 +553,49 @@ export function Sheet({
             overflow: 'hidden',
           }}
         >
-          <View
-            style={[
-              spread,
-              {
-                paddingTop: short ? 8 : mobile ? 15 : 19,
-                paddingHorizontal: pad,
-                paddingBottom: short ? 6 : 12,
-                gap: 10,
-              },
-            ]}
-          >
-            <T
-              heading
-              f="h"
-              lines={2}
-              size={short || w < 360 ? 22 : mobile ? 24 : 27}
-              style={{ flexShrink: 1 }}
-            >
-              {title}
-            </T>
+          {compact ? (
             <Round
-              icon={X}
-              size={short ? 40 : 44}
-              on={requestClose}
-              label="Close"
+              icon={ChevronDown}
+              label="Hide keyboard"
+              on={Keyboard.dismiss}
+              size={44}
               plain
-              style={{ backgroundColor: tile }}
+              style={{ position: 'absolute', right: 6, top: 6, backgroundColor: tile }}
             />
-          </View>
+          ) : (
+            <View
+              style={[
+                spread,
+                {
+                  paddingTop: short ? 8 : mobile ? 15 : 19,
+                  paddingHorizontal: pad,
+                  paddingBottom: short ? 6 : 12,
+                  gap: 10,
+                },
+              ]}
+            >
+              <T
+                heading
+                f="h"
+                lines={2}
+                size={short || w < 360 ? 22 : mobile ? 24 : 27}
+                style={{ flexShrink: 1 }}
+              >
+                {title}
+              </T>
+              <Round
+                icon={X}
+                size={short ? 40 : 44}
+                on={requestClose}
+                label="Close"
+                plain
+                style={{ backgroundColor: tile }}
+              />
+            </View>
+          )}
           <ScrollView
             ref={scroll.ref}
+            onLayout={reveal}
             scrollEventThrottle={32}
             onScroll={(event) => {
               scroll.y = Math.max(0, event.nativeEvent.contentOffset.y)
@@ -582,6 +606,7 @@ export function Sheet({
             contentContainerStyle={{
               paddingHorizontal: pad,
               paddingBottom: footer ? 14 : bottom + (short ? 14 : 24),
+              ...(compact && { paddingRight: 4 }),
               paddingTop: 4,
               gap: short ? 13 : 18,
             }}
@@ -594,8 +619,11 @@ export function Sheet({
           </ScrollView>
           {!!footer && (
             <View
+              ref={footerRef}
               style={{
                 paddingHorizontal: pad,
+                ...(compact && { paddingRight: 4 }),
+                ...(hideFooter && { display: 'none' }),
                 paddingTop: short ? 8 : 14,
                 paddingBottom: (short ? 8 : 16) + bottom,
                 borderTopWidth: 1,

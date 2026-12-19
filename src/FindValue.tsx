@@ -127,7 +127,7 @@ function Estimate({ piece, price, wears: initial, similar, history, apply, close
             label="Expected wears"
             value={times}
             on={setTimes}
-            numeric
+            numeric="integer"
             text="Optional"
             maxLength={6}
             submit={submit}
