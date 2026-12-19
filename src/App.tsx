@@ -123,6 +123,7 @@ type ModalName =
   | 'single'
   | 'scan'
   | 'outfitScan'
+  | 'list'
   | 'basics'
   | 'replace'
   | 'video'
@@ -1051,6 +1052,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                   {account.kind === 'member' && <GuestImport data={data} onAdd={bringGuest} />}
                   <WardrobeStart
                     wide
+                    list={() => open('list')}
                     basics={pickBasics}
                     guest={account.kind === 'demo'}
                     photo={() => open('single')}
@@ -1423,6 +1425,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       )}
       {(modal === 'add' ||
         modal === 'single' ||
+        modal === 'list' ||
         modal === 'scan' ||
         modal === 'outfitScan' ||
         modal === 'edit' ||
@@ -1444,8 +1447,8 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
                 ? 'flat'
                 : modal === 'outfitScan'
                   ? 'outfit'
-                  : modal === 'single'
-                    ? 'single'
+                  : modal === 'single' || modal === 'list'
+                    ? modal
                     : undefined
             }
             replace={modal === 'replace' ? item : undefined}

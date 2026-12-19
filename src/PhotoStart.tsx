@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Images,
   LayoutGrid,
+  ListPlus,
   Pencil,
   ShieldCheck,
   Shirt,
@@ -79,6 +80,7 @@ type Props = {
   multiple: boolean
   scan: (mode: 'flat' | 'outfit') => void
   basics?: () => void
+  list: () => void
   describe: () => void
 }
 
@@ -92,6 +94,7 @@ export function PhotoStart({
   multiple,
   scan,
   basics,
+  list,
   describe,
 }: Props) {
   const { width, height } = useWindowDimensions()
@@ -110,7 +113,23 @@ export function PhotoStart({
               Pick similar shapes and colors. Add your photos later.
             </T>
             <Action label="Pick basics" icon={LayoutGrid} on={basics} />
-            <Action label="Describe an item" icon={Pencil} secondary on={describe} />
+            <View style={[row, { gap: 9 }]}>
+              <Action
+                label="Describe an item"
+                caption={split ? 'Describe' : narrow ? 'Describe item' : undefined}
+                icon={narrow ? undefined : Pencil}
+                style={{ flex: 1, paddingHorizontal: 4 }}
+                secondary
+                on={describe}
+              />
+              <Action
+                label="Add a list"
+                icon={split ? undefined : ListPlus}
+                style={{ flex: 1, paddingHorizontal: 4 }}
+                secondary
+                on={list}
+              />
+            </View>
           </View>
         )}
         <View
@@ -225,9 +244,17 @@ export function PhotoStart({
   )
   const manual = multiple && basics && (
     <View style={{ gap }}>
-      <T f="s" size={17}>
-        Without a photo
-      </T>
+      <View style={[row, { justifyContent: 'space-between', gap: 8, marginVertical: -6 }]}>
+        <T f="s" size={split ? 15 : 17} style={{ flexShrink: 1 }}>
+          Without a photo
+        </T>
+        <Tap label="Add a list" on={list} style={[row, { gap: 6, minHeight: 44 }]}>
+          {!split && <ListPlus size={17} color={accent} />}
+          <T f="s" size={14} color={accent}>
+            Add a list
+          </T>
+        </Tap>
+      </View>
       <View style={[row, { gap }]}>
         <Action
           label="Pick basics"

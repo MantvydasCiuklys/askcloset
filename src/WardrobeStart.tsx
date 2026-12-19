@@ -1,6 +1,14 @@
 import React from 'react'
 import { Platform, View, useWindowDimensions } from 'react-native'
-import { ArrowLeft, Camera, ChevronRight, Images, LayoutGrid, ShieldCheck } from 'lucide-react-native'
+import {
+  ArrowLeft,
+  Camera,
+  ChevronRight,
+  Images,
+  LayoutGrid,
+  ListPlus,
+  ShieldCheck,
+} from 'lucide-react-native'
 import { Action, Photo, T, Tap, accent, center, lilac, muted, row, SheetFooter } from './ui'
 import { freshData } from './stylist'
 
@@ -77,6 +85,7 @@ function Layout({ name, large = false }: { name: LayoutName; large?: boolean }) 
 }
 
 type Props = {
+  list: () => void
   basics: () => void
   photo: () => void
   scan: () => void
@@ -84,7 +93,7 @@ type Props = {
   wide?: boolean
   guest?: boolean
 }
-export function WardrobeStart({ basics, photo, scan, outfit, wide, guest }: Props) {
+export function WardrobeStart({ list, basics, photo, scan, outfit, wide, guest }: Props) {
   const { width, height } = useWindowDimensions()
   const oneRow = wide && (width >= 690 || (width >= 535 && height < 500))
   const side = oneRow ? width >= 1120 : width >= 530
@@ -166,6 +175,19 @@ export function WardrobeStart({ basics, photo, scan, outfit, wide, guest }: Prop
           </Tap>
         </View>
       ))}
+      <View
+        style={[row, { width: '100%', gap: 10, justifyContent: 'center', paddingHorizontal: gap / 2 }]}
+      >
+        <T size={14} color={muted} style={{ flexShrink: 1 }}>
+          Prefer to type?
+        </T>
+        <Tap label="Add a list" on={list} style={[row, { gap: 6, minHeight: 44 }]}>
+          <ListPlus size={17} color={accent} />
+          <T f="s" size={14} color={accent}>
+            Add a list
+          </T>
+        </Tap>
+      </View>
     </View>
   )
 }

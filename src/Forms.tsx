@@ -19,6 +19,7 @@ import type { Size } from './cropGeometry'
 import { PhotoStart, PhotoRecovery } from './PhotoStart'
 import { PhotoDetails, DescribeItem, References, CategoryChoice, LabelChoices } from './PhotoDetails'
 import { describeFind } from './describeFind.ts'
+import { ClosetList } from './ClosetListView'
 import { ClosetVideo } from './ClosetVideo'
 import { useBatchCheck } from './useBatchCheck'
 import { PhotoProgress } from './PhotoProgress'
@@ -72,7 +73,7 @@ type EditorProps = {
   onBatch?: (pieces: Piece[]) => void
   owned?: Piece[]
   startCrop?: boolean
-  startWith?: 'single' | 'flat' | 'outfit'
+  startWith?: 'single' | 'flat' | 'outfit' | 'list'
   basics?: () => void
   video?: () => void
   replace?: Piece
@@ -100,7 +101,7 @@ function recheckedBatch(photos: BatchPhoto[], photo: Capture, result: Capture) {
 export function Editor(props: EditorProps) {
   const { width, height } = useWindowDimensions()
   const { item, check, onBatch, replace, owned = [] } = props
-  const [photoMode, setPhotoMode] = useState(props.startWith)
+  const [photoMode, setPhotoMode] = useState(props.startWith === 'list' ? undefined : props.startWith)
   const scanMode = photoMode === 'single' ? undefined : photoMode
   const batchCheck = useBatchCheck()
   const [video, showVideo] = useState(false)
@@ -155,6 +156,7 @@ export function Editor(props: EditorProps) {
     }
   }
   const [manual, setManual] = useState(false)
+  const [listing, setListing] = useState(props.startWith === 'list')
   const [undo, setUndo] = useState<{
     source: Capture
     draft: Piece
@@ -177,23 +179,25 @@ export function Editor(props: EditorProps) {
   const request = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => request.current?.abort(), [])
   const [saving, setSaving] = useState(false)
-  const page = manual
-    ? 'manual'
-    : video
-      ? 'video'
-      : cropping || extra
-        ? 'crop'
-        : busy
-          ? 'progress'
-          : edges
-            ? 'edges'
-            : editing !== undefined
-              ? 'detail-' + editing
-              : batch.length
-                ? 'batch'
-                : draft
-                  ? 'preview'
-                  : (photoMode ?? 'start')
+  const page = listing
+    ? 'list'
+    : manual
+      ? 'manual'
+      : video
+        ? 'video'
+        : cropping || extra
+          ? 'crop'
+          : busy
+            ? 'progress'
+            : edges
+              ? 'edges'
+              : editing !== undefined
+                ? 'detail-' + editing
+                : batch.length
+                  ? 'batch'
+                  : draft
+                    ? 'preview'
+                    : (photoMode ?? 'start')
   useSheetPage(page === 'batch' ? 'batch-' + batch[0]?.capture?.piece.id : page, page === 'batch')
 
   // A close gesture first returns to the previous step. Review selections
@@ -616,6 +620,8 @@ export function Editor(props: EditorProps) {
       working('')
     }
   }
+  if (listing && onBatch)
+    return <ClosetList owned={owned} back={() => setListing(false)} save={onBatch} />
   if (manual && onBatch)
     return (
       <DescribeItem
@@ -1076,6 +1082,7 @@ export function Editor(props: EditorProps) {
         />
       ) : (
         <PhotoStart
+          list={() => setListing(true)}
           guest={props.guest}
           replacement={replace?.name}
           video={onBatch ? props.video : undefined}

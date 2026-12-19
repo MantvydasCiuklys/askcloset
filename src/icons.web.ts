@@ -99,6 +99,8 @@ export const LayoutGrid: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/layout-grid.js').default
 export const Link2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/link-2.js').default
+export const ListPlus: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/list-plus.js').default
 export const LockKeyhole: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/lock-keyhole.js').default
 export const LogOut: LucideIcon =
@@ -115,6 +117,8 @@ export const Minimize2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/minimize-2.js').default
 export const Minus: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/minus.js').default
+export const Palette: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/palette.js').default
 export const Pause: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/pause.js').default
 export const Pencil: LucideIcon =
