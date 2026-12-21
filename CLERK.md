@@ -8,7 +8,7 @@ For local sign-in put the three settings below in the ignored `.env.clerk.local`
 | `test` | AskCloset development key (`pk_test_`) | Exact HTTPS origin of the Railway test service |
 | `production` | AskCloset production key (`pk_live_`) | Exact custom HTTPS origin with the Clerk issuer at `clerk.<site-host>` |
 
-Use one origin without paths, trailing slashes or wildcards. The original URL `https://askcloset-production.up.railway.app` belongs to Railway test and uses `CLERK_ENVIRONMENT=test`. Each Railway environment needs its own PostgreSQL database via `FORMA_DB`. Keep `AZURE_STORAGE_CONNECTION_STRING` unset or use separate storage accounts, since the container name is fixed. Leave `EXPO_PUBLIC_API_URL` unset for same-origin web access. No Clerk server secret is required.
+Use one origin without paths, trailing slashes or wildcards. The URL `https://askcloset-test.up.railway.app` belongs to Railway test and uses `CLERK_ENVIRONMENT=test`. Each Railway environment needs its own PostgreSQL database via `FORMA_DB`. Keep `AZURE_STORAGE_CONNECTION_STRING` unset or use separate storage accounts, since the container name is fixed. Leave `EXPO_PUBLIC_API_URL` unset for same-origin web access. No Clerk server secret is required.
 
 ## Modes and ownership
 
