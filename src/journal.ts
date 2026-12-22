@@ -1,4 +1,4 @@
-import { isPersonal, type Data, type Occasion, type Piece } from './stylist.ts'
+import { isPersonal, localDate, type Data, type Occasion, type Piece } from './stylist.ts'
 import { checkPurchase, examples, type Focus } from './purchase.ts'
 
 export type ShoppingEntry = {
@@ -52,6 +52,16 @@ export function savings(entries: ShoppingEntry[]) {
     }
   }
   return { cents, count }
+}
+
+// What the purchases dated in one month cost, as far as their prices are known.
+export function spending(entries: ShoppingEntry[], now: Date) {
+  const month = localDate(now).slice(0, 7)
+  return entries.reduce(
+    (sum, { status, date, priceCents }) =>
+      status === 'bought' && localDate(new Date(date)).startsWith(month) ? sum + (priceCents ?? 0) : sum,
+    0,
+  )
 }
 
 // Browsers may send a retailer URL in the text field alongside the product name.

@@ -71,7 +71,7 @@ export function ShoppingVerdict({
       status={existing?.status}
       changed={changedFind}
       wish={() => setPanel('wish')}
-      skip={() => setPanel('skipped')}
+      skip={saving.skip}
       journal={openJournal}
       paid={
         check && {
@@ -130,7 +130,7 @@ export function ShoppingVerdict({
                   changed={changedFind}
                   wish={() => setPanel('wish')}
                   save={saving.bookmark}
-                  skip={() => setPanel('skipped')}
+                  skip={saving.skip}
                 />
                 {wideResult && moreActions}
               </View>

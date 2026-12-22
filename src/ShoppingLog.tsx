@@ -43,6 +43,7 @@ import {
   productLink,
   reviewWish,
   savings,
+  spending,
   upsertEntry,
   type ShoppingEntry,
 } from './journal'
@@ -51,6 +52,32 @@ import { saveScan } from './scanService'
 import { saveProblem } from './service'
 
 type Outcome = ShoppingEntry['status']
+
+function Total({ cents, label }: { cents: number; label: string }) {
+  return (
+    <View
+      style={[
+        row,
+        {
+          gap: 7,
+          flexWrap: 'wrap',
+          maxWidth: '100%',
+          borderRadius: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          backgroundColor: lilac,
+        },
+      ]}
+    >
+      <T f="s" color={accent}>
+        {euro(cents)}
+      </T>
+      <T size={13} color={muted}>
+        {label}
+      </T>
+    </View>
+  )
+}
 
 function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
   return (
@@ -276,6 +303,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
   const wish = tab === 'Wishlist'
   const shown = entries.filter((e) => (e.status === 'wish') === wish)
   const total = savings(entries)
+  const spent = spending(entries, new Date())
   const entry = entries.find((e) => e.piece.id === id)
   const review = useMemo(
     () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
@@ -309,27 +337,15 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             </Tap>
           )}
         </View>
-        {total.count > 0 && (
-          <View
-            style={[
-              row,
-              {
-                gap: 7,
-                flexWrap: 'wrap',
-                maxWidth: '100%',
-                borderRadius: 14,
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                backgroundColor: lilac,
-              },
-            ]}
-          >
-            <T f="s" color={accent}>
-              {euro(total.cents)}
-            </T>
-            <T size={13} color={muted}>
-              in {total.count} skipped {total.count === 1 ? 'item' : 'items'}
-            </T>
+        {(total.count > 0 || spent > 0) && (
+          <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+            {spent > 0 && <Total cents={spent} label="spent this month" />}
+            {total.count > 0 && (
+              <Total
+                cents={total.cents}
+                label={`in ${total.count} skipped ${total.count === 1 ? 'item' : 'items'}`}
+              />
+            )}
           </View>
         )}
       </View>

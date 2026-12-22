@@ -4,6 +4,7 @@ import {
   euroCents,
   productLink,
   savings,
+  spending,
   sharedProductLink,
   upsertEntry,
   type ShoppingEntry,
@@ -75,4 +76,17 @@ test('shared products accept a standalone web URL or one embedded in text', () =
   )
   assert.equal(sharedProductLink('?url=https%3A%2F%2Fshop.example%2Fp'), 'https://shop.example/p')
   assert.equal(sharedProductLink('?url=javascript%3Avoid%280%29'), undefined)
+})
+
+test('spending counts priced purchases from this calendar month only', () => {
+  const piece = examples[0]
+  const at = (day: number, month = 11) => new Date(2026, month, day, 12).getTime()
+  const entries: ShoppingEntry[] = [
+    { piece, status: 'bought', priceCents: 12000, date: at(22) },
+    { piece, status: 'bought', date: at(20) },
+    { piece, status: 'skipped', priceCents: 4900, date: at(19) },
+    { piece, status: 'bought', priceCents: 500, date: at(1) },
+    { piece, status: 'bought', priceCents: 900, date: at(30, 10) },
+  ]
+  assert.equal(spending(entries, new Date(2026, 11, 31)), 12500)
 })

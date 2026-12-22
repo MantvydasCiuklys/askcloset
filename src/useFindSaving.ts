@@ -55,16 +55,20 @@ export function useFindSaving({
       priceCents: undefined,
     })
   }
-  async function bookmark() {
-    if (!check || loading) return
-    if (existing) return setPanel('wish')
+  const bookmark = () => decide('wish')
+  // Without a price, the sheet asks for one. It counts toward the skipped total.
+  const skip = () =>
+    check && checkPrice(session) === undefined ? setPanel('skipped') : decide('skipped')
+  async function decide(status: 'wish' | 'skipped') {
+    if (loading) return
+    if (!check || existing) return setPanel(status)
     try {
       setBookmarking(true)
       const piece = await saveScan(check.piece, check.pendingModel)
       recorded({
         piece,
         priceCents: checkPrice(session),
-        status: 'wish',
+        status,
         date: Date.now(),
         url: session.url,
         verdict,
@@ -112,5 +116,5 @@ export function useFindSaving({
       setBuying(false)
     }
   }
-  return { buying, bookmarking, loading, recorded, bookmark, confirmPurchase, buy }
+  return { buying, bookmarking, loading, recorded, bookmark, skip, confirmPurchase, buy }
 }
