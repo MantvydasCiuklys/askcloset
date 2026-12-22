@@ -68,6 +68,8 @@ class Visit:
     def tap(self, *names):
         for name in names:
             if name == 'Reload':
+                # Closing a sheet steps the history back. A reload sent meanwhile is dropped.
+                self.page.wait_for_function('!history.state?.askcloset?.sheet')
                 self.page.reload(wait_until='domcontentloaded')
                 continue
             b = self.button(name)

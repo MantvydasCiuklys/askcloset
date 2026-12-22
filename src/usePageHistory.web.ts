@@ -15,6 +15,22 @@ let acted = false
 for (const type of ['pointerdown', 'keydown', 'click'])
   window.addEventListener(type, () => (acted = true), { capture: true, once: true })
 
+type NavigateEvent = Event & {
+  destination: { sameDocument: boolean }
+  downloadRequest: string | null
+}
+
+// A download or a stopped page load leaves this document in place, so let
+// history follow the page again after a moment.
+let leaving = 0
+const leave = () => (leaving = Date.now())
+window.addEventListener('beforeunload', leave)
+const { navigation } = window as { navigation?: EventTarget }
+navigation?.addEventListener('navigate', (event) => {
+  const { destination, downloadRequest } = event as NavigateEvent
+  if (!destination.sameDocument && downloadRequest === null) leave()
+})
+
 export function usePageHistory(page: PageState, go: PageActions['go']) {
   const { tab, session, setSession, picking } = page
   const view: View =
@@ -47,6 +63,7 @@ export function usePageHistory(page: PageState, go: PageActions['go']) {
       show: (next) => latest.current.show(next),
       closeSheet: closeTopDialog,
       acted: () => acted,
+      leaving: () => Date.now() - leaving < 5000,
     }),
   )
 

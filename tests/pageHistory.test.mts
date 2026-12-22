@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { createPageHistory, hashFor, pageFromHash, type View } from '../src/pageHistory.ts'
 
 // A small stand-in for window: entries, a position and an asynchronous back().
-function phone(hash = '') {
-  const entries = [{ state: null as unknown, url: '/' + hash }]
-  let at = 0
+function phone(hash = '', kept?: { state: unknown; url: string }[]) {
+  const entries = kept ?? [{ state: null as unknown, url: '/' + hash }]
+  let at = entries.length - 1
   let pending = 0
   let view: View = { tab: pageFromHash(hash) }
+  let leaving = false
   const sheets: (() => void)[] = []
   const browser = {
     history: {
@@ -34,6 +35,7 @@ function phone(hash = '') {
     view: () => view,
     show: (next) => (view = { ...next }),
     closeSheet: () => sheets.at(-1),
+    leaving: () => leaving,
   })
   function travel(steps: number) {
     at += steps
@@ -50,6 +52,7 @@ function phone(hash = '') {
     }
   }
   pages.start()
+  settle()
   return {
     entries,
     sheets,
@@ -60,6 +63,9 @@ function phone(hash = '') {
     },
     get view() {
       return { tab: view.tab, ...(view.check && { check: view.check }) }
+    },
+    leave() {
+      leaving = true
     },
     show(next: View) {
       view = next
@@ -149,4 +155,27 @@ test('a check is one step from the shopping start, whichever find is on screen',
   assert.deepEqual(app.view, { tab: 'Shopping', check: 'b' })
   app.travel(-1)
   assert.deepEqual(app.view, { tab: 'Shopping' })
+})
+
+test('closing a sheet does not go back while the document is being replaced', () => {
+  const app = phone('#wardrobe')
+  app.open()
+  const state = app.entries.map((entry) => entry.state)
+  app.leave()
+  app.close()
+  assert.deepEqual(
+    app.entries.map((entry) => entry.state),
+    state,
+  )
+  assert.equal(app.url, '/#wardrobe')
+})
+
+test('a reload under an open sheet returns to its page without a spare entry', () => {
+  const app = phone('#today')
+  app.show({ tab: 'Wardrobe' })
+  app.open()
+  const reloaded = phone('#wardrobe', app.entries)
+  assert.deepEqual(reloaded.view, { tab: 'Wardrobe' })
+  reloaded.travel(-1)
+  assert.deepEqual(reloaded.view, { tab: 'Today' })
 })

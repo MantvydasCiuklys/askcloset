@@ -43,6 +43,17 @@ def run(browser, width):
     expect(page.get_by_role('dialog')).to_have_count(0)
     page.wait_for_function('!history.state?.askcloset?.sheet')
 
+    # The app reloads right after a sheet closes when the account changes.
+    button('Butter cardigan').click()
+    page.wait_for_function('history.state?.askcloset?.sheet')
+    with page.expect_event('domcontentloaded'):
+        page.evaluate('''() => {
+            document.querySelector('[role=dialog] [aria-label=Close]').click()
+            location.reload()
+        }''')
+    on_page('Wardrobe')
+    page.wait_for_function('!history.state?.askcloset?.sheet')
+
     # A sheet action that opens another page is a single step.
     button('Butter cardigan').click()
     button('Style this item').click()
