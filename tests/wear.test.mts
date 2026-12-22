@@ -100,7 +100,7 @@ test('only clean complete combinations open the full planning controls', () => {
 test('date labels respect local dates, daylight saving changes and prior years', () => {
   assert.deepEqual(wearDate('2026-12-31', '2027-01-01'), {
     relative: 'Yesterday',
-    calendar: '31 Dec 2026',
+    calendar: 'Dec 31, 2026',
   })
   assert.equal(wearDate(day, day).relative, 'Today')
   assert.equal(wearDate(day, '2027-03-29').relative, 'Yesterday')

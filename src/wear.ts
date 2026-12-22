@@ -42,7 +42,7 @@ export function wearDate(date: string, today: string) {
       : Date.parse(today) - Date.parse(date) === 86400000
         ? 'Yesterday'
         : undefined
-  const calendar = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', {
+  const calendar = new Date(date + 'T12:00:00').toLocaleDateString('en-US', {
     day: 'numeric',
     month: 'short',
     ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}),

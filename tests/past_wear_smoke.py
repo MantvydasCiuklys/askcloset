@@ -48,7 +48,7 @@ def run(browser, size):
         v.text('Logged in Saved · Worn')
         assert sorted(w['date'] for w in v.read()['worn']) == ['2026-12-15', today]
         v.tap('Saved', 'Saved worn')
-        v.text('This month you’ve worn 3 of your 3 pieces.')
+        v.text('This month you’ve worn everything you own.')
         v.snapshot('month')
 
 

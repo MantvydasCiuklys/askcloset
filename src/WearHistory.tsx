@@ -359,7 +359,10 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
     const recent = history.filter(({ date }) => date <= now && date.slice(0, 7) === now.slice(0, 7))
     const ids = new Set(recent.flatMap((entry) => entry.ids))
     const used = own.filter((p) => ids.has(p.id)).length
-    return used ? `This month you’ve worn ${used} of your ${own.length} pieces.` : ''
+    if (!used) return ''
+    return used === own.length
+      ? 'This month you’ve worn everything you own.'
+      : `This month you’ve worn ${used} of your ${own.length} pieces.`
   }, [data.items, history, now])
   const worn = detail && entries.find((entry) => wearKey(entry) === detail)
   const pieces = (entry: Wear) => entry.ids.flatMap((id) => byId.get(id) ?? [])
