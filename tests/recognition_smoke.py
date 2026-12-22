@@ -51,8 +51,18 @@ def run(browser):
         with page.expect_response(lambda r: r.url.endswith("/api/analyze"), timeout=60000) as response:
             picker.value.set_files(file)
         assert response.value.status == expected, response.value.status
-        return response.value
+        return answers[-1]
 
+    # Read the answer on its way to the app. Chromium can discard the body of a
+    # response before a test asks for it.
+    answers = []
+
+    def analyze(route):
+        response = route.fetch(timeout=60000)
+        answers.append(response.json() if response.status == 200 else None)
+        route.fulfill(response=response)
+
+    page.route("**/api/analyze", analyze)
     name = page.get_by_label("Name", exact=True)
     choice = page.get_by_text("Which item is it?", exact=True)
     try:
@@ -66,7 +76,7 @@ def run(browser):
             tap("Close")
 
         # A clear skirt should go straight to a check without an extra confirmation.
-        result = send(ASSETS / "items/satin.webp", 200).json()
+        result = send(ASSETS / "items/satin.webp", 200)
         assert result["name"] == "Beige skirt" and result["category"] == "Bottoms"
         expect(button("View checked photo")).to_be_visible()
         expect(choice).to_have_count(0)
@@ -81,7 +91,7 @@ def run(browser):
         tap("Discard check")
         expect(button("View checked photo")).to_have_count(0)
 
-        result = send(partial, 200).json()
+        result = send(partial, 200)
         assert (result["name"], result["category"]) == ("Black skirt", "Bottoms")
         alternative = result["tagSuggestion"]
         assert (alternative["name"], alternative["category"]) == ("Black dress", "Dresses")

@@ -94,6 +94,12 @@ def run(browser, fallback):
         button("Play video").click()
         button("Pause video").click()
         position = page.get_by_role("slider", name="Video position")
+        # The slider follows a pause a moment later. A key press before that
+        # would start from an outdated position.
+        page.wait_for_function(
+            "([video, slider]) => Number(slider.value) === Math.round(video.currentTime * 24)",
+            arg=[preview.element_handle(), position.element_handle()],
+        )
         position.press("Home")
         position.press("ArrowRight")
         assert abs(preview.evaluate("(v) => v.currentTime") - 1 / 24) < .01
