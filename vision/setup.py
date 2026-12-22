@@ -8,7 +8,8 @@ clip = 'https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/'
 files = {
  'dino.onnx': ('https://huggingface.co/Xenova/dinov2-small/resolve/c2bb04a51fab207c420665f1946016107bffc701/onnx/model_quantized.onnx','3afdc8bc63b50558d6e5770f5b799bb82455c2311183a2de43803f343a29d917'),
  'fashion.onnx': ('https://huggingface.co/Marqo/marqo-fashionSigLIP/resolve/c56244cc94f92419e8369fa71efdaf403b124ce8/onnx/vision_model_quantized.onnx','f1009cfce0eedd409f601e8351eedab72e8529641105eee6517821a9a634a2f4'),
- 'garment.onnx': ('https://huggingface.co/Xenova/segformer_b2_clothes/resolve/cb6ac44e641faa309f29561c1afe08d87ef52631/onnx/model_quantized.onnx','2b18fbdd196a7ee12702c2fceaa6f812fe70d1154573a43bd62667b9157ee48d'),
+ 'clothes.onnx': ('https://huggingface.co/pirocheto/schp-atr-18/resolve/61f4ff3c508b899904e495cefbbaff9cacadeb45/onnx/schp-atr-18-int8-static.onnx','4420d8db8c1f266967c89485786b01209f6d405f320fc0f87e8ced49392cefb5'),
+ 'person.onnx': ('https://huggingface.co/Xenova/yolos-tiny/resolve/4c9a10a995f309a4183e74e0f5e9963418e7462d/onnx/model_quantized.onnx','82b5c1de8aaaffd763c67d67b09b742a1c53628acfee3077af3fa59233e86b6b'),
  'text.onnx': (clip+'onnx/text_model_quantized.onnx','73baab855d406190da9faa498cfedf65f15cf309f4cc7385b7b032e6d08e5c3a'),
  'vision.onnx': (clip+'onnx/vision_model_quantized.onnx','583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'),
  'tokenizer.json': (clip+'tokenizer.json','f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd'),

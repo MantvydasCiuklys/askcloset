@@ -54,13 +54,13 @@ palette = {
 }
 
 # Only model weights and vocabularies persist between requests, never photos or results.
-@lru_cache(maxsize=5)
+@lru_cache(maxsize=6)
 def session(file):
     opt = rt.SessionOptions()
     # Each worker processes one image at a time. Avoid thread contention on
     # single-core instances and release segmentation scratch space after use.
     opt.intra_op_num_threads = 1
-    if file in ('u2netp.onnx', 'garment.onnx'):
+    if file in ('u2netp.onnx', 'clothes.onnx', 'person.onnx'):
         opt.enable_cpu_mem_arena = False
     return rt.InferenceSession(str(ROOT/file), opt, providers=['CPUExecutionProvider'])
 

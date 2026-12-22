@@ -3,10 +3,11 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from scan import components, contrast_matte, scan_pieces
-from predict import (ROOT, analyze, cutout, describe, encode_cutout, has_cutout,
-                     kind, pixels, read_photo, session, visual_features, vocabulary)
+from person import scene as _scene, shows_person
+from predict import (analyze, cutout, describe, encode_cutout, has_cutout,
+                     kind, pixels, read_photo, session)
 
-# SegFormer ATR classes. Treat shoes as one wardrobe item. Do not extract
+# SCHP classes from the ATR dataset. Treat shoes as one wardrobe item. Do not extract
 # sunglasses or hats near a face. Each visible garment type gives one mask.
 GROUPS = (
     ((4,), ('Tops', 'Outerwear'), 'top'),
@@ -18,18 +19,38 @@ GROUPS = (
     ((17,), ('Accessories',), 'scarf'),
 )
 BODY = (2, 11, 12, 13, 14, 15)
+GRID, CELL = 128, 4
 
 
 def garment_model():
-    return session('garment.onnx')
+    return session('clothes.onnx')
 
 
-def parse(image):
+def parse(image, *, chosen=False, known=False):
+    """Return class scores on a coarse grid with the proportions of the photo.
+
+    Use chosen for a photo of an outfit according to the user, and known if
+    an earlier check already found the person."""
     rgb = Image.new('RGB', image.size, 'white')
     rgb.paste(image, mask=image.getchannel('A'))
-    frame = rgb.resize((384, 384), Image.Resampling.BILINEAR)
-    tensor = pixels(frame, [.485, .456, .406], [.229, .224, .225])
-    return garment_model().run(None, {'pixel_values': tensor})[0][0]
+    # Keep the proportions and align the photo with the cells of the grid.
+    cells = [max(1, round(side * GRID / max(rgb.size))) for side in rgb.size]
+    left, top = [(GRID - side) // 2 for side in cells]
+    frame = Image.new('RGB', (GRID * CELL, GRID * CELL), 'white')
+    frame.paste(rgb.resize([side * CELL for side in cells], Image.Resampling.BILINEAR),
+                (left * CELL, top * CELL))
+    # The model was trained on photos in blue, green, red order.
+    tensor = pixels(frame, [.485, .456, .406], [.229, .224, .225])[:, ::-1].copy()
+    logits = garment_model().run(['logits'], {'pixel_values': tensor})[0][0]
+    # It enlarges its own prediction to the size of the input. Undo that.
+    logits = logits.reshape(len(logits), GRID, CELL, GRID, CELL).mean(axis=(2, 4))
+    logits = logits[:, top:top + cells[1], left:left + cells[0]]
+    # The model only knows photos of people, so it sees limbs in product
+    # photos too. Without a person, use the next best class there.
+    body = np.isin(logits.argmax(axis=0), BODY).any()
+    if body and not known and not shows_person(rgb, chosen):
+        logits[list(BODY)] = logits.min() - 1
+    return logits
 
 
 def _certain(logits):
@@ -48,15 +69,6 @@ def is_worn(labels, logits=None):
         return False
     certain = body & _certain(logits)
     return certain.mean() >= .008 or (certain & (labels == 11)).mean() >= .002
-
-
-def _scene(image):
-    terms = vocabulary(ROOT/'labels.npz')
-    if 'context' not in terms:
-        return None
-    features = visual_features(image, session('vision.onnx'))
-    context = terms['context'] @ features
-    return terms['kind'] @ features, context[:6].max(), context[6:].max()
 
 
 def _possible_person(image, labels):
@@ -131,7 +143,7 @@ def segments(image, logits):
         # the 3×3 filter identical at the edges of the original mask.
         alpha = np.asarray(Image.fromarray(margin.astype('float32')).resize(
             image.size, Image.Resampling.BILINEAR))
-        mask = Image.fromarray((np.clip(alpha * 3, 0, 1) * 255).astype('uint8'))
+        mask = Image.fromarray((np.clip(alpha * 1.5, 0, 1) * 255).astype('uint8'))
         box = mask.getbbox()
         if not box:
             continue
@@ -184,7 +196,7 @@ def _subject_box(labels, width, height):
 
 def extract(image, automatic=False, *, logits=None):
     if logits is None:
-        logits = parse(image)
+        logits = parse(image, chosen=not automatic)
     labels = logits.argmax(axis=0)
     confident = is_worn(labels, logits)
     weak_body = automatic and confident and _weak_body(labels, logits)
@@ -204,7 +216,8 @@ def extract(image, automatic=False, *, logits=None):
     box = _subject_box(labels, *image.size)
     if box and min(box[2] - box[0], box[3] - box[1]) >= 24:
         zoom = image.crop(box)
-        refined = parse(zoom)
+        # Only photos with a person get here.
+        refined = parse(zoom, known=True)
         zoom_labels = refined.argmax(axis=0)
         if is_worn(zoom_labels, refined):
             weak_body = weak_body and _weak_body(zoom_labels, refined)
@@ -240,7 +253,7 @@ def extract(image, automatic=False, *, logits=None):
         region = dict(bounds=bounds, piece=piece)
         # An ambiguous, partial layer can still be a real garment. Keep it
         # available to the user, but don't preselect it for bulk import.
-        if confidence is not None and confidence < (.7 if agrees else .9):
+        if confidence is not None and confidence < (2 if agrees else 3):
             region['reviewCrop'] = True
         pieces.append(region)
         if len(pieces) == 6:

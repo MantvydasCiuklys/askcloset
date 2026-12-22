@@ -104,13 +104,12 @@ class RotationConfirmationTest(unittest.TestCase):
         self.assertEqual(piece['name'], 'Black boots')
         self.assertNotIn('upright', piece)
 
-    def test_contradictory_body_fragments_prompt_for_a_crop(self):
-        for name, turns, quality in [('items/heels', 1, 84), ('items/trench', 2, 84),
-                                     ('items/trench', 2, 88)]:
-            with self.subTest(name=name, quality=quality), patch.object(worn, 'product_cutout') as single:
-                result = worn.auto_detect(rotated_product(name, turns, quality))
-                self.assertEqual(result, {'outfit': []})
-                single.assert_not_called()
+    def test_products_that_resemble_limbs_are_not_mistaken_for_a_person(self):
+        for name, turns, quality, expected in [('items/heels', 1, 84, 'Beige heels'),
+                                               ('items/trench', 2, 84, 'Beige trench coat'),
+                                               ('items/trench', 2, 88, 'Beige trench coat')]:
+            with self.subTest(name=name, quality=quality):
+                self.assertEqual(worn.auto_detect(rotated_product(name, turns, quality)).get('name'), expected)
 
     def test_body_confidence_and_independent_crops_preserve_real_outfits(self):
         image = Image.new('RGBA', (384, 384), '#a68563')
