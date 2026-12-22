@@ -160,11 +160,13 @@ static class MediaTests
         public bool Unconfirmed;
         public bool NoVersion;
         public bool Offline;
+        public Action? Used;
         public StoredPhoto Last = null!;
         public int Stored { get { lock (files) return files.Values.Count(f => f.Saved); } }
         public override BlobClient GetBlobClient(string blobName)
         {
             if (Offline) throw new RequestFailedException("Synthetic storage outage.");
+            Used?.Invoke();
             lock (files) {
                 if (!files.TryGetValue(blobName, out var file))
                     files[blobName] = file = new StoredPhoto(Unconfirmed, NoVersion);

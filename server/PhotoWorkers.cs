@@ -6,6 +6,19 @@ using System.Diagnostics;
 enum PhotoMode : byte { Single, FlatLay, Outfit, Auto, Turntable }
 record VideoViews(string[] Frames, bool Reverse);
 
+// Both workers are taken for a moment. The app waits and sends the photo again
+// by itself, so a short queue never looks like a failed check.
+sealed class Busy : IResult
+{
+    public const int Seconds = 2;
+    public Task ExecuteAsync(HttpContext ctx)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        ctx.Response.Headers.RetryAfter = Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Task.CompletedTask;
+    }
+}
+
 // Each worker serves exactly one caller at a time. Reuse the most recently
 // released process first so a sequential import only loads the models once.
 sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifetime,
@@ -71,7 +84,7 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
         }));
         var stop = timeout.Token;
 
-        if (!await capacity.WaitAsync(3000, stop)) return Results.StatusCode(429);
+        if (!await capacity.WaitAsync(3000, stop)) return new Busy();
         try
         {
             var bytes = read();

@@ -197,13 +197,23 @@ static class AccountTests
             client.DefaultRequestHeaders.Remove("X-Account-Scope");
             client.DefaultRequestHeaders.Add("X-Account-Scope", scope);
             Check(await Count(db, "wardrobes", "owner", scope) == 1, "An unconfirmed deletion removed data.");
+            var stored = storage.Stored;
             if (app == blobs) {
                 storage.Offline = true;
                 await Expect(client.DeleteAsync("account"), 503);
                 Check(await Count(db, "photos", "owner", scope) == 2, "Lost track of files that still exist.");
                 storage.Offline = false;
+                // Another tab keeps uploading for as long as files are being removed.
+                storage.Used = () => {
+                    using var late = db.CreateCommand("insert into photos (id, owner) values ($1,$2)");
+                    late.Parameters.AddWithValue(Guid.NewGuid());
+                    late.Parameters.AddWithValue(scope);
+                    late.ExecuteNonQuery();
+                };
+                await Expect(client.DeleteAsync("account"), 503);
+                storage.Used = null;
+                Check(await Count(db, "photos", "owner", scope) > 0, "The outage test left nothing to retry.");
             }
-            var stored = storage.Stored;
             await Expect(client.DeleteAsync("account"), 204);
             await Expect(client.DeleteAsync("account"), 204);
             foreach (var (table, column) in new[] { ("wardrobes", "owner"), ("photos", "owner"), ("wardrobe_claims", "account") })

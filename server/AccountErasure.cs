@@ -55,12 +55,13 @@ static class AccountErasure
                                   PhotoThumbnails thumbnails, string owner)
     {
         using var deadline = new CancellationTokenSource(BlobDeadline);
-        for (var pass = 0; pass < Passes; pass++) {
+        for (var pass = 0; ; pass++) {
             await using var remaining = db.CreateCommand("select id from photos where owner=$1");
             remaining.Parameters.AddWithValue(owner);
             var ids = await ReadIds(remaining);
             if (ids.Count == 0) return;
-            if (container is null) throw new InvalidOperationException("Photos were added during the deletion.");
+            // Never report success while a file is still there. A retry can finish the rest.
+            if (container is null || pass == Passes) throw new InvalidOperationException("Photos were added during the deletion.");
             await RemoveBlobs(db, container, thumbnails, owner, ids, deadline.Token);
         }
     }
