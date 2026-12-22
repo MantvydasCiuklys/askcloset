@@ -82,6 +82,8 @@ class Visit:
         expect(self.page.get_by_text(message, exact=True).last).to_be_visible()
 
     def read(self):
+        # The app saves just after it shows a change.
+        self.page.wait_for_timeout(120)
         return self.page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state'))")
 
     def snapshot(self, step):

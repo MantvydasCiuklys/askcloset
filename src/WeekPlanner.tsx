@@ -372,10 +372,12 @@ export function WeekPlanner({
       const range = active && { start: active.start, count: active.count }
       if (initialDate) return { date: initialDate, trip: range }
       if (active) return { date: active.start < today ? today : active.start, trip: range }
+      // Once today's outfit is worn, the open question is tomorrow.
+      const dressed = data.worn?.some((entry) => entry.date === today)
       const date =
         Object.keys(data.plan)
           .sort()
-          .find((d) => d >= today) ?? today
+          .find((d) => d >= today) ?? (dressed ? offset(today, 1) : today)
       return { date, follow: date === today }
     },
   )

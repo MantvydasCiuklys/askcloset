@@ -42,6 +42,13 @@ def run(browser, size):
         v.text('Outfits swapped')
         v.snapshot('done')
 
+    # Nothing is planned, and today's outfit is already on.
+    ids = ['mine-tee', 'mine-jeans', 'mine-sneakers']
+    closet = {**wardrobe(change=True), 'worn': [{'date': today, 'ids': ids, 'occasion': 'Work'}]}
+    with Visit(browser, f'tomorrow-{size[0]}', size, closet) as v:
+        v.tap('Planner', 'Add to planner')
+        assert list(v.read()['plan']) == [tomorrow]
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
