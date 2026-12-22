@@ -6,18 +6,23 @@ import { tabLayout } from './navigationLayout'
 import { useUndoShortcut } from './useUndoShortcut'
 import { T, Tap, center, ink, row } from './ui'
 
+// Where to go after a change, such as the outfits that new clothes make.
+export type Next = { label: string; on: () => void }
 type Notice = {
   text: string
   scope: string
   undo?: () => void
+  next?: Next
   hold: (paused: boolean, delay?: number) => void
 }
 
-const timeout = (reversible: boolean) => (reversible ? 9000 : 2700)
+const timeout = (actionable: boolean) => (actionable ? 9000 : 2700)
 
-async function accessibleDelay(delay: number, reversible: boolean) {
+const action = (notice?: Notice) => notice?.undo ?? notice?.next?.on
+
+async function accessibleDelay(delay: number, actionable: boolean) {
   const reader = await AccessibilityInfo.isScreenReaderEnabled()
-  const duration = reader ? Math.max(delay, reversible ? 30000 : 6000) : delay
+  const duration = reader ? Math.max(delay, actionable ? 30000 : 6000) : delay
   return Platform.OS === 'android'
     ? Math.max(duration, await AccessibilityInfo.getRecommendedTimeoutMillis(duration))
     : duration
@@ -25,28 +30,29 @@ async function accessibleDelay(delay: number, reversible: boolean) {
 
 export function useNotice(scope: string) {
   const [notice, show] = useState<Notice>()
-  function notify(text: string, undo?: () => void) {
+  function notify(text: string, undo?: () => void, next?: Next) {
     // Each confirmation owns its clock. A late timeout or accessibility
     // preference from an earlier action must never expire its replacement.
     let timer: ReturnType<typeof setTimeout>
-    const next: Notice = {
+    const shown: Notice = {
       text,
       undo,
+      next,
       scope,
-      hold(paused, delay = timeout(!!undo)) {
+      hold(paused, delay = timeout(!!(undo ?? next))) {
         clearTimeout(timer)
-        if (!paused) timer = setTimeout(() => show((n) => (n === next ? undefined : n)), delay)
+        if (!paused) timer = setTimeout(() => show((n) => (n === shown ? undefined : n)), delay)
       },
     }
-    show(next)
+    show(shown)
   }
   useEffect(() => {
     if (!notice) return
     let current = true
     notice.hold(false)
     if (Platform.OS !== 'web') {
-      const delay = timeout(!!notice.undo)
-      accessibleDelay(delay, !!notice.undo)
+      const delay = timeout(!!action(notice))
+      accessibleDelay(delay, !!action(notice))
         .then((duration) => {
           if (current && duration > delay) notice.hold(false, duration)
         })
@@ -68,17 +74,18 @@ export function useNotice(scope: string) {
 export function NoticeBar({ notice, mobile }: { notice?: Notice; mobile: boolean }) {
   const { left, right, bottom } = useSafeAreaInsets()
   const { width, height, fontScale } = useWindowDimensions()
-  const { button, shortcut, activate } = useUndoShortcut(notice)
+  const { button, shortcut, activate } = useUndoShortcut(notice, action(notice))
+  const label = notice?.undo ? 'Undo' : notice?.next?.label
   useEffect(() => {
     if (Platform.OS === 'ios' && notice)
       AccessibilityInfo.announceForAccessibilityWithOptions(
-        notice.text + (notice.undo ? '. Undo available.' : ''),
+        notice.text + (label ? `. ${label} available.` : ''),
         { queue: true },
       )
-  }, [notice])
+  }, [notice, label])
   const room = width - left - right
   const nav = mobile ? tabLayout(room, height, fontScale).height : 0
-  const stacked = !!notice?.undo && room < 100 + 115 * fontScale
+  const stacked = !!label && room < (notice?.undo ? 100 + 115 * fontScale : 325 * fontScale)
   const compact = room / fontScale < 180
   return (
     <View
@@ -97,7 +104,7 @@ export function NoticeBar({ notice, mobile }: { notice?: Notice; mobile: boolean
     >
       {notice && (
         <View
-          pointerEvents={notice.undo ? 'box-none' : 'none'}
+          pointerEvents={label ? 'box-none' : 'none'}
           style={[
             stacked ? center : row,
             {
@@ -125,19 +132,19 @@ export function NoticeBar({ notice, mobile }: { notice?: Notice; mobile: boolean
           >
             {notice.text}
           </T>
-          {notice.undo && (
+          {label && (
             <Tap
               ref={button}
-              label="Undo"
+              label={label}
               on={activate}
               style={[row, { minHeight: 44, padding: 2, gap: 5, borderRadius: 8 }]}
               hover={{ backgroundColor: '#49395e' }}
             >
-              {(stacked || !compact) && <Undo2 size={16} color="#dec8ff" />}
+              {notice.undo && (stacked || !compact) && <Undo2 size={16} color="#dec8ff" />}
               <T size={14} f="s" color="#e5d6ff">
-                Undo
+                {label}
               </T>
-              {!mobile && shortcut && (
+              {!mobile && notice.undo && shortcut && (
                 <T size={13} color="#e5d6ff">
                   {shortcut}
                 </T>

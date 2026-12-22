@@ -2,8 +2,10 @@ import type { RefObject } from 'react'
 import type { ScrollView } from 'react-native'
 import { forgetChecks, personalChecks, resumeSaved } from './checks'
 import { upsertEntry, type ShoppingEntry } from './journal'
+import { hasOutfitBase } from './outfitBase'
 import type { PageActions } from './pageActions'
 import { examples } from './purchase'
+import { removedMedia } from './removedMedia'
 import type { HomeState, SaveActions } from './saveActions'
 import { isPersonal, type Data, type Piece } from './stylist'
 import {
@@ -86,7 +88,15 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
       return
     }
     if (added && tab === 'Wardrobe') scroller.current?.scrollTo({ y: 0, animated: false })
-    notify(importSummary(added, pieces.length))
+    // Today already shows the new outfit, and the wardrobe links to it.
+    const wearable = next.items.filter((p) => isPersonal(p) && !p.laundry)
+    notify(
+      importSummary(added, pieces.length),
+      undefined,
+      added && (tab === 'Shopping' || tab === 'Saved') && hasOutfitBase(wearable)
+        ? { label: 'See outfits', on: () => go('Today') }
+        : undefined,
+    )
   }
   function editItem(p: Piece, purchase?: ShoppingEntry) {
     const { next, exists, boughtLook } = savePiece(data, p, purchase)
@@ -112,9 +122,13 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
   function remove(ids: string[]) {
     setSession((s) => forgetChecks(s, ids))
     const next = forgetPieces(data, ids)
+    const summary = ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared'
+    // Removing a piece also deletes its photo files, so only a piece without
+    // them can come back.
+    if (!removedMedia(data, next).length) return reversible(next, summary, true)
     change(next)
     refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
-    notify(ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared')
+    notify(summary)
   }
   return { changeLaundry, updateShopping, record, reopen, bringGuest, addBatch, editItem, remove }
 }

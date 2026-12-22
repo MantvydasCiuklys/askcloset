@@ -102,6 +102,22 @@ export function forgetPieces(data: Data, ids: string[]): Data {
   }
 }
 
+// What goes with a piece. Its photo files are deleted for good, while a piece
+// without them can be brought back with Undo.
+export function removalNote(item: Piece, looks: number, recorded: boolean) {
+  const also = [
+    item.modelId && 'its 3D view',
+    looks && (looks === 1 ? 'the look that uses it' : `the ${looks} looks that use it`),
+    recorded && 'its shopping record',
+  ].filter(Boolean)
+  const list = also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also.at(-1) : also[0]
+  const lasting = [item.photo, item.modelId].some((id) => id && !id.startsWith('data:'))
+  return (
+    `${item.name} will leave your wardrobe${list ? ', along with ' + list : ''}.` +
+    (lasting ? ' This can’t be undone.' : '')
+  )
+}
+
 export function droppedEntries(entries: ShoppingEntry[], shopping: ShoppingEntry[]) {
   const current = new Set(shopping.map((entry) => entry.piece.id))
   return entries.filter((e) => !current.has(e.piece.id))

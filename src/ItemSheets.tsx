@@ -7,6 +7,7 @@ import type { RecoveredSelection } from './pickerRecovery'
 import type { Piece } from './stylist'
 import { Action, Sheet, T, muted } from './ui'
 import type { ModalName, PageState } from './usePageState'
+import { removalNote } from './wardrobeEdits'
 
 // These share one sheet, so moving between them keeps the editor mounted.
 const editorModes = ['add', 'single', 'list', 'scan', 'outfitScan', 'edit', 'replace'] as const
@@ -57,15 +58,19 @@ export function EditorSheet({ mode, recovered, guest, item, personal, page, item
   )
 }
 
-type RemoveProps = { item: Piece; recorded: boolean; remove: () => void; cancel: () => void }
+type RemoveProps = {
+  item: Piece
+  looks: number
+  recorded: boolean
+  remove: () => void
+  cancel: () => void
+}
 
-export function RemoveItemSheet({ item, recorded, remove, cancel }: RemoveProps) {
+export function RemoveItemSheet({ item, looks, recorded, remove, cancel }: RemoveProps) {
   return (
     <Sheet title="Remove item?" close={cancel}>
       <T color={muted} style={{ lineHeight: 22 }}>
-        Remove {item.name}
-        {item.modelId ? ', its 3D view' : ''}, any saved or planned looks containing it
-        {recorded ? ', and its shopping record' : ''}? This can’t be undone.
+        {removalNote(item, looks, recorded)}
       </T>
       <Action label="Remove item" on={remove} icon={Trash2} />
       <Action label="Cancel" secondary on={cancel} />

@@ -17,12 +17,12 @@ function editing(target: EventTarget | null) {
 
 // The button stays in ordinary tab order. Only lend the page Undo while this
 // particular change is visible, leaving editors and modal shortcuts alone.
-export function useUndoShortcut(notice?: Action) {
+export function useUndoShortcut(notice?: Action, run = notice?.undo) {
   const button = useRef<View>(null)
   const prior = useRef<Element | null>(null)
-  const undo = notice?.undo
+  const reversible = !!notice?.undo
   const activate = useCallback(() => {
-    if (!undo) return
+    if (!run) return
     if (
       Platform.OS === 'web' &&
       button.current instanceof HTMLElement &&
@@ -36,11 +36,11 @@ export function useUndoShortcut(notice?: Action) {
           document.querySelector<HTMLElement>('nav [aria-pressed="true"]')?.focus()
       })
     }
-    undo()
-  }, [undo])
+    run()
+  }, [run])
 
   useLayoutEffect(() => {
-    if (Platform.OS !== 'web' || !notice?.undo || !(button.current instanceof HTMLElement)) return
+    if (Platform.OS !== 'web' || !notice || !run || !(button.current instanceof HTMLElement)) return
     const control = button.current
     const { hold } = notice
     prior.current = document.activeElement
@@ -61,6 +61,7 @@ export function useUndoShortcut(notice?: Action) {
       if (event.defaultPrevented || event.isComposing || modal()) return
       if (event.key === 'Tab') return pause()
       if (
+        !reversible ||
         event.key.toLowerCase() !== 'z' ||
         event.ctrlKey === event.metaKey ||
         event.altKey ||
@@ -74,7 +75,7 @@ export function useUndoShortcut(notice?: Action) {
       activate()
     }
 
-    control.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z')
+    if (reversible) control.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z')
     control.addEventListener('focus', focus)
     control.addEventListener('blur', focus)
     control.addEventListener('pointerenter', hover)
@@ -88,7 +89,7 @@ export function useUndoShortcut(notice?: Action) {
       window.removeEventListener('keydown', keydown)
       if (hovered || focused) hold(false)
     }
-  }, [notice, activate])
+  }, [notice, run, reversible, activate])
 
   const shortcut =
     Platform.OS === 'web' && (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z')

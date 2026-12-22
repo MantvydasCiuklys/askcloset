@@ -7,7 +7,7 @@ import { fonts } from './typefaces'
 import { Brand } from './Brand'
 import type { Account } from './account'
 import { Action, Sheet, T, accent, center, muted, paper } from './ui'
-import { isPersonal, type Data } from './stylist'
+import { isPersonal, localDate, type Data } from './stylist'
 import { forecastAt, hasVolatileEdits, load, prepareAccount, previousDevice } from './service'
 import { LaundrySheet } from './WardrobeGrid'
 import { WeekPlanner } from './WeekPlanner'
@@ -41,6 +41,7 @@ import { pageActions } from './pageActions'
 import { saveActions, type HomeState } from './saveActions'
 import { outfitActions } from './outfitActions'
 import { itemActions } from './itemActions'
+import { itemOutfits } from './itemOutfits'
 import { SaveIssueBanner } from './SaveIssueBanner'
 import { TodayPage } from './TodayPage'
 import { WardrobePage } from './WardrobePage'
@@ -464,6 +465,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       {item && modal === 'delete' && (
         <RemoveItemSheet
           item={item}
+          looks={itemOutfits(data, item.id, localDate()).length}
           recorded={entries.some((e) => e.piece.id === item.id)}
           remove={() => items.remove([item.id])}
           cancel={() => open('item')}
