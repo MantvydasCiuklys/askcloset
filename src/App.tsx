@@ -35,6 +35,7 @@ import { usePageState } from './usePageState'
 import { useSaving } from './useSaving'
 import { useStyling } from './useStyling'
 import { useLaunch } from './useLaunch'
+import { usePageHistory } from './usePageHistory'
 import { useTodayUpdate } from './useTodayUpdate'
 import { pageActions } from './pageActions'
 import { saveActions, type HomeState } from './saveActions'
@@ -174,6 +175,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       )
   })
   useLaunch(initial, page, go)
+  usePageHistory(page, go)
   const { now, day, latestWeather } = useTodayUpdate({
     ...styling,
     data,

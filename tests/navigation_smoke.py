@@ -43,7 +43,7 @@ def visit(browser, width, height, state):
         nav.get_by_role('button', name='Saved').click()
         expect(content).to_have_accessible_name('Saved')
         expect(content).not_to_be_focused()
-        assert '#' not in p.url
+        assert p.url.endswith('#saved'), p.url
 
 
 if __name__ == '__main__':

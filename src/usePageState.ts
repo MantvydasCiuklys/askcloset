@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { firstPage } from './usePageHistory'
 import type { BasicChoice } from './basics'
 import type { Session } from './checks'
 import type { Tab } from './Navigation'
@@ -32,7 +33,7 @@ export type SavedSection = 'Outfits' | 'Shopping' | 'Worn'
 
 // Which page, sheet and selection are on screen. None of it is saved with the wardrobe.
 export function usePageState() {
-  const [tab, setTab] = useState<Tab>('Shopping')
+  const [tab, setTab] = useState<Tab>(firstPage)
   const [browseSamples, setBrowseSamples] = useState(false)
   const [session, setSession] = useState<Session>({ index: 0 })
   const [savedPage, setSavedPage] = useState<SavedSection>('Outfits')
