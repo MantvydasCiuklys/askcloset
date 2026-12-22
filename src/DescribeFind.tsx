@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto'
 import { ArrowRight, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
 import { basicCatalog, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
-import { describeFind, describedPiece, setFindColor } from './describeFind.ts'
+import { describeFind, describedPiece, describedPrice, setFindColor } from './describeFind.ts'
 import { productHint } from './productHint'
 import { euroCents } from './journal.ts'
 import type { Piece } from './stylist'
@@ -105,6 +105,8 @@ function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) 
   const originalPrice = initialPrice === undefined ? '' : (initialPrice / 100).toFixed(2)
   const [text, setText] = useState(originalText)
   const [price, setPrice] = useState(originalPrice)
+  // Whether the price comes from the description. Typing one in its field settles it.
+  const [priceInText, followText] = useState(false)
   useUnsavedSheet(
     text.trim() !== originalText || price.trim() !== originalPrice,
     'your unsaved item details',
@@ -137,6 +139,7 @@ function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) 
 
   function choose(item: Basic) {
     setText(phrase(item, color, material))
+    followText(false)
     showMore(false)
   }
 
@@ -156,6 +159,11 @@ function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) 
           onChangeText={(value) => {
             setText(value)
             showMore(false)
+            const found = describedPrice(value)
+            if (priceInText || (found && price === originalPrice)) {
+              setPrice(found ?? originalPrice)
+              followText(!!found)
+            }
           }}
           returnKeyType="done"
           onSubmitEditing={check}
@@ -318,7 +326,10 @@ function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) 
                 placeholder="Optional"
                 placeholderTextColor={muted}
                 value={price}
-                onChangeText={setPrice}
+                onChangeText={(value) => {
+                  setPrice(value)
+                  followText(false)
+                }}
                 keyboardType="decimal-pad"
                 maxLength={12}
                 style={input}

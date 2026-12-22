@@ -48,6 +48,16 @@ const shades = new RegExp(
   'i',
 )
 
+// A price written into the description, such as "navy blazer €89".
+export function describedPrice(text: string) {
+  const amount = String.raw`(\d{1,6}(?:[.,]\d{1,2})?)(?![\d.,]*\d)`
+  const match = new RegExp(
+    `€\\s*${amount}|(?<![\\d.,])${amount}\\s*(?:€(?!\\s*\\d)|eur(?:os?)?\\b)`,
+    'i',
+  ).exec(text)
+  return match?.[1] ?? match?.[2]
+}
+
 // Preserve extra details and unconfirmed shapes when changing a swatch.
 export function setFindColor(text: string, color: string) {
   return shades.test(text) ? text.replace(shades, color) : [color, text.trim()].filter(Boolean).join(' ')
