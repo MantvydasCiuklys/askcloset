@@ -2,7 +2,7 @@ import { completeOutfit } from '../src/outfitBase.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
-import { acceptSuggestions, distinctOutfits, previewWardrobe } from '../src/planChanges.ts'
+import { acceptSuggestions, distinctOutfits, movePlan, previewWardrobe } from '../src/planChanges.ts'
 import { freshData, makeLook, recommend, type Data } from '../src/stylist.ts'
 import { planWeek } from '../src/weekPlan.ts'
 
@@ -81,4 +81,12 @@ test('planning needs a full outfit, including shoes, whatever the source', () =>
     completeOutfit([{ ...pieces[0], id: 'suede', category: 'Outerwear' }, ...pieces.slice(1)]),
     false,
   )
+})
+
+test('moving an outfit leaves its day open, or trades places with the plan there', () => {
+  const plan = { [first]: outfit, [second]: mine }
+  assert.deepEqual(movePlan(plan, first, third), { [second]: mine, [third]: outfit })
+  assert.deepEqual(movePlan(plan, first, second), { [first]: mine, [second]: outfit })
+  assert.equal(movePlan(plan, first, first), plan)
+  assert.equal(movePlan(plan, third, first), plan)
 })

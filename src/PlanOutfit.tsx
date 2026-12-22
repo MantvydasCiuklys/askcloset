@@ -14,30 +14,36 @@ type Props = {
   today: string
   target?: string
   another?: string
+  // The day this outfit moves away from.
+  from?: string
   close: () => void
   save: (day: string) => void
 }
 
 // The tentative date belongs to this sheet. Closing discards it without
 // touching a separate invitation to choose an outfit for a particular day.
-export function PlanOutfit({ data, look, today, target, another, close, save }: Props) {
+export function PlanOutfit({ data, look, today, target, another, from, close, save }: Props) {
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const room = height - insets.top - insets.bottom
   const dense = room < 680
   const sideways = room < 510 && width >= 545
   const [picked, choose] = useState<string>()
-  const date = picked ?? target ?? initialPlanDate(data.plan, look, today, another)
+  const date = picked ?? target ?? initialPlanDate(data.plan, look, today, from ?? another)
   const [month, browse] = useState(date.slice(0, 7))
   const status = targetStatus(data.plan, look, date, month)
   const explanation =
     status === 'replace'
-      ? 'Replaces “' + data.plan[date].title + '”.'
+      ? from
+        ? 'Swaps days with “' + data.plan[date].title + '”.'
+        : 'Replaces “' + data.plan[date].title + '”.'
       : status === 'same'
         ? 'This outfit is already planned for that day.'
         : date < today && status !== 'choose'
           ? 'You’ve selected a past date.'
           : ''
+  const verb =
+    status === 'replace' ? (from ? 'Swap with ' : 'Replace ') : from ? 'Move to ' : 'Plan for '
   const summary = (
     <View style={[sideways ? { alignItems: 'center' as const } : row, { gap: dense ? 9 : 15 }]}>
       <Collage
@@ -64,17 +70,9 @@ export function PlanOutfit({ data, look, today, target, another, close, save }: 
       )}
       <Action
         icon={sideways ? undefined : CalendarPlus}
-        caption={
-          sideways && status !== 'choose'
-            ? (status === 'replace' ? 'Replace ' : 'Plan for ') + shortDate(date)
-            : undefined
-        }
+        caption={sideways && status !== 'choose' ? verb + shortDate(date) : undefined}
         style={sideways ? { height: 44, paddingHorizontal: 5 } : undefined}
-        label={
-          status === 'choose'
-            ? 'Choose a day'
-            : (status === 'replace' ? 'Replace ' : 'Plan for ') + dayLabel(date)
-        }
+        label={status === 'choose' ? 'Choose a day' : verb + dayLabel(date)}
         disabled={status === 'choose' || status === 'same'}
         on={() => {
           if (status === 'open' || status === 'replace') save(date)
@@ -83,7 +81,7 @@ export function PlanOutfit({ data, look, today, target, another, close, save }: 
     </View>
   )
   return (
-    <Sheet title="Plan outfit" close={close} width={sideways ? 664 : 478}>
+    <Sheet title={from ? 'Move outfit' : 'Plan outfit'} close={close} width={sideways ? 664 : 478}>
       <View style={{ flexDirection: sideways ? 'row' : 'column', gap: dense ? 9 : 18 }}>
         {sideways ? (
           <View style={{ width: '35%', paddingHorizontal: 6, justifyContent: 'center', gap: 10 }}>

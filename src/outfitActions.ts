@@ -1,7 +1,7 @@
 import { swapPiece } from './lookSwap'
 import { rememberTrip } from './packing'
 import type { PageActions } from './pageActions'
-import { acceptSuggestions, type PlanChange } from './planChanges'
+import { acceptSuggestions, movePlan, type PlanChange } from './planChanges'
 import { dayLabel as labelForDay } from './planDates'
 import type { HomeState, SaveActions } from './saveActions'
 import {
@@ -86,6 +86,13 @@ export function outfitActions(
   function removePlan(date: string) {
     reversible(clearPlan(data, date), 'Removed from planner')
   }
+  function moveOutfit(from: string, to: string) {
+    const swapped = !!data.plan[to]
+    reversible(
+      { ...data, plan: movePlan(data.plan, from, to) },
+      swapped ? 'Outfits swapped' : 'Moved to ' + labelForDay(to),
+    )
+  }
   function swapTo(replacement: Piece, current: Look, old: Piece, day: string) {
     const swap = swapPiece(data, current, old, replacement, {
       day,
@@ -114,6 +121,7 @@ export function outfitActions(
     confirmPlan,
     savePlans,
     removePlan,
+    moveOutfit,
     swapTo,
   }
 }

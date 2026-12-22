@@ -44,4 +44,11 @@ export function acceptSuggestions(data: Data, change: PlanChange) {
   return { plan, changed }
 }
 
+// Moving onto a planned day trades the two outfits, so neither plan is lost.
+export function movePlan(plan: Data['plan'], from: string, to: string): Data['plan'] {
+  const { [from]: look, [to]: other, ...rest } = plan
+  if (!look || from === to) return plan
+  return { ...rest, [to]: look, ...(other && { [from]: other }) }
+}
+
 export const distinctOutfits = (looks: Look[]) => new Set(looks.map(keyFor)).size

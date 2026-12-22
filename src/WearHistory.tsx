@@ -354,6 +354,13 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
     if (!coversResting(wears, firstWear(data.worn), now)) return []
     return data.items.filter((item) => isPersonal(item) && isResting(item, wears))
   }, [data.items, data.worn, now])
+  const month = useMemo(() => {
+    const own = data.items.filter(isPersonal)
+    const recent = history.filter(({ date }) => date <= now && date.slice(0, 7) === now.slice(0, 7))
+    const ids = new Set(recent.flatMap((entry) => entry.ids))
+    const used = own.filter((p) => ids.has(p.id)).length
+    return used ? `This month you’ve worn ${used} of your ${own.length} pieces.` : ''
+  }, [data.items, history, now])
   const worn = detail && entries.find((entry) => wearKey(entry) === detail)
   const pieces = (entry: Wear) => entry.ids.flatMap((id) => byId.get(id) ?? [])
   function renderRow(entry: Wear, i: number) {
@@ -461,7 +468,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
           <T color={muted} size={14} style={{ lineHeight: 20 }}>
             {focus
               ? costs(data, focus, stats.get(focus.id)?.days ?? 0)
-              : 'Each piece counts once per day, even if you change outfits.'}
+              : month || 'Each piece counts once per day, even if you change outfits.'}
           </T>
         </View>
         {focus && (

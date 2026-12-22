@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   CalendarDays,
   CalendarMinus,
+  CalendarSync,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -23,6 +24,7 @@ import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges
 import { includesDay, validTrip, type Trip, type DateRange } from './packing'
 import { Calendar } from './Collection'
 import { Collage } from './Outfit'
+import { PlanOutfit } from './PlanOutfit'
 import {
   categories,
   isPersonal,
@@ -71,6 +73,7 @@ type Props = {
   open: (look: Look, date: string) => void
   generate: (date: string) => void
   remove: (date: string) => void
+  move: (from: string, to: string) => void
   save: (change: PlanChange) => void
   wear: (look: Look, day?: string) => void
   onPacking: (packing: Data['packing']) => void
@@ -319,6 +322,7 @@ export function WeekPlanner({
   open,
   generate,
   remove,
+  move,
   wear,
   save,
   add,
@@ -388,6 +392,7 @@ export function WeekPlanner({
     focus({ date: includesDay(range, date) ? date : range.start, trip: range })
   }
   const [mode, show] = useState<'week' | 'saved'>()
+  const [moving, setMoving] = useState<string>()
   // Follow the user's clock only for an implicit default. Leave a date
   // chosen on purpose and any open week preview untouched at midnight.
   useEffect(() => {
@@ -429,7 +434,10 @@ export function WeekPlanner({
     />
   )
   const removeLook = data.plan[date] && (
-    <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
+    <View style={[row, { gap: 6 }]}>
+      {existing && <Round label="Move to another day" icon={CalendarSync} on={() => setMoving(date)} />}
+      <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
+    </View>
   )
   const packing = saved && (
     <Tap label="Packing list" on={() => show('saved')} style={link}>
@@ -582,6 +590,20 @@ export function WeekPlanner({
           </View>
         </View>
       </View>
+      {moving && data.plan[moving] && (
+        <PlanOutfit
+          data={data}
+          look={data.plan[moving]}
+          today={today}
+          from={moving}
+          close={() => setMoving(undefined)}
+          save={(to) => {
+            setMoving(undefined)
+            select(to)
+            move(moving, to)
+          }}
+        />
+      )}
       {mode && (
         <WeekEditor
           data={data}

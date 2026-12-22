@@ -23,6 +23,8 @@ export const CalendarMinus: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/calendar-minus.js').default
 export const CalendarPlus: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/calendar-plus.js').default
+export const CalendarSync: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/calendar-sync.js').default
 export const Camera: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/camera.js').default
 export const CameraOff: LucideIcon =
