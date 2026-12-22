@@ -22,3 +22,7 @@ export function itemOutfits(data: Data, id: string, today: string): ItemOutfit[]
     return true
   })
 }
+
+// How many of those looks would go if these pieces left the wardrobe.
+export const looksUsing = (data: Data, ids: string[], today: string) =>
+  new Set(ids.flatMap((id) => itemOutfits(data, id, today).map(({ look }) => keyFor(look)))).size

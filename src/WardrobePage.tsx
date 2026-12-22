@@ -1,8 +1,10 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { View } from 'react-native'
+import { Trash2 } from 'lucide-react-native'
 import { Clothes } from './Collection'
 import { GuestImport } from './GuestImport'
 import type { ItemActions } from './itemActions'
+import { RemovePiecesSheet } from './RemovePieces'
 import type { Data, Piece } from './stylist'
 import { T, Tap, center, ink, muted, paper, row, tile } from './ui'
 import type { PageState } from './usePageState'
@@ -20,12 +22,13 @@ type Props = {
   page: PageState
   inspect: (item: Piece) => void
   showOutfits: () => void
-  items: Pick<ItemActions, 'bringGuest' | 'changeLaundry'>
+  items: Pick<ItemActions, 'bringGuest' | 'changeLaundry' | 'remove'>
 }
 
 export function WardrobePage(props: Props) {
   const { data, personal, samples, guest, member, small, page, inspect, showOutfits, items } = props
   const { browseSamples, setBrowseSamples, open, add } = page
+  const [clearing, clear] = useState(false)
   const viewingSamples = !!samples.length && (browseSamples || !personal.length)
   const collection = viewingSamples ? samples : personal
   return (
@@ -86,6 +89,26 @@ export function WardrobePage(props: Props) {
           onOutfits={showOutfits}
           onItem={inspect}
           onAdd={add}
+        />
+      )}
+      {!viewingSamples && personal.length > 3 && (
+        <Tap
+          label="Remove several pieces"
+          on={() => clear(true)}
+          style={[row, center, { alignSelf: 'center', minHeight: 44, gap: 7, paddingHorizontal: 12 }]}
+        >
+          <Trash2 size={16} color={muted} />
+          <T f="m" size={14} color={muted}>
+            Remove several pieces
+          </T>
+        </Tap>
+      )}
+      {clearing && (
+        <RemovePiecesSheet
+          data={data}
+          items={personal}
+          remove={items.remove}
+          close={() => clear(false)}
         />
       )}
     </View>

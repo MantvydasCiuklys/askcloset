@@ -104,17 +104,20 @@ export function forgetPieces(data: Data, ids: string[]): Data {
 
 // What goes with a piece. Its photo files are deleted for good, while a piece
 // without them can be brought back with Undo.
-export function removalNote(item: Piece, looks: number, recorded: boolean) {
+export function removalNote(items: Piece[], looks: number, recorded: boolean) {
+  const one = items.length === 1
   const also = [
-    item.modelId && 'its 3D view',
-    looks && (looks === 1 ? 'the look that uses it' : `the ${looks} looks that use it`),
-    recorded && 'its shopping record',
+    items.some((p) => p.modelId) && (one ? 'its 3D view' : 'their 3D views'),
+    looks &&
+      (looks === 1 ? 'the look that uses ' : `the ${looks} looks that use `) + (one ? 'it' : 'them'),
+    recorded && (one ? 'its shopping record' : 'their shopping records'),
   ].filter(Boolean)
   const list = also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also.at(-1) : also[0]
-  const lasting = [item.photo, item.modelId].some((id) => id && !id.startsWith('data:'))
+  const lasting = items.some((p) => [p.photo, p.modelId].some((id) => id && !id.startsWith('data:')))
   return (
-    `${item.name} will leave your wardrobe${list ? ', along with ' + list : ''}.` +
-    (lasting ? ' This can’t be undone.' : '')
+    `${one ? items[0].name : items.length + ' pieces'} will leave your wardrobe` +
+    (list ? ', along with ' + list : '') +
+    (lasting ? '. This can’t be undone.' : '.')
   )
 }
 

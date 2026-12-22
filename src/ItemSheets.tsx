@@ -70,7 +70,7 @@ export function RemoveItemSheet({ item, looks, recorded, remove, cancel }: Remov
   return (
     <Sheet title="Remove item?" close={cancel}>
       <T color={muted} style={{ lineHeight: 22 }}>
-        {removalNote(item, looks, recorded)}
+        {removalNote([item], looks, recorded)}
       </T>
       <Action label="Remove item" on={remove} icon={Trash2} />
       <Action label="Cancel" secondary on={cancel} />

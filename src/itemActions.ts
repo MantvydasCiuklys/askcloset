@@ -128,7 +128,13 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
   function remove(ids: string[]) {
     setSession((s) => forgetChecks(s, ids))
     const next = forgetPieces(data, ids)
-    const summary = ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared'
+    const samples = data.items.every((p) => !ids.includes(p.id) || !isPersonal(p))
+    const summary =
+      ids.length === 1
+        ? 'Item removed'
+        : samples
+          ? 'Sample wardrobe cleared'
+          : ids.length + ' items removed'
     // Removing a piece also deletes its photo files, so only a piece without
     // them can come back.
     if (!removedMedia(data, next).length) return reversible(next, summary, true)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { itemOutfits } from '../src/itemOutfits.ts'
+import { itemOutfits, looksUsing } from '../src/itemOutfits.ts'
 import { freshData, type Look } from '../src/stylist.ts'
 
 const look = (title: string, ...ids: string[]): Look => ({ title, ids, story: '', occasion: 'Work' })
@@ -22,4 +22,11 @@ test('a look with a removed piece is left out', () => {
   const data = freshData()
   data.saved = [look('Broken', 'shirt', 'gone')]
   assert.deepEqual(itemOutfits(data, 'shirt', '2026-12-22'), [])
+})
+
+test('a look that uses several of the pieces counts once', () => {
+  const data = freshData()
+  data.saved = [look('Denim', 'shirt', 'jeans', 'sneakers'), look('Other', 'tee', 'pants')]
+  assert.equal(looksUsing(data, ['shirt', 'jeans'], '2026-12-22'), 1)
+  assert.equal(looksUsing(data, ['shirt', 'tee'], '2026-12-22'), 2)
 })
