@@ -41,6 +41,9 @@ def run(browser, size):
         v.text('spent this month')
         v.text('€120.00')
         v.text('in 1 skipped item')
+        for total in ['spent this month', 'in 1 skipped item']:
+            box = v.page.get_by_text(total, exact=True).bounding_box()
+            assert box['x'] + box['width'] <= size[0], box
         v.snapshot('history')
 
 

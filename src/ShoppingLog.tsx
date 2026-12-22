@@ -338,7 +338,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
           )}
         </View>
         {(total.count > 0 || spent > 0) && (
-          <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+          <View style={[row, { gap: 8, flexWrap: 'wrap', flexShrink: 1 }]}>
             {spent > 0 && <Total cents={spent} label="spent this month" />}
             {total.count > 0 && (
               <Total
