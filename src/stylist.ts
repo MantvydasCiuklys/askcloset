@@ -39,6 +39,8 @@ export interface Piece {
   buttonFront?: boolean
   tagSuggestion?: { name: string; category: Category }
   laundry?: boolean
+  // The owner's own words, such as a size or brand. Never sent for styling.
+  note?: string
   // What the owner paid. A piece bought through a check keeps its price on the purchase.
   paidCents?: number
   photo?: string

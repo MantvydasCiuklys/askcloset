@@ -159,6 +159,8 @@ export const SlidersHorizontal: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sliders-horizontal.js').default
 export const Sparkles: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sparkles.js').default
+export const StickyNote: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/sticky-note.js').default
 export const Sun: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sun.js').default
 export const SwitchCamera: LucideIcon =

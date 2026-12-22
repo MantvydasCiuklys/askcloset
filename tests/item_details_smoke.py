@@ -48,6 +48,15 @@ def item(browser, size):
         v.tap('Save price')
         expect(v.button('Price paid')).to_contain_text('Add price')
         assert 'paidCents' not in v.read()['items'][0]
+        v.tap('Edit item')
+        p.get_by_label('Size or note').fill(' Arket, size M ')
+        v.snapshot('note-edit')
+        v.tap('Save changes')
+        assert v.read()['items'][0]['note'] == 'Arket, size M'
+        if not dialog.count():
+            v.tap('White T-shirt')
+        expect(dialog).to_contain_text('Arket, size M')
+        v.snapshot('note')
         v.tap('To laundry', 'White T-shirt')
         expect(v.button('Style this item')).to_have_count(0)
         expect(v.button('Mark clean')).to_be_in_viewport(ratio=1)

@@ -18,6 +18,9 @@ test('search combines words across name, color, material and style in any order'
   assert.deepEqual(ids(browseWardrobe(items, 'Tops', 'light-blue classic oxford', {})), ['shirt'])
   assert.deepEqual(browseWardrobe(items, 'All', 'wool oxford', {}), [])
   assert.deepEqual(browseWardrobe(items, 'All', ' ', {}), items)
+  // The owner's own note counts as well.
+  const noted = items.map((p) => (p.id === 'tee' ? { ...p, note: 'Arket, size M' } : p))
+  assert.deepEqual(ids(browseWardrobe(noted, 'All', 'arket m', {})), ['tee'])
 })
 
 test('filters combine with category and include only the selected laundry state', () => {

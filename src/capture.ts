@@ -39,6 +39,7 @@ export type Capture = {
       | 'material'
       | 'materialEstimated'
       | 'buttonFront'
+      | 'note'
       | 'tagSuggestion'
       | 'template'
     >

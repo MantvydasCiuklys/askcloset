@@ -239,6 +239,15 @@ export function PieceForm(props: Props) {
       <CategoryChoice active={draft.category} on={changeCategory} />
       {draft.template && <References draft={draft} update={updateDetails} />}
       <PhotoDetails key={editing} draft={draft} update={updateDetails} />
+      {!check && (
+        <Field
+          label="Size or note"
+          value={draft.note ?? ''}
+          text="Size M, brand, how it fits"
+          on={(note) => updateDetails({ note })}
+          maxLength={120}
+        />
+      )}
       <PieceFooter
         label={
           editing !== undefined

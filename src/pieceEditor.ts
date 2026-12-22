@@ -43,6 +43,7 @@ export function confirmedPiece(draft: Piece): Piece {
     name: draft.name.trim(),
     color: draft.color.trim(),
     material: draft.material.trim(),
+    note: draft.note?.trim() || undefined,
   }
 }
 

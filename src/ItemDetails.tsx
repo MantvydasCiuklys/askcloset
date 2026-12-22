@@ -7,6 +7,7 @@ import {
   Pencil,
   ShoppingBag,
   Sparkles,
+  StickyNote,
   Tag,
   Trash2,
   WashingMachine,
@@ -179,6 +180,14 @@ export function ItemDetails({
               <Trash2 size={18} color={muted} />
             </Tap>
           </View>
+          {!!item.note && (
+            <View style={[row, { gap: 10, alignItems: 'flex-start' }]}>
+              <StickyNote size={18} color={accent} style={{ marginTop: 1 }} />
+              <T size={14} style={{ flex: 1, lineHeight: 20 }}>
+                {item.note}
+              </T>
+            </View>
+          )}
           {item.laundry && (
             <View style={[row, { gap: 7 }]}>
               <WashingMachine size={17} color={accent} />

@@ -58,7 +58,7 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
           piece.scanAppearance == null,
       )
     }
-    for (const value of [piece.photo, piece.modelId, piece.appearance])
+    for (const value of [piece.photo, piece.modelId, piece.appearance, piece.note])
       requireValid(value == null || text(value))
     requireValid(piece.paidCents == null || Number.isFinite(piece.paidCents))
     for (const flag of [piece.laundry, piece.materialEstimated, piece.buttonFront])

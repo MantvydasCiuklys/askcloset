@@ -75,7 +75,7 @@ function words(value: string) {
 // Index only descriptive fields. The cache doesn't keep deleted clothes or their images alive.
 const index = new WeakMap<Piece, { key: string; terms: string[] }>()
 function searchTerms(p: Piece) {
-  const key = [p.name, p.color, p.material, p.style, p.category].join(' ')
+  const key = [p.name, p.color, p.material, p.style, p.category, p.note ?? ''].join(' ')
   const cached = index.get(p)
   if (cached?.key === key) return cached.terms
   const tokens = new Set(words(key))
