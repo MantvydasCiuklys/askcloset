@@ -119,6 +119,8 @@ export const Minimize2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/minimize-2.js').default
 export const Minus: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/minus.js').default
+export const MonitorSmartphone: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/monitor-smartphone.js').default
 export const Palette: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/palette.js').default
 export const Pause: LucideIcon =
@@ -149,6 +151,8 @@ export const Scissors: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/scissors.js').default
 export const Search: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/search.js').default
+export const Share: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/share.js').default
 export const Share2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/share-2.js').default
 export const ShieldCheck: LucideIcon =
@@ -161,6 +165,8 @@ export const SlidersHorizontal: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sliders-horizontal.js').default
 export const Sparkles: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sparkles.js').default
+export const SquarePlus: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/square-plus.js').default
 export const StickyNote: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/sticky-note.js').default
 export const Sun: LucideIcon =

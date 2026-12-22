@@ -8,6 +8,7 @@ import { UnsavedWardrobe } from './SaveRecovery'
 import { GuestImport } from './GuestImport'
 import { ChoiceField } from './ChoiceField'
 import { DeleteAccount } from './DeleteAccount'
+import { InstallApp } from './InstallApp'
 import { wardrobeTable } from './wardrobeExport'
 import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
 import { useUnsavedSheet } from './sheetDismiss'
@@ -186,6 +187,7 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
             </T>
           </Tap>
         )}
+        <InstallApp member={account.kind === 'member'} />
         {!!samples && (
           <Tap
             label="Clear sample wardrobe"

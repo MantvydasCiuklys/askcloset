@@ -2,13 +2,20 @@
   "name": "AskCloset",
   "short_name": "AskCloset",
   "description": "Before you buy it, ask your closet.",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "theme_color": "#FFFFFF",
   "background_color": "#FFFFFF",
   "icons": [
     {"src":"/askcloset192.png", "sizes":"192x192", "type":"image/png"},
-    {"src":"/askcloset512.png", "sizes":"512x512", "type":"image/png"}
+    {"src":"/askcloset512.png", "sizes":"512x512", "type":"image/png"},
+    {"src":"/askcloset512.png", "sizes":"512x512", "type":"image/png", "purpose":"maskable"}
+  ],
+  "shortcuts": [
+    {"name":"Today’s outfit", "short_name":"Today", "url":"/#today"},
+    {"name":"My wardrobe", "short_name":"Wardrobe", "url":"/#wardrobe"},
+    {"name":"Outfit planner", "short_name":"Planner", "url":"/#planner"}
   ],
   "share_target": {
     "action": "/",
