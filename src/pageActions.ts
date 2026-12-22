@@ -15,6 +15,7 @@ export function pageActions(
     page.pickFor(t === 'Today' ? target : undefined)
     page.focusDate(t === 'Planner' ? target : undefined)
     editDay(undefined)
+    page.setShowResting(false)
     close()
     page.setTab(t)
     setDetail(undefined)

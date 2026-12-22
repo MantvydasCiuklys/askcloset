@@ -6,6 +6,7 @@ import type { ItemActions } from './itemActions'
 import type { Data, Piece } from './stylist'
 import { T, Tap, center, ink, muted, paper, row, tile } from './ui'
 import type { PageState } from './usePageState'
+import { restingLabel } from './wardrobeFilters'
 import { WardrobeStart } from './WardrobeStart'
 
 type Props = {
@@ -76,6 +77,8 @@ export function WardrobePage(props: Props) {
       {!!collection.length && (
         <Clothes
           key={String(viewingSamples)}
+          worn={viewingSamples ? undefined : data.worn}
+          initialFilters={page.showResting && !viewingSamples ? { worn: restingLabel } : undefined}
           heading={!!personal.length}
           items={collection}
           sample={viewingSamples}

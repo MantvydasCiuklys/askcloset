@@ -1,11 +1,25 @@
 import type { Category, Piece, Style } from './stylist.ts'
+import type { WearStats } from './wear.ts'
 
 export type WardrobeFilters = {
   color?: string
   style?: Style
   availability?: 'Ready to wear' | 'In laundry'
-  sort?: 'Name A–Z'
+  worn?: typeof restingLabel
+  sort?: 'Name A–Z' | 'Most worn' | 'Least worn'
 }
+
+export const restingDays = 30
+export const restingLabel = 'Not worn in 30 days'
+export type WearLog = ReadonlyMap<string, WearStats>
+const noWears: WearLog = new Map()
+
+export const isResting = (item: Piece, wears: WearLog) =>
+  (wears.get(item.id)?.gap ?? Infinity) >= restingDays
+
+// A log that started last week says nothing about a month without wear.
+export const coversResting = (wears: WearLog, first?: string, today?: string) =>
+  wears.size > 0 && !!first && !!today && Date.parse(today) - Date.parse(first) >= restingDays * 86400000
 
 function normalize(value: string) {
   return value
@@ -96,6 +110,7 @@ export function searchWardrobe(
   category: Category | 'All',
   search: string,
   filters: WardrobeFilters,
+  wears = noWears,
 ) {
   const terms = words(
     search.replace(/\bin (?:the )?laundry\b/gi, 'laundry').replace(/\bready to wear\b/gi, 'clean'),
@@ -105,6 +120,7 @@ export function searchWardrobe(
     if (category !== 'All' && category !== p.category) return false
     if (filters.availability && !!p.laundry !== (filters.availability === 'In laundry')) return false
     if (filters.style && p.style !== filters.style) return false
+    if (filters.worn && !isResting(p, wears)) return false
     return !color || normalize(p.color) === color
   })
   function matches(p: Piece, fuzzy: boolean) {
@@ -124,7 +140,12 @@ export function searchWardrobe(
   const fallback = !visible.length && terms.some((term) => term.length >= 5)
   if (fallback) visible = pool.filter((p) => matches(p, true))
   // The wardrobe is already newest first. Sort only the copy, preserving import order.
-  if (filters.sort) visible.sort((a, b) => a.name.localeCompare(b.name))
+  const { sort } = filters
+  if (sort === 'Name A–Z') visible.sort((a, b) => a.name.localeCompare(b.name))
+  else if (sort) {
+    const days = (p: Piece) => (wears.get(p.id)?.days ?? 0) * (sort === 'Most worn' ? -1 : 1)
+    visible.sort((a, b) => days(a) - days(b))
+  }
   return { visible, closeMatches: fallback && !!visible.length }
 }
 
@@ -133,8 +154,9 @@ export function browseWardrobe(
   category: Category | 'All',
   search: string,
   filters: WardrobeFilters,
+  wears?: WearLog,
 ) {
-  return searchWardrobe(items, category, search, filters).visible
+  return searchWardrobe(items, category, search, filters, wears).visible
 }
 
 // Dismissing an import should reveal the new pieces. Keep every search

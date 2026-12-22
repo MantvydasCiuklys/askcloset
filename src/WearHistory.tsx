@@ -10,7 +10,9 @@ import {
   wearStatus,
   wearDate,
   costPerWear,
+  firstWear,
 } from './wear'
+import { coversResting, isResting, restingDays } from './wardrobeFilters'
 import {
   localDate,
   makeLook,
@@ -108,6 +110,7 @@ type Props = {
   data: Data
   view: (look: Look) => void
   today: () => void
+  rest: () => void
   select: (item: Piece) => void
   remove: (item: Wear) => void
   filter?: string
@@ -237,7 +240,7 @@ function WornPieces({
   )
 }
 
-export function WearHistory({ data, view, today, select, remove, filter, clear }: Props) {
+export function WearHistory({ data, view, today, rest, select, remove, filter, clear }: Props) {
   const { width: w } = useWindowDimensions()
   const [limit, more] = useState(12)
   const [detail, show] = useState<string>()
@@ -268,6 +271,11 @@ export function WearHistory({ data, view, today, select, remove, filter, clear }
         .slice(0, 3),
     [stats, byId],
   )
+  const resting = useMemo(() => {
+    const wears = wearStats(data.worn, now)
+    if (!coversResting(wears, firstWear(data.worn), now)) return []
+    return data.items.filter((item) => isPersonal(item) && isResting(item, wears))
+  }, [data.items, data.worn, now])
   const worn = detail && entries.find((entry) => wearKey(entry) === detail)
   const pieces = (entry: Wear) => entry.ids.flatMap((id) => byId.get(id) ?? [])
   function renderRow(entry: Wear, i: number) {
@@ -382,6 +390,43 @@ export function WearHistory({ data, view, today, select, remove, filter, clear }
           <Action label="Show all" secondary on={clear} style={{ height: 44, paddingHorizontal: 13 }} />
         )}
       </View>
+      {!focus && resting.length > 0 && (
+        <Tap
+          label={'See ' + resting.length + ' not worn in ' + restingDays + ' days'}
+          on={rest}
+          style={[row, { gap: 13, padding: 12, borderRadius: 16, backgroundColor: lilac }]}
+          hover={{ backgroundColor: '#e8dff8' }}
+        >
+          <View style={row}>
+            {resting.slice(0, 3).map((item, i) => (
+              <View
+                key={item.id}
+                style={{
+                  width: 40,
+                  height: 44,
+                  padding: 4,
+                  marginLeft: i ? -9 : 0,
+                  borderRadius: 11,
+                  borderWidth: 1,
+                  borderColor: '#e1d3f6',
+                  backgroundColor: 'white',
+                }}
+              >
+                <Photo item={item} thumbnail />
+              </View>
+            ))}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T f="s" size={15}>
+              Give these a turn
+            </T>
+            <T size={14} color={muted} style={{ lineHeight: 19 }}>
+              {resting.length} {resting.length === 1 ? 'piece' : 'pieces'} not worn in {restingDays} days
+            </T>
+          </View>
+          <ChevronRight size={17} color={accent} />
+        </Tap>
+      )}
       {!entries.length ? (
         <View style={[center, { paddingVertical: 28, gap: 12 }]}>
           <History color={muted} size={25} />

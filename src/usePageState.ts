@@ -35,6 +35,8 @@ export type SavedSection = 'Outfits' | 'Shopping' | 'Worn'
 export function usePageState() {
   const [tab, setTab] = useState<Tab>(firstPage)
   const [browseSamples, setBrowseSamples] = useState(false)
+  // Opens the wardrobe on pieces that have not been worn lately.
+  const [showResting, setShowResting] = useState(false)
   const [session, setSession] = useState<Session>({ index: 0 })
   const [savedPage, setSavedPage] = useState<SavedSection>('Outfits')
   const [historyFilter, filterHistory] = useState<string>()
@@ -58,6 +60,8 @@ export function usePageState() {
   return {
     tab,
     setTab,
+    showResting,
+    setShowResting,
     browseSamples,
     setBrowseSamples,
     session,

@@ -100,6 +100,12 @@ export function wearStats(history: Data['worn'], day?: string) {
   return byId
 }
 
+export const firstWear = (history: Data['worn']) =>
+  history?.reduce<string | undefined>(
+    (first, { date }) => (first && first < date ? first : date),
+    undefined,
+  )
+
 export function rotationBias(item: Piece, stats?: WearStats) {
   if (!stats) return 0
   const frequent = Math.min(0.72, 0.18 * Math.max(0, stats.days - 1))

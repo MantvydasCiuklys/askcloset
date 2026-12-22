@@ -34,13 +34,17 @@ import { useReducedMotion } from './motion'
 import {
   afterWardrobeChange,
   browseWardrobe,
+  coversResting,
+  restingLabel,
   searchWardrobe,
   wardrobeColors,
   type WardrobeFilters,
+  type WearLog,
 } from './wardrobeFilters'
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
-import { Data, Piece, categories, Look, styles, type Category, wardrobeHint } from './stylist'
+import { Data, Piece, categories, Look, styles, type Category, localDate, wardrobeHint } from './stylist'
 import { SavedOutfits } from './SavedOutfits'
+import { firstWear, wearStats } from './wear'
 export function Empty({
   icon: I,
   title,
@@ -295,7 +299,11 @@ function WardrobeOptions({
   filters,
   apply,
   close,
+  wears,
+  resting,
 }: {
+  wears: WearLog
+  resting: boolean
   items: Piece[]
   query: string
   category: CategoryName
@@ -304,7 +312,7 @@ function WardrobeOptions({
   close: () => void
 }) {
   const [draft, setDraft] = useState(filters)
-  const count = browseWardrobe(items, category, query, draft).length
+  const count = browseWardrobe(items, category, query, draft, wears).length
   const colors = wardrobeColors(items)
   const choices = styles.filter((s) => items.some((p) => p.style === s))
   return (
@@ -317,6 +325,16 @@ function WardrobeOptions({
           on={(value) => setDraft({ ...draft, availability: value === 'Any' ? undefined : value })}
         />
       </View>
+      {resting && (
+        <View style={{ gap: 10 }}>
+          <T f="s">Last worn</T>
+          <Tags
+            active={draft.worn ?? 'Any time'}
+            list={['Any time', restingLabel]}
+            on={(value) => setDraft({ ...draft, worn: value === restingLabel ? value : undefined })}
+          />
+        </View>
+      )}
       {!!colors.length && (
         <View style={{ gap: 10 }}>
           <T f="s">Color</T>
@@ -351,9 +369,9 @@ function WardrobeOptions({
       <View style={{ gap: 10 }}>
         <T f="s">Sort by</T>
         <Tags
-          list={['Recently added', 'Name A–Z']}
+          list={['Recently added', 'Name A–Z', ...(wears.size ? ['Most worn', 'Least worn'] : [])]}
           active={draft.sort ?? 'Recently added'}
-          on={(name) => setDraft({ ...draft, sort: name === 'Name A–Z' ? name : undefined })}
+          on={(name) => setDraft({ ...draft, sort: name === 'Recently added' ? undefined : name })}
         />
       </View>
       <SheetFooter>
@@ -388,7 +406,11 @@ export function Clothes({
   onOutfits,
   sample = false,
   heading = false,
+  worn,
+  initialFilters = {},
 }: {
+  worn?: Data['worn']
+  initialFilters?: WardrobeFilters
   items: Piece[]
   onItem: (p: Piece) => void
   onAll?: () => void
@@ -401,19 +423,20 @@ export function Clothes({
   const strip = useRef<ScrollView>(null)
   const [category, select] = useState<CategoryName>('All')
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<WardrobeFilters>({})
+  const [filters, setFilters] = useState(initialFilters)
   const [editing, edit] = useState(false)
   const [managing, manage] = useState<'select' | 'restore'>()
   const { width: w } = useWindowDimensions()
   const small = w < 600
   const cols =
     w >= 1020 ? 6 : w >= 800 ? 5 : w >= 560 ? 4 : onAll || (w >= 360 && items.length >= 5) ? 3 : 2
+  const wears = useMemo(() => wearStats(worn, localDate()), [worn])
   const { visible, closeMatches } = useMemo(
     () =>
       onAll
         ? { visible: items.slice(0, cols), closeMatches: false }
-        : searchWardrobe(items, category, query, filters),
-    [onAll, items, cols, category, query, filters],
+        : searchWardrobe(items, category, query, filters, wears),
+    [onAll, items, cols, category, query, filters, wears],
   )
   const active = Object.entries(filters).filter(([, label]) => !!label)
   const filtered = !!(query.trim() || category !== 'All' || active.length)
@@ -464,9 +487,9 @@ export function Clothes({
   const laundryScope = useMemo(
     () =>
       managing && filters.availability && !closeMatches
-        ? browseWardrobe(items, category, query, { ...filters, availability: undefined })
+        ? browseWardrobe(items, category, query, { ...filters, availability: undefined }, wears)
         : visible,
-    [managing, items, category, query, filters, visible, closeMatches],
+    [managing, items, category, query, filters, visible, closeMatches, wears],
   )
   const count =
     visible.length !== items.length
@@ -643,6 +666,8 @@ export function Clothes({
           query={query}
           category={category}
           filters={filters}
+          wears={wears}
+          resting={!!filters.worn || coversResting(wears, firstWear(worn), localDate())}
           apply={(next) => {
             setFilters(next)
             edit(false)

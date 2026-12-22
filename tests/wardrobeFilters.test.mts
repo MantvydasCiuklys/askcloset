@@ -1,7 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freshData, type Piece } from '../src/stylist.ts'
-import { afterWardrobeChange, browseWardrobe, wardrobeColors } from '../src/wardrobeFilters.ts'
+import {
+  afterWardrobeChange,
+  browseWardrobe,
+  coversResting,
+  restingLabel,
+  wardrobeColors,
+} from '../src/wardrobeFilters.ts'
+import { firstWear, wearStats } from '../src/wear.ts'
 
 const ids = (items: Piece[]) => items.map((p) => p.id)
 
@@ -78,4 +85,24 @@ test('cleaning the last filtered piece reveals it without clearing other choices
     filters: { color: 'White' },
   })
   assert.equal(afterWardrobeChange([tee], [tee], 'Tops', 'tee', filters, []), undefined)
+})
+
+test('wear history finds resting pieces and sorts by days worn', () => {
+  const items = freshData().items.filter((p) => ['shirt', 'tee', 'knit', 'jeans'].includes(p.id))
+  const log = [
+    { date: '2026-12-20', ids: ['tee', 'jeans'], occasion: 'Work' as const },
+    { date: '2026-12-01', ids: ['tee'], occasion: 'Work' as const },
+    { date: '2026-11-22', ids: ['shirt', 'tee'], occasion: 'Work' as const },
+  ]
+  const wears = wearStats(log, '2026-12-22')
+  const browse = (filters: object, search = '') =>
+    ids(browseWardrobe(items, 'All', search, filters, wears))
+  assert.deepEqual(browse({ worn: restingLabel }), ['shirt', 'knit'])
+  assert.deepEqual(browse({ worn: restingLabel }, 'red'), ['knit'])
+  assert.deepEqual(browse({ sort: 'Most worn' }), ['tee', 'shirt', 'jeans', 'knit'])
+  assert.deepEqual(browse({ sort: 'Least worn' }), ['knit', 'shirt', 'jeans', 'tee'])
+  assert.equal(coversResting(wears, firstWear(log), '2026-12-22'), true)
+  // A log that is only a few days old cannot show a month without wear.
+  assert.equal(coversResting(wears, '2026-12-01', '2026-12-22'), false)
+  assert.equal(coversResting(new Map(), firstWear([]), '2026-12-22'), false)
 })

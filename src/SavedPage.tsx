@@ -15,7 +15,15 @@ type Props = {
   data: Data
   entries: ShoppingEntry[]
   width: number
-  page: Pick<PageState, 'savedPage' | 'setSavedPage' | 'historyFilter' | 'filterHistory'>
+  page: Pick<
+    PageState,
+    | 'savedPage'
+    | 'setSavedPage'
+    | 'historyFilter'
+    | 'filterHistory'
+    | 'setBrowseSamples'
+    | 'setShowResting'
+  >
   navigate: PageActions
   items: Pick<ItemActions, 'updateShopping' | 'reopen'>
   outfits: Pick<OutfitActions, 'toggle' | 'removeWear'>
@@ -68,6 +76,11 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
           filter={historyFilter}
           clear={() => filterHistory(undefined)}
           today={() => go('Today')}
+          rest={() => {
+            go('Wardrobe')
+            page.setBrowseSamples(false)
+            page.setShowResting(true)
+          }}
           remove={outfits.removeWear}
         />
       ) : (
