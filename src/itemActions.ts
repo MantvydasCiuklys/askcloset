@@ -119,6 +119,12 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     notify(exists ? 'Item updated' : boughtLook ? 'Item added and outfit saved' : 'Added to wardrobe')
     if (!exists && (purchase || !session.check || tab !== 'Shopping')) inspect(p)
   }
+  function setPrice(item: Piece, paidCents?: number) {
+    const next = { ...item, paidCents }
+    change({ ...data, items: data.items.map((p) => (p.id === item.id ? next : p)) })
+    page.select(next)
+    open('item')
+  }
   function remove(ids: string[]) {
     setSession((s) => forgetChecks(s, ids))
     const next = forgetPieces(data, ids)
@@ -130,6 +136,16 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
     notify(summary)
   }
-  return { changeLaundry, updateShopping, record, reopen, bringGuest, addBatch, editItem, remove }
+  return {
+    changeLaundry,
+    updateShopping,
+    record,
+    reopen,
+    bringGuest,
+    addBatch,
+    editItem,
+    setPrice,
+    remove,
+  }
 }
 export type ItemActions = ReturnType<typeof itemActions>

@@ -123,4 +123,8 @@ test('wear cost uses paid cents per unique day, without inventing unknown prices
     undefined,
   )
   assert.equal(costPerWear({ ...data, shopping: [{ ...purchase, priceCents: 0 }] }, shoes.id, days), 0)
+  // A price on the piece itself counts, unless a purchase already speaks for it.
+  const items = data.items.map((p) => (p.id === shoes.id ? { ...p, paidCents: 3000 } : p))
+  assert.equal(costPerWear({ ...data, items }, shoes.id, days), 1500)
+  assert.equal(costPerWear({ ...paid, items }, shoes.id, days), 951)
 })

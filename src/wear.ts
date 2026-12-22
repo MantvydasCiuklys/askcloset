@@ -122,7 +122,8 @@ export function rotationBias(item: Piece, stats?: WearStats) {
 }
 
 export function costPerWear(data: Data, id: string, days: number) {
-  const amount = data.shopping?.find((e) => e.status === 'bought' && e.piece.id === id)?.priceCents
+  const purchase = data.shopping?.find((e) => e.status === 'bought' && e.piece.id === id)
+  const amount = purchase ? purchase.priceCents : data.items.find((p) => p.id === id)?.paidCents
   return amount !== undefined && Number.isSafeInteger(amount) && amount >= 0 && days > 0
     ? Math.round(amount / days)
     : undefined

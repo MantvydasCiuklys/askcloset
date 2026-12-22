@@ -41,6 +41,7 @@ import { pageActions } from './pageActions'
 import { saveActions, type HomeState } from './saveActions'
 import { outfitActions } from './outfitActions'
 import { itemActions } from './itemActions'
+import { PaidPriceSheet } from './PaidPrice'
 import { itemOutfits } from './itemOutfits'
 import { SaveIssueBanner } from './SaveIssueBanner'
 import { TodayPage } from './TodayPage'
@@ -460,6 +461,13 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           openOutfit={({ look, day: planned }) =>
             planned ? navigate.inspectPlan(look, planned) : navigate.inspectLook(look)
           }
+        />
+      )}
+      {item && modal === 'price' && (
+        <PaidPriceSheet
+          item={item}
+          close={() => open('item')}
+          save={(cents) => items.setPrice(item, cents)}
         />
       )}
       {item && modal === 'delete' && (

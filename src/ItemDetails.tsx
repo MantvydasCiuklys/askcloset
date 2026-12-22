@@ -7,6 +7,7 @@ import {
   Pencil,
   ShoppingBag,
   Sparkles,
+  Tag,
   Trash2,
   WashingMachine,
 } from 'lucide-react-native'
@@ -34,7 +35,7 @@ import {
   tile,
 } from './ui'
 
-type ActionName = 'edit' | 'purchase' | 'delete' | 'replace' | 'view3d' | 'attach3d'
+type ActionName = 'edit' | 'purchase' | 'price' | 'delete' | 'replace' | 'view3d' | 'attach3d'
 
 type Props = {
   item: Piece
@@ -121,6 +122,8 @@ export function ItemDetails({
   const compact = height < 680
   const split = width >= 660 || (width >= 500 && height < 500)
   const personal = isPersonal(item)
+  const paid = purchase ? purchase.priceCents : item.paidCents
+  const Heading = purchase ? ShoppingBag : Tag
   const model = Platform.OS === 'web' && personal
   const tone = basicColors[item.color]
   const description = [item.color, item.category, item.style, fabricLabel(item)]
@@ -185,23 +188,19 @@ export function ItemDetails({
             </View>
           )}
           {personal && <WearSummary data={data} item={item} open={history} />}
-          {purchase && (
+          {(purchase || personal) && (
             <Tap
-              label="Edit purchase details"
-              hint={
-                purchase.priceCents === undefined
-                  ? 'Add what you paid'
-                  : 'Paid ' + euro(purchase.priceCents)
-              }
-              on={() => open('purchase')}
+              label={purchase ? 'Edit purchase details' : 'Price paid'}
+              hint={paid === undefined ? 'Add what you paid' : 'Paid ' + euro(paid)}
+              on={() => open(purchase ? 'purchase' : 'price')}
               style={[row, { gap: 10, minHeight: 44 }]}
             >
-              <ShoppingBag size={19} color={accent} />
+              <Heading size={19} color={accent} />
               <T f="s" size={15} style={{ flex: 1 }}>
-                Purchase details
+                {purchase ? 'Purchase details' : 'Price paid'}
               </T>
-              <T f="m" color={purchase.priceCents === undefined ? accent : ink} size={14}>
-                {purchase.priceCents === undefined ? 'Add price' : euro(purchase.priceCents)}
+              <T f="m" color={paid === undefined ? accent : ink} size={14}>
+                {paid === undefined ? 'Add price' : euro(paid)}
               </T>
               <ChevronRight size={17} color={muted} />
             </Tap>

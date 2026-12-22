@@ -14,6 +14,7 @@ export type ModalName =
   | 'tabReview'
   | 'item'
   | 'purchase'
+  | 'price'
   | 'weather'
   | 'edit'
   | 'delete'

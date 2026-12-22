@@ -39,6 +39,8 @@ export interface Piece {
   buttonFront?: boolean
   tagSuggestion?: { name: string; category: Category }
   laundry?: boolean
+  // What the owner paid. A piece bought through a check keeps its price on the purchase.
+  paidCents?: number
   photo?: string
   modelId?: string
   // An owner-selected illustration. The piece's own id remains stable if a photo replaces it.

@@ -30,6 +30,24 @@ def item(browser, size):
         v.tap('Close')
         expect(dialog).to_contain_text('White T-shirt')
         assert v.read()['items'] == before['items']
+        # A price typed by hand is kept, checked, and can be cleared again.
+        v.tap('Price paid')
+        price = p.get_by_label('Price paid (€)')
+        price.fill('abc')
+        v.tap('Save price')
+        v.text('Enter a price like 79 or 79.95, or leave it blank.')
+        price.fill('24,90')
+        v.snapshot('price')
+        v.tap('Save price')
+        expect(v.button('Price paid')).to_contain_text('€24.90')
+        v.snapshot('paid')
+        assert v.read()['items'][0]['paidCents'] == 2490
+        v.tap('Price paid')
+        expect(price).to_have_value('24.90')
+        price.fill('')
+        v.tap('Save price')
+        expect(v.button('Price paid')).to_contain_text('Add price')
+        assert 'paidCents' not in v.read()['items'][0]
         v.tap('To laundry', 'White T-shirt')
         expect(v.button('Style this item')).to_have_count(0)
         expect(v.button('Mark clean')).to_be_in_viewport(ratio=1)
