@@ -1,12 +1,14 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Platform, View, useWindowDimensions } from 'react-native'
-import { Check, LogOut, Shirt, Trash2, UserRound } from 'lucide-react-native'
+import { Check, Download, LogOut, Shirt, Trash2, UserRound } from 'lucide-react-native'
 import { type Account } from './account'
-import { isPersonal, styles, type Data } from './stylist'
+import { downloadFile } from './scanService'
+import { isPersonal, localDate, styles, type Data } from './stylist'
 import { UnsavedWardrobe } from './SaveRecovery'
 import { GuestImport } from './GuestImport'
 import { ChoiceField } from './ChoiceField'
 import { DeleteAccount } from './DeleteAccount'
+import { wardrobeTable } from './wardrobeExport'
 import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
 import { useUnsavedSheet } from './sheetDismiss'
 
@@ -160,10 +162,30 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
             Your wardrobe
           </T>
           <T size={14} color={muted} style={{ lineHeight: 20 }}>
-            {personal} personal {personal === 1 ? 'item' : 'items'} · {samples}{' '}
-            {samples === 1 ? 'sample' : 'samples'}
+            {personal} personal {personal === 1 ? 'item' : 'items'}
+            {samples > 0 && ' · ' + samples + (samples === 1 ? ' sample' : ' samples')}
           </T>
         </View>
+        {Platform.OS === 'web' && personal > 0 && (
+          <Tap
+            label="Download as a spreadsheet"
+            hint="Saves a CSV file with your clothes, prices and wear"
+            on={() =>
+              // The mark tells spreadsheets that names may hold accented letters.
+              downloadFile(
+                new Blob(['\ufeff' + wardrobeTable(data)], { type: 'text/csv;charset=utf-8' }),
+                'AskCloset wardrobe ' + localDate(),
+                'csv',
+              )
+            }
+            style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start', paddingHorizontal: 2 }]}
+          >
+            <Download size={17} color={accent} />
+            <T f="m" size={14} color={accent}>
+              Download as a spreadsheet
+            </T>
+          </Tap>
+        )}
         {!!samples && (
           <Tap
             label="Clear sample wardrobe"
