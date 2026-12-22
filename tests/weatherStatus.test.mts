@@ -1,11 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cityWeather, staleWeather } from '../src/weatherStatus.ts'
+import { assumedWeather, cityWeather, nearbyCity, staleWeather } from '../src/weatherStatus.ts'
 import type { Weather } from '../src/stylist.ts'
 
 const clock = Date.parse('2026-03-29T08:30:00+03:00')
 const base: Weather = { city: 'Vilnius', temp: 3, condition: 'Rainy' }
 const age = (hours: number) => staleWeather({ ...base, updated: clock - hours * 3600000 }, clock)
+
+test('only the mild start of a new wardrobe counts as a guess', () => {
+  const mild: Weather = { temp: 18, condition: 'Partly cloudy' }
+  assert.equal(assumedWeather(mild), true)
+  assert.equal(assumedWeather({ ...mild, updated: clock }), false)
+  assert.equal(assumedWeather({ ...mild, city: 'Vilnius' }), false)
+  assert.equal(assumedWeather({ ...mild, temp: 17 }), false)
+})
+
+test('a time zone suggests its city, and nothing when it names no place', () => {
+  assert.equal(nearbyCity('Europe/Vilnius'), 'Vilnius')
+  assert.equal(nearbyCity('America/Argentina/Buenos_Aires'), 'Buenos Aires')
+  for (const zone of ['UTC', 'Etc/GMT+3', '']) assert.equal(nearbyCity(zone), '')
+})
 
 test('a city expires at an hour and reports elapsed time across the daylight saving change', () => {
   assert.equal(age(0), undefined)

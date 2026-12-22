@@ -40,6 +40,7 @@ import {
   type Weather,
 } from './stylist'
 import { WearAction } from './WearHistory'
+import { nearbyCity } from './weatherStatus'
 import { planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
 import {
   Action,
@@ -1210,7 +1211,7 @@ function WeatherPicker({
   close: () => void
   apply: (next?: Destination) => void
 }) {
-  const [city, setCity] = useState(current?.city ?? data.weather.city ?? '')
+  const [city, setCity] = useState(() => current?.city ?? data.weather.city ?? nearbyCity())
   const [loading, busy] = useState(false)
   const [error, warn] = useState('')
   const request = React.useRef(0)

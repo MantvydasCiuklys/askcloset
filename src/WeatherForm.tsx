@@ -20,7 +20,14 @@ import {
   useSheetWidth,
 } from './ui'
 import { weatherAt } from './service'
-import { cityName, cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
+import {
+  assumedWeather,
+  cityName,
+  cityWeather,
+  nearbyCity,
+  staleWeather,
+  type WeatherUpdate,
+} from './weatherStatus'
 import { belowZero, readTemperature, toggleSign } from './weatherInput'
 
 const provider = 'https://open-meteo.com/'
@@ -173,8 +180,9 @@ export function WeatherForm({
 }) {
   const [temp, setTemp] = useState(String(weather.temp))
   const [condition, setCondition] = useState(weather.condition)
-  const [city, setCity] = useState(weather.city ?? '')
-  const initial = guest || !weather.city ? 'manual' : 'city'
+  const assumed = assumedWeather(weather)
+  const [city, setCity] = useState(() => weather.city ?? (assumed && !guest ? nearbyCity() : ''))
+  const initial = guest || !(weather.city || (assumed && city)) ? 'manual' : 'city'
   const [mode, setMode] = useState<Mode>(initial)
   const name = cityName(city)
   const sameCity = name.toLowerCase() === cityName(weather.city ?? '').toLowerCase()
@@ -260,7 +268,7 @@ export function WeatherForm({
   function apply() {
     if (reading.value === undefined) return
     edited()
-    on({ temp: reading.value, condition })
+    on({ temp: reading.value, condition, updated: Date.now() })
   }
 
   const narrow = Math.min(width - 40, 430) / fontScale < 280

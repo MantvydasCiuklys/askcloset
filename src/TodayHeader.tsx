@@ -5,7 +5,7 @@ import { Collage } from './Outfit'
 import { type Data, type Look, type Weather, keyFor, isPersonal, localDate, partOf } from './stylist'
 import { wearOf, wasWorn } from './wear'
 import { weatherAt } from './service'
-import { cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
+import { assumedWeather, cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
 import { Sky, Stars, T, Tap, accent, lilac, muted, row, spread, tile } from './ui'
 
 // Refresh when returning to the app or crossing a calendar boundary. Avoid
@@ -107,7 +107,9 @@ function WeatherTrigger({
   const tiny = width / fontScale < 360
   const [hovered, setHovered] = useState(false)
   const location = weather.city?.trim()
+  const assumed = assumedWeather(weather)
   const reading = [
+    assumed && 'Not set. Styling for',
     location,
     weather.condition,
     weather.temp + ' degrees Celsius',
@@ -149,10 +151,10 @@ function WeatherTrigger({
       )}
       <View style={[row, { gap: tiny ? 4 : compact ? 6 : 11 }]}>
         <Sky weather={weather} size={tiny ? 24 : compact ? 29 : 38} />
-        <T size={tiny ? 15 : compact ? 16 : 19} f="s">
-          {weather.temp}°C
+        <T size={assumed ? (compact ? 14 : 16) : tiny ? 15 : compact ? 16 : 19} f="s">
+          {assumed ? 'Set weather' : weather.temp + '°C'}
         </T>
-        {!compact && (
+        {!compact && !assumed && (
           <>
             <View style={{ height: 19, width: 1, backgroundColor: '#dbdade', marginHorizontal: 3 }} />
             <T color="#57575c" size={15}>
@@ -162,9 +164,9 @@ function WeatherTrigger({
         )}
         <ChevronDown size={tiny ? 14 : 16} color={muted} />
       </View>
-      {(location || compact) && (
+      {(location || compact || assumed) && (
         <T color={muted} size={13} lines={1} style={{ maxWidth: tiny ? 103 : compact ? 124 : 233 }}>
-          {location || weather.condition}
+          {assumed ? 'Styling for ' + weather.temp + '°C' : location || weather.condition}
         </T>
       )}
     </Pressable>

@@ -11,6 +11,20 @@ export function cityName(name = '') {
   return name.trim().replace(/\s+/g, ' ')
 }
 
+// A new wardrobe starts with mild weather so that it can suggest outfits.
+// Never show that guess as the weather outside.
+export const assumedWeather = ({ city, updated, temp, condition }: Weather) =>
+  !city?.trim() && !updated && temp === 18 && condition === 'Partly cloudy'
+
+// Time zones are named after a large city nearby. It is only a first guess for
+// the city field, and nothing is looked up until the person asks.
+export function nearbyCity(zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '') {
+  const [region, ...places] = zone.split('/')
+  return /^(Europe|America|Asia|Africa|Australia|Pacific|Atlantic|Indian)$/.test(region)
+    ? (places.at(-1) ?? '').replaceAll('_', ' ')
+    : ''
+}
+
 // Fresh readings and manual choices have no expiry message. Use elapsed
 // time, including on days when the local time zone changes its offset.
 export function staleWeather(weather: Weather, now: number) {

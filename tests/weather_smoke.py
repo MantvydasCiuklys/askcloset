@@ -8,11 +8,16 @@ from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import expect, sync_playwright
 
 
-def run(browser, guest=False, stale=False):
+def manual(weather):
+    assert weather["updated"] > 0
+    return {key: value for key, value in weather.items() if key != "updated"}
+
+
+def run(browser, guest=False, stale=False, zone="UTC"):
     base = os.getenv("FORMA_URL", "http://127.0.0.1:3000/").rstrip("/")
     assert urlparse(base).hostname in ("127.0.0.1", "localhost")
     page = browser.new_page(viewport={"width": 320, "height": 568}, is_mobile=True,
-                            has_touch=True, service_workers="block")
+                            has_touch=True, service_workers="block", timezone_id=zone)
     page.set_default_timeout(15000)
     state = {"items": [], "weather": {"condition": "Partly cloudy", "temp": 18}}
     now = datetime(2026, 12, 18, 7, 30, tzinfo=timezone.utc)
@@ -182,7 +187,9 @@ def run(browser, guest=False, stale=False):
         acknowledged()
         finish("Vilnius")
         expect(trigger).to_have_accessible_description("Snowy. -7 degrees Celsius")
-        assert len(saved) == 3 and saved[-1] == {"temp": -7, "condition": "Snowy"}
+        assert len(saved) == 3 and saved[-1] == {
+            "temp": -7, "condition": "Snowy", "updated": int((now + timedelta(hours=21)).timestamp() * 1000),
+        }
         assert len(requests) == 7
         assert not errors
 
@@ -192,6 +199,8 @@ def run(browser, guest=False, stale=False):
         if stale:
             return stale_city()
         tap("Today")
+        # Mild weather is only a starting point until the person sets it.
+        expect(button("Change weather").get_by_text("Set weather", exact=True)).to_be_visible()
         tap("Change weather")
         expect(temp).to_have_attribute("inputmode", "decimal")
         if guest:
@@ -201,12 +210,24 @@ def run(browser, guest=False, stale=False):
             tap("Snowy")
             tap("Apply conditions")
             expect(temp).to_have_count(0)
+            expect(page.get_by_text("Set weather", exact=True)).to_have_count(0)
             tap("Change weather")
             expect(temp).to_have_value("-5")
             expect(button("Snowy")).to_have_attribute("aria-pressed", "true")
             assert not requests and not errors
             return
 
+        if zone != "UTC":
+            # The device's time zone fills in the city. Nothing is sent before a tap.
+            expect(city).to_have_value("Vilnius")
+            assert not requests
+            with page.expect_request("**/api/weather?*"):
+                tap("Use current weather")
+            with page.expect_response("**/api/state"):
+                finish("Vilnius")
+            acknowledged()
+            assert [w["city"] for w in saved] == ["Vilnius"] and not errors
+            return
         expect(button("Use current weather")).to_be_disabled()
         lookup(" Vilnius ")
         city.press("Enter")
@@ -273,7 +294,7 @@ def run(browser, guest=False, stale=False):
             tap("Apply conditions")
         finish("Warsaw")
         acknowledged()
-        assert len(saved) == 2 and saved[-1] == {"temp": -4.5, "condition": "Snowy"}
+        assert len(saved) == 2 and manual(saved[-1]) == {"temp": -4.5, "condition": "Snowy"}
 
         page.set_viewport_size({"width": 667, "height": 375})
         page.reload()
@@ -286,7 +307,7 @@ def run(browser, guest=False, stale=False):
         with page.expect_response("**/api/state"):
             temp.press("Enter")
         acknowledged()
-        assert saved[-1] == {"temp": -8.25, "condition": "Snowy"}
+        assert manual(saved[-1]) == {"temp": -8.25, "condition": "Snowy"}
         assert not errors, errors
     finally:
         page.close()
@@ -297,6 +318,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
         run(browser)
         run(browser, guest=True)
+        run(browser, zone="Europe/Vilnius")
         run(browser, stale=True)
         browser.close()
         print("Weather lookup races, stale retries, overnight edits, touch, keyboard and guest mode passed.")
