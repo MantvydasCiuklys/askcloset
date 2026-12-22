@@ -12,7 +12,7 @@ static class PublicAssetsTests
             const string photo = "assets/items/knit.0123456789abcdef0123456789abcdef.webp";
             const string unversioned = "_expo/static/js/web/index-1234.js";
             foreach (var name in new[] { "index.html", "about/index.html", "askcloset.svg", "favicon.ico",
-                                        "font.woff2", "api/secret.js", script, photo, unversioned }) {
+                                        "font.woff2", "fonts/Lora.woff2", "catalog/jeans.webp", "api/secret.js", script, photo, unversioned }) {
                 var path = Path.Combine(root.FullName, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 await File.WriteAllTextAsync(path, name);
@@ -66,6 +66,26 @@ static class PublicAssetsTests
                     Check(unchanged.StatusCode == HttpStatusCode.NotModified && unchanged.Headers.Vary.Contains("Accept-Encoding"),
                           $"Revalidation failed for {path}.");
                 }
+            }
+            foreach (var lasting in new[] { "fonts/Lora.woff2", "catalog/jeans.webp" }) {
+                using var kept = await client.GetAsync(lasting);
+                Check(kept.IsSuccessStatusCode && kept.Headers.CacheControl?.MaxAge == TimeSpan.FromDays(7), $"{lasting} is checked on every visit.");
+            }
+            // A copy packed by the build is sent as it is, with the type and cache of its script.
+            var packed = new MemoryStream();
+            await using (var pack = new BrotliStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+                await pack.WriteAsync("packed"u8.ToArray());
+            await File.WriteAllBytesAsync(Path.Combine(root.FullName, script + ".br"), packed.ToArray());
+            foreach (var (accept, expected) in new[] { ("br", "br"), ("gzip", "gzip"), ("br;q=0, gzip", "gzip"), ("", "") }) {
+                using var request = new HttpRequestMessage(HttpMethod.Get, script);
+                if (accept != "") request.Headers.AcceptEncoding.ParseAdd(accept);
+                using var result = await client.SendAsync(request);
+                var headers = result.Content.Headers;
+                Check(string.Join(",", headers.ContentEncoding) == expected && headers.ContentType?.MediaType == "text/javascript" &&
+                      result.Headers.CacheControl?.MaxAge == TimeSpan.FromDays(365) &&
+                      result.Headers.Vary.Contains("Accept-Encoding"), $"Wrong packed script for '{accept}'.");
+                if (expected == "br")
+                    Check((await result.Content.ReadAsByteArrayAsync()).SequenceEqual(packed.ToArray()), "Packed script was changed.");
             }
             client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("br, gzip");
             using var font = await client.GetAsync("font.woff2");

@@ -9,7 +9,7 @@
     "dev:clerk": "npm run build && node --env-file=.env.clerk.local scripts/serve.mjs --clerk-local",
     "native": "expo start --port 8090",
     "web": "npm start",
-    "build": "expo export --platform web && dotnet build server -c Release",
+    "build": "expo export --platform web && node scripts/compress.mjs && dotnet build server -c Release",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mts",
     "verify": "node scripts/verify.mjs",

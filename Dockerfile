@@ -12,6 +12,7 @@ COPY tests ./tests
 RUN npm run check && npm test
 ENV CI=1 EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1
 RUN npx --offline --no-install expo export --platform web --max-workers 2
+RUN node scripts/compress.mjs
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS api
 WORKDIR /src

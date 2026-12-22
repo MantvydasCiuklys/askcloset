@@ -29,6 +29,23 @@
       property="og:description"
       content="Snap a photo to spot similar pieces and see outfits with clothes you already own."
     />
+    <link rel="preload" as="image" type="image/svg+xml" href="/askcloset.svg" fetchpriority="high" />
+    <!-- The app waits for its fonts, and Shopping opens on these pictures. Fetch them
+      together with the script instead of one after another. -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/DMSans_400Regular.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/DMSans_500Medium.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/DMSans_600SemiBold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/DMSans_700Bold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Lora_400Regular.woff2" crossorigin />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/Lora_400Regular_Italic.woff2"
+      crossorigin
+    />
+    <link rel="preload" as="image" type="image/webp" href="/catalog/jeans.webp" fetchpriority="low" />
+    <link rel="preload" as="image" type="image/webp" href="/catalog/cherry.webp" fetchpriority="low" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
