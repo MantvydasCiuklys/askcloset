@@ -2,7 +2,7 @@
 // The database, builds and ports are separate from a running local app.
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { constants, homedir, setPriority } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -46,7 +46,12 @@ async function withDatabase(use) {
   const folder = mkdtempSync(join(output, 'pg-'))
   const password = randomBytes(32).toString('hex')
   const port = await freePort()
+  // PostgreSQL refuses to run as root, as in a cloud container. The package
+  // can use its own account there, which needs to reach the data folder.
+  const root = process.getuid?.() === 0
+  if (root) chmodSync(folder, 0o755)
   const pg = new EmbeddedPostgres({
+    createPostgresUser: root,
     databaseDir: join(folder, 'data'),
     user: 'askcloset_test',
     password,
@@ -85,7 +90,9 @@ async function server() {
     run(node, ['--test', 'tests/private-railway.mjs'], { ...process.env, FORMA_DLL: forma }),
   ])
   const failed = results.filter((result) => result.status === 'rejected')
-  if (failed.length) throw new Error(failed.map((result) => result.reason.message).join('\n'))
+  // embedded-postgres rejects with plain text instead of an Error.
+  if (failed.length)
+    throw new Error(failed.map(({ reason }) => reason?.message ?? String(reason)).join('\n'))
 }
 
 function vision() {
@@ -136,4 +143,6 @@ const outcomes = await Promise.all(
       }
     }),
 )
-process.exitCode = outcomes.every(Boolean) ? 0 : 1
+// embedded-postgres exits with 0 once nothing is left to do, which would hide a
+// failure from the Git hook if this only set process.exitCode.
+process.exit(outcomes.every(Boolean) ? 0 : 1)
