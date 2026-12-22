@@ -179,7 +179,7 @@ export function PhotoStart({
       open: video,
     },
     {
-      label: live ? 'Live scan or video' : 'Video import',
+      label: live ? 'Live or video scan' : 'Video import',
       caption: live && !split && width < 430 ? 'Live or video' : undefined,
       detail: 'Scan item by item',
       icon: Film,

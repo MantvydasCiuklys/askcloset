@@ -275,7 +275,7 @@ export function WeatherForm({
               </T>
               <Text
                 accessibilityRole="link"
-                accessibilityLabel="Weather data by Open-Meteo"
+                accessibilityLabel="Weather by Open-Meteo"
                 {...(Platform.OS === 'web'
                   ? { href: provider, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } }
                   : { onPress: () => Linking.openURL(provider) })}

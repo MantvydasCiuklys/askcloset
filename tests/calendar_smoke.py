@@ -97,7 +97,7 @@ def run(browser, width, height, zone, date):
                 activate(button("Plan for Mon, May 31"))
             assert list(writes[-1]["plan"]) == ["2027-05-31"]
             activate(button("Planner"))
-            activate(button("Choose date"))
+            activate(button("May 2027, choose date"))
             check_grid("choose")
             expect(day("2027-05-31")).to_have_accessible_name(
                 "Monday, May 31, 2027, selected, outfit planned"

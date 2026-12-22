@@ -87,10 +87,11 @@ def run(browser, url, w, h):
         product.fill("https://shop.example/blue-white-shirt")
         tap("Describe linked item")
         expect(description).to_have_value("Shirt")
-        expect(button("Check against wardrobe")).to_be_disabled()
+        expect(button("Pick a color")).to_be_disabled()
         tap("Color: Light blue")
-        expect(button("Check against wardrobe")).to_be_enabled()
-        tap("Check against wardrobe")
+        check = "Check closet" if w < 375 else "Check my closet"
+        expect(button(check)).to_be_enabled()
+        tap(check)
         expect(button("View checked photo")).to_contain_text("Light blue shirt")
         capture("second")
         # Re-open the navy cardigan check, whose three suggestions include denim.

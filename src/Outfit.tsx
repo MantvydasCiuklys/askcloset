@@ -395,7 +395,7 @@ export function DailyCard(props: TodayProps) {
           </>
         )}
         <Tap
-          label="View outfit pieces"
+          label={`View ${items.length} ${items.length === 1 ? 'piece' : 'pieces'}`}
           on={() => open('look')}
           style={[
             row,
@@ -475,7 +475,7 @@ export function DailyCard(props: TodayProps) {
           )}
           {props.wear && (
             <Action
-              label={worn ? 'Remove from today’s wear history' : 'Wear today'}
+              label={worn ? 'Worn today, remove from wear history' : 'Wear today'}
               caption={worn ? 'Worn today' : 'Wear today'}
               icon={worn ? Check : w < 390 ? undefined : Shirt}
               on={props.wear}
@@ -490,8 +490,9 @@ export function DailyCard(props: TodayProps) {
           )}
           <Action
             disabled={props.generating}
-            label={props.generating ? 'Styling…' : 'Generate outfit'}
-            caption={(props.wear || props.target) && !props.generating ? 'New look' : undefined}
+            label={
+              props.generating ? 'Styling…' : props.wear || props.target ? 'New look' : 'Generate outfit'
+            }
             icon={w < 375 && (props.wear || props.target) ? undefined : Sparkles}
             secondary={!!(props.wear || props.target)}
             on={generate}

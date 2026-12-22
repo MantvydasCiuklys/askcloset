@@ -105,7 +105,7 @@ def run(browser, count, width, height, member):
             expect(search).to_have_count(0)
             expect(page.get_by_text("Sample look", exact=True)).to_be_visible()
             press(button("Weekend layers"))
-            expect(button("Toggle saved")).to_be_visible()
+            expect(button("Remove from saved")).to_be_visible()
             page.keyboard.press("Escape")
         elif count == 6:
             expect(search).to_be_visible()
@@ -133,7 +133,7 @@ def run(browser, count, width, height, member):
             search.fill("conference")
             expect(hearts).to_have_count(1)
             press(button("Conference layers"))
-            expect(button("Toggle saved")).to_be_visible()
+            expect(button("Remove from saved")).to_be_visible()
             page.keyboard.press("Escape")
             expect(search).to_have_value("conference")
             search.fill("work trousers loafers")

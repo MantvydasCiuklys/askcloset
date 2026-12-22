@@ -179,7 +179,7 @@ def incomplete(browser):
         v.text('Finish this look')
         v.snapshot('hint')
         assert not v.read()['plan']
-        v.tap('Review laundry', 'Select all matching items', 'Mark 2 clean', 'Plan outfit')
+        v.tap('Review laundry', 'Select all 2 matching items', 'Mark 2 clean', 'Plan outfit')
         v.tap('Plan for Fri, Dec 18')
         v.text('Planned for Fri, Dec 18')
         assert len(v.read()['plan'][today]['ids']) == 3

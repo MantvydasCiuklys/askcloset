@@ -481,7 +481,10 @@ export function LaundrySheet({ items, filtered, restore, onApply, close }: Laund
               </T>
             </View>
             <Tap
-              label={selectedAll ? 'Deselect all matching items' : 'Select all matching items'}
+              label={
+                (selectedAll ? 'Deselect ' : 'Select ') +
+                (visible.length === 1 ? 'item' : `all ${visible.length} matching items`)
+              }
               on={() => select(visible, !selectedAll)}
               style={[center, { minHeight: 38 }]}
             >

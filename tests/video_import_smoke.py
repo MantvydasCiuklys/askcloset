@@ -80,7 +80,7 @@ def run(browser, width, height):
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         tap("Wardrobe")
         tap("Add item")
-        tap("Live scan or video" if mobile else "Video import")
+        tap("Live or video scan" if mobile else "Video import")
         snapshot("entry")
         if width == 390:
             tap("Try a 3D scan")

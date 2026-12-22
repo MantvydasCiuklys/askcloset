@@ -116,7 +116,11 @@ function WeekStrip({
     <View style={{ gap: 8 }}>
       <View style={spread}>
         <Round label="Previous week" icon={ChevronLeft} size={36} on={() => select(offset(date, -7))} />
-        <Tap label="Choose date" on={() => showCalendar(true)} style={link}>
+        <Tap
+          label={format(date, { month: 'long', year: 'numeric' }) + ', choose date'}
+          on={() => showCalendar(true)}
+          style={link}
+        >
           <T f="s" size={16}>
             {format(date, { month: tight ? 'short' : 'long', year: 'numeric' })}
           </T>

@@ -123,7 +123,7 @@ def run(browser, guest=False, stale=False):
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         tap("Change weather")
         expect(button("Checking weather…")).to_be_disabled()
-        link = page.get_by_role("link", name="Weather data by Open-Meteo")
+        link = page.get_by_role("link", name="Weather by Open-Meteo")
         assert link.bounding_box()["height"] >= 44
         expect(link).to_have_attribute("href", "https://open-meteo.com/")
         expect(apply).to_be_in_viewport(ratio=1)

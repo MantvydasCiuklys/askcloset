@@ -89,7 +89,7 @@ def today(browser):
         v.tap('Share')
         expect(v.button('Share')).to_be_enabled()
         assert v.page.evaluate('shares')==[['AskCloset-outfit.png','image/png',changed]]*2
-        v.tap('Close','View outfit pieces','Share outfit image')
+        v.tap('Close','View 3 pieces','Share outfit image')
         assert download(v)==first
         v.tap('Close')
         expect(v.button('Plan outfit')).to_be_visible()

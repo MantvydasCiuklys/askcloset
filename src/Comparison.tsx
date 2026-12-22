@@ -671,7 +671,7 @@ export function Comparison({
               )}
               {ideas.length > 1 && (
                 <Tap
-                  label="Outfit breakdown"
+                  label="All looks"
                   on={breakdown}
                   style={[
                     row,

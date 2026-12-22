@@ -34,7 +34,7 @@ def run(browser, size):
         expect(dialog).to_have_count(0)
         expect(v.page.get_by_role('combobox', name='Occasion')).to_have_value('Work')
         v.snapshot('updated')
-        v.tap('View outfit pieces')
+        v.tap('View 3 pieces')
         for name in ('Silk blouse', 'Trousers', 'Sneakers'):
             expect(dialog.get_by_role('button', name=name, exact=True)).to_be_visible()
         expect(dialog.get_by_text('In laundry', exact=True)).to_have_count(0)
@@ -42,7 +42,7 @@ def run(browser, size):
         if v.button('Next look').count() and v.button('Next look').is_enabled():
             v.tap('Next look')
             expect(v.page.get_by_role('combobox', name='Occasion')).to_have_value('Work')
-            v.tap('View outfit pieces')
+            v.tap('View 3 pieces')
             expect(dialog.get_by_text('In laundry', exact=True)).to_have_count(0)
             v.tap('Close')
         assert v.read()['saved'][0]['ids'] == state['saved'][0]['ids']

@@ -59,7 +59,7 @@ def run(browser, size):
         expect(button('Send 2 to laundry')).to_be_enabled()
         visit.tap('Deselect Tee 01')
         page.get_by_label('Find a piece').fill('Tee 50')
-        visit.tap('Select all matching items')
+        visit.tap('Select item')
         expect(button('Clear search and keep selected items')).to_be_in_viewport()
         expect(button('Send 2 to laundry')).to_be_in_viewport(ratio=1)
         visit.snapshot('outside-search')

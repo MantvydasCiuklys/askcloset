@@ -62,7 +62,7 @@ export function WearAction({
   const logged = wasWorn(data, wearOf(look, localDate()))
   return (
     <Action
-      label={logged ? 'Remove from today’s wear history' : 'I wore this today'}
+      label={logged ? 'Worn today, remove from wear history' : 'I wore this today'}
       caption={logged ? 'Worn today' : 'I wore this today'}
       secondary
       icon={logged ? Check : Shirt}

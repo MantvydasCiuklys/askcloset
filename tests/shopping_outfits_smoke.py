@@ -56,7 +56,7 @@ def run(browser, width):
         assert len(ids)==5
         visible("You can already wear both looks.")
         tap("Both")
-        tap("Outfit breakdown")
+        tap("All looks")
         visible("How it compares")
         shot("breakdown")
         tap("Review Everyday look")

@@ -192,7 +192,7 @@ export function LookDetails({
               style={{ flex: 1, paddingHorizontal: 8 }}
             />
             <Round
-              label="Toggle saved"
+              label={saved ? 'Remove from saved' : 'Save outfit'}
               icon={Heart}
               active={saved}
               fill

@@ -326,8 +326,7 @@ function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) 
               />
             </View>
             <Action
-              label="Check against wardrobe"
-              caption={action}
+              label={action}
               on={check}
               disabled={!canCheck}
               icon={canCheck ? ArrowRight : undefined}

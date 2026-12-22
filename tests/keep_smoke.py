@@ -31,11 +31,14 @@ def run(browser, width):
             "nodes => nodes.map(n => n.getAttribute('aria-label').split(' ').slice(1).join(' '))"
         )) - {"all pieces"}
 
+    # Samples cannot be worn, so there the button has room for a longer name.
+    another = page.get_by_role("button", name=re.compile("^(Generate outfit|New look)$"))
+
     def generate():
         original = pieces()
         with page.expect_response(lambda r: r.url.endswith("/api/stylist")) as response:
-            tap("Generate outfit")
-        expect(button("Generate outfit")).to_be_visible()
+            another.click()
+        expect(another).to_be_visible()
         assert pieces() != original
         # The stylist receives anonymous attributes, never photos or identifiers.
         for option in response.value.request.post_data_json["outfits"]:
@@ -85,14 +88,14 @@ def run(browser, width):
         pending = []
         page.route("**/api/stylist", lambda route: pending.append(route), times=1)
         with page.expect_request("**/api/stylist"):
-            tap("Generate outfit")
+            another.click()
         expect(button("Styling…")).to_be_visible()
         tap("Unlock all pieces")
         tap("Next look")
         selected = pieces()
         with page.expect_response("**/api/stylist"):
             pending[0].fulfill(json={"index": 0, "title": "Stale result", "tip": "Stale tip"})
-        expect(button("Generate outfit")).to_be_visible()
+        expect(another).to_be_visible()
         expect(page.get_by_text("Stale result", exact=True)).to_have_count(0)
         assert pieces() == selected
 
@@ -123,7 +126,7 @@ def run(browser, width):
         locked("White sneakers", "White T-shirt")
         bottom = (pieces() & {"Black trousers", "Blue jeans"}).pop()
         tap("Keep " + bottom)
-        tap("Generate outfit")
+        another.click()
         expect(page.get_by_text("Try unlocking a piece for more options.")).to_be_visible()
         locked("White sneakers", "White T-shirt", bottom)
 
