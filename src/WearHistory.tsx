@@ -23,7 +23,9 @@ import {
   type Piece,
   type Wear,
 } from './stylist'
+import { Calendar } from './Calendar'
 import { euro } from './journal'
+import { dayLabel } from './planDates'
 import { Collage } from './Outfit'
 import {
   T,
@@ -47,28 +49,78 @@ export function WearAction({
   data,
   look,
   onWear,
+  day,
 }: {
   data: Data
   look: Look
-  onWear: (look: Look) => void
+  onWear: (look: Look, day?: string) => void
+  // A planned day that has passed. Its clothes may be in the wash by now.
+  day?: string
 }) {
+  const [choosing, choose] = useState(false)
+  const [note, setNote] = useState('')
+  const today = localDate()
+  const past = !!day && day < today
   const items = partOf(data.items, look)
   if (
     !items.length ||
     items.length !== look.ids.length ||
-    items.some((p) => !isPersonal(p) || p.laundry)
+    items.some((p) => !isPersonal(p) || (!past && p.laundry))
   )
     return null
-  const logged = wasWorn(data, wearOf(look, localDate()))
-  return (
+  const logged = wasWorn(data, wearOf(look, past ? day : today))
+  const when = past ? 'on ' + dayLabel(day) : 'today'
+  const button = (
     <Action
-      label={logged ? 'Worn today, remove from wear history' : 'I wore this today'}
-      caption={logged ? 'Worn today' : 'I wore this today'}
+      label={logged ? `Worn ${when}, remove from wear history` : 'I wore this ' + when}
+      caption={logged ? 'Worn ' + when : undefined}
       secondary
       icon={logged ? Check : Shirt}
-      on={() => onWear(look)}
-      style={logged ? { borderColor: lilac, backgroundColor: lilac } : undefined}
+      on={() => onWear(look, past ? day : undefined)}
+      style={{
+        paddingHorizontal: 9,
+        ...(!day && { flex: 1 }),
+        ...(logged && { borderColor: lilac, backgroundColor: lilac }),
+      }}
     />
+  )
+  if (day) return button
+  return (
+    <>
+      <View style={[row, { gap: 6 }]}>
+        {button}
+        <Tap
+          label="Another day"
+          hint="Log this outfit for a day that has passed"
+          on={() => choose(true)}
+          style={[center, { minHeight: 48, paddingHorizontal: 10 }]}
+        >
+          <T f="s" size={14} color={accent}>
+            Another day
+          </T>
+        </Tap>
+      </View>
+      {choosing && (
+        <Sheet title="When did you wear it?" close={() => choose(false)}>
+          <Calendar
+            data={{ plan: {} }}
+            selected={today}
+            latest={today}
+            on={(date) => {
+              if (!wasWorn(data, wearOf(look, date))) onWear(look, date)
+              else setNote('Already logged for ' + dayLabel(date) + '.')
+            }}
+          />
+          {!!note && (
+            <View accessibilityLiveRegion="polite">
+              <T size={14} color={muted}>
+                {note}
+              </T>
+            </View>
+          )}
+        </Sheet>
+      )}
+    </>
   )
 }
 

@@ -40,20 +40,26 @@ export function outfitActions(
     change(next)
     refresh(next, style, pin)
   }
-  function wearToday(look: Look) {
+  // A day in the past can be logged too, even if the clothes are now in the wash.
+  function wear(look: Look, day = localDate()) {
     cancelStyling()
-    const row = wearOf(look, localDate())
+    const row = wearOf(look, day)
     const removing = wasWorn(data, row)
+    const past = day < localDate()
     const pieces = partOf(data.items, look)
     if (
       !removing &&
-      (pieces.length !== look.ids.length || pieces.some((p) => !isPersonal(p) || p.laundry))
+      (pieces.length !== look.ids.length || pieces.some((p) => !isPersonal(p) || (!past && p.laundry)))
     )
       return
     close()
     reversible(
       updateWears(data, row, removing),
-      removing ? 'Removed from wear history' : 'Logged in Saved · Worn',
+      removing
+        ? 'Removed from wear history'
+        : past
+          ? 'Logged for ' + labelForDay(day)
+          : 'Logged in Saved · Worn',
     )
   }
   function removeWear(entry: Wear) {
@@ -103,7 +109,7 @@ export function outfitActions(
     toggle,
     rate,
     chooseOccasion,
-    wearToday,
+    wear,
     removeWear,
     confirmPlan,
     savePlans,

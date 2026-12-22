@@ -44,7 +44,7 @@ export function LookSheet({
           open('swap')
         }}
         undo={page.setDetail}
-        wear={outfits.wearToday}
+        wear={outfits.wear}
         save={outfits.toggle}
         plan={() => open('plan')}
         confirm={outfits.confirmPlan}

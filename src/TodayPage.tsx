@@ -46,7 +46,7 @@ export function TodayPage(props: Props) {
           weatherUpdate={weatherUpdate}
           samples={todaySamples}
           view={(look) => inspectPlan(look, day)}
-          wear={outfits.wearToday}
+          wear={outfits.wear}
           changeWeather={() => open('weather')}
         />
       )}
@@ -77,7 +77,7 @@ export function TodayPage(props: Props) {
             inspect(p)
           }}
           rate={outfits.rate}
-          wear={todaySamples || picking ? undefined : () => outfits.wearToday(look)}
+          wear={todaySamples || picking ? undefined : () => outfits.wear(look)}
           target={picking}
           kept={kept}
           toggleKeep={(id) => {

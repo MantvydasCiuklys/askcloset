@@ -33,7 +33,7 @@ type Props = {
   inspect: (item: Piece) => void
   swap: (item: Piece) => void
   undo: (look: Look) => void
-  wear: (look: Look) => void
+  wear: (look: Look, day?: string) => void
   save: (look: Look) => void
   plan: () => void
   confirm: (date: string, look: Look) => void
@@ -60,7 +60,9 @@ export function LookDetails({
   const swapped = !!planned && keyFor(planned.original) !== keyFor(look)
   const preview = swapped || replacement
   const canSchedule = pieces.length === look.ids.length && completeOutfit(pieces)
-  const dirty = pieces.filter((p) => p.laundry)
+  // Yesterday's clothes are often in the wash. Only a plan still ahead needs a swap.
+  const past = !!planned && !!existing && !preview && planned.day < today
+  const dirty = past ? [] : pieces.filter((p) => p.laundry)
   const rows = dirty.length ? [...dirty, ...pieces.filter((p) => !p.laundry)] : pieces
   const update = planned && (preview || !existing)
   const saved = data.saved.some((s) => keyFor(s) === keyFor(look))
@@ -160,8 +162,8 @@ export function LookDetails({
           </View>
         ))}
       </View>
-      {!picking && !swapped && (!planned || planned.day === today) && (
-        <WearAction data={data} look={look} onWear={wear} />
+      {!picking && !swapped && (!planned || past || planned.day === today) && (
+        <WearAction data={data} look={look} onWear={wear} day={planned?.day} />
       )}
       <SheetFooter>
         <View style={{ gap: 8 }}>

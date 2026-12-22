@@ -28,6 +28,7 @@ import {
   isPersonal,
   localDate,
   occasions,
+  partOf,
   stylingItems,
   wardrobeGap,
   type Category,
@@ -36,6 +37,7 @@ import {
   type Occasion,
   type Weather,
 } from './stylist'
+import { WearAction } from './WearHistory'
 import { planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
 import {
   Action,
@@ -70,6 +72,7 @@ type Props = {
   generate: (date: string) => void
   remove: (date: string) => void
   save: (change: PlanChange) => void
+  wear: (look: Look, day?: string) => void
   onPacking: (packing: Data['packing']) => void
   markClean: (id: string) => void
   add?: () => void
@@ -316,6 +319,7 @@ export function WeekPlanner({
   open,
   generate,
   remove,
+  wear,
   save,
   add,
   basics,
@@ -397,7 +401,12 @@ export function WeekPlanner({
     [view, date],
   )
   const day = preview.days[0]
-  const look = day?.look
+  const kept = date < today ? view.data.plan[date] : undefined
+  const keptPieces = kept ? partOf(data.items, kept) : []
+  // What was planned for a past day stays as it was, even with pieces in the wash.
+  const past = !!kept && keptPieces.length === kept.ids.length
+  const look = past ? kept : day?.look
+  const lookPieces = past ? keptPieces : (day?.pieces ?? [])
   const short = shortPlanner(width, height)
   const sideways = short && width >= 460
   const compact = width < 880 || sideways
@@ -517,7 +526,7 @@ export function WeekPlanner({
               )}
               <Tap label={look.title} on={() => open(look, date)}>
                 <Collage
-                  items={day.pieces}
+                  items={lookPieces}
                   style={{
                     width: '100%',
                     aspectRatio: !small || sideways ? 1.92 : earlyAction ? 1.75 : 1.4,
@@ -531,7 +540,7 @@ export function WeekPlanner({
                     {look.title}
                   </T>
                   <T color={muted} size={14}>
-                    {look.occasion} · {countLabel(day.pieces.length, 'piece')}
+                    {look.occasion} · {countLabel(lookPieces.length, 'piece')}
                   </T>
                 </View>
                 {!earlyAction && !replacing && addLook}
@@ -540,6 +549,9 @@ export function WeekPlanner({
               <T color={muted} style={{ lineHeight: 22 }}>
                 {look.story}
               </T>
+              {existing && date <= today && (
+                <WearAction data={data} look={look} onWear={wear} day={date} />
+              )}
             </>
           ) : (
             <PlannerPrompt

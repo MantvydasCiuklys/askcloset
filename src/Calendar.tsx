@@ -18,12 +18,14 @@ type Props = {
   onMonthChange?: (month: string) => void
   maxHeight?: number
   duration?: number
+  // Days after this one can be browsed but not chosen.
+  latest?: string
 }
 
 const web = Platform.OS === 'web'
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-export function Calendar({ data, selected, on, onMonthChange, maxHeight, duration = 1 }: Props) {
+export function Calendar({ data, selected, on, onMonthChange, maxHeight, duration = 1, latest }: Props) {
   // Browsing never changes the plan. Only activating a date changes the selection.
   const [cursor, move] = useState(selected)
   const target = useRef<View>(null)
@@ -47,7 +49,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
     const next = navigateDay(date, event.key, event.shiftKey)
     if (!next) return
     event.preventDefault()
-    if (next === cursor) return
+    if (next === cursor || (latest && next > latest)) return
     follow.current = true
     move(next)
   }
@@ -128,6 +130,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
               const active = value === selected
               const current = value === today
               const planned = value && !!data.plan[value]
+              const late = !!value && !!latest && value > latest
               const inRange = value && value > selected && value <= end
               const label = [
                 date?.label,
@@ -144,7 +147,8 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                   ref={value === cursor ? target : undefined}
                   accessibilityRole="button"
                   accessibilityLabel={label}
-                  accessibilityState={web ? undefined : { selected: active }}
+                  accessibilityState={web ? undefined : { selected: active, disabled: late }}
+                  disabled={late}
                   {...(web && {
                     tabIndex: value === cursor ? 0 : -1,
                     'aria-current': current ? 'date' : undefined,
@@ -185,7 +189,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                       <T
                         f={active || current ? 's' : 'm'}
                         size={daySize}
-                        color={active ? paper : current ? accent : ink}
+                        color={active ? paper : current ? accent : late ? '#a5a1a8' : ink}
                         style={{ paddingBottom: planned ? 3 : 0 }}
                       >
                         {date.day}

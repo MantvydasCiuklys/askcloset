@@ -333,6 +333,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               open={navigate.inspectPlan}
               generate={(d) => go('Today', d)}
               remove={outfits.removePlan}
+              wear={outfits.wear}
             />
           )}
         </View>
