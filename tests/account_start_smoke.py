@@ -6,7 +6,9 @@ from playwright.sync_api import expect, sync_playwright
 
 
 def check(browser, base, stall):
-    page = browser.new_page(viewport={"width": 320, "height": 568}, service_workers="block")
+    # The tested server runs without Clerk, so its policy rightly blocks this mock.
+    page = browser.new_page(viewport={"width": 320, "height": 568}, service_workers="block",
+                            bypass_csp=True)
     page.set_default_timeout(10000)
     page.clock.install()
     errors, requests, blocked = [], [], []

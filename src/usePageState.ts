@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import type { BasicChoice } from './basics'
+import type { Session } from './checks'
+import type { Tab } from './Navigation'
+import type { Category, Look, Piece } from './stylist'
+
+export type ModalName =
+  | 'look'
+  | 'plan'
+  | 'laundry'
+  | 'profile'
+  | 'accountCopy'
+  | 'tabReview'
+  | 'item'
+  | 'purchase'
+  | 'weather'
+  | 'edit'
+  | 'delete'
+  | 'swap'
+  | 'add'
+  | 'single'
+  | 'scan'
+  | 'outfitScan'
+  | 'list'
+  | 'basics'
+  | 'replace'
+  | 'video'
+  | 'attach3d'
+  | 'view3d'
+
+export type SavedSection = 'Outfits' | 'Shopping' | 'Worn'
+
+// Which page, sheet and selection are on screen. None of it is saved with the wardrobe.
+export function usePageState() {
+  const [tab, setTab] = useState<Tab>('Shopping')
+  const [browseSamples, setBrowseSamples] = useState(false)
+  const [session, setSession] = useState<Session>({ index: 0 })
+  const [savedPage, setSavedPage] = useState<SavedSection>('Outfits')
+  const [historyFilter, filterHistory] = useState<string>()
+  const [modal, open] = useState<ModalName>()
+  const [item, select] = useState<Piece>()
+  const [itemFromLook, setItemFromLook] = useState(false)
+  const [detail, setDetail] = useState<Look>()
+  const [editingDay, editDay] = useState<{ day: string; original: Look }>()
+  const [picking, pickFor] = useState<string>()
+  const [plannerDate, focusDate] = useState<string>()
+  const [basicsCategory, suggestCategory] = useState<Category>()
+  const [basicChoices, seedBasics] = useState<BasicChoice[]>([])
+  const close = () => open(undefined)
+  const add = () => open('add')
+  const reviewLaundry = () => open('laundry')
+  function pickBasics(category?: Category, choices: BasicChoice[] = []) {
+    seedBasics(choices)
+    suggestCategory(typeof category === 'string' ? category : undefined)
+    open('basics')
+  }
+  return {
+    tab,
+    setTab,
+    browseSamples,
+    setBrowseSamples,
+    session,
+    setSession,
+    savedPage,
+    setSavedPage,
+    historyFilter,
+    filterHistory,
+    modal,
+    open,
+    close,
+    add,
+    reviewLaundry,
+    item,
+    select,
+    itemFromLook,
+    setItemFromLook,
+    detail,
+    setDetail,
+    planned: detail ? editingDay : undefined,
+    editDay,
+    picking,
+    pickFor,
+    plannerDate,
+    focusDate,
+    basicsCategory,
+    basicChoices,
+    pickBasics,
+  }
+}
+export type PageState = ReturnType<typeof usePageState>

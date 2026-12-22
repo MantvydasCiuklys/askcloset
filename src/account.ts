@@ -1,11 +1,17 @@
 type Session = { id: string; getToken(): Promise<string | null> }
 type Clerk = {
-  user?: { id: string; primaryEmailAddress?: { emailAddress: string }; fullName?: string }
+  user?: {
+    id: string
+    primaryEmailAddress?: { emailAddress: string }
+    fullName?: string
+    deleteSelfEnabled?: boolean
+    delete?(): Promise<unknown>
+  }
   session?: Session
   load(options: { ui: { ClerkUI: unknown } }): Promise<void>
   addListener(listener: () => void): () => void
   openSignIn(): void
-  openUserProfile(): void
+  openUserProfile(options?: { appearance: { elements: Record<string, { display: 'none' }> } }): void
   signOut(options: { redirectUrl: string }): Promise<void>
 }
 
@@ -18,8 +24,33 @@ export type Account =
       label: string
       headers: () => Promise<Record<string, string>>
       signOut: () => Promise<void>
+      // Only present when this Clerk instance lets people remove their own sign-in.
+      deleteSignIn?: () => Promise<void>
       manage: () => void
+      // Reloads into Clerk's own screen, which can verify who someone is first.
+      closeSignIn: () => void
     }
+
+// Remembers across one reload that this person still wants to delete their
+// sign-in. Browsers can block storage, in which case there is no reload.
+const closingKey = 'askcloset-close-sign-in'
+function markClosing(id: string) {
+  try {
+    sessionStorage.setItem(closingKey, id)
+    return true
+  } catch {
+    return false
+  }
+}
+function takeClosing(id: string) {
+  try {
+    const found = sessionStorage.getItem(closingKey) === id
+    sessionStorage.removeItem(closingKey)
+    return found
+  } catch {
+    return false
+  }
+}
 
 type Wait = <T>(work: Promise<T>) => Promise<T>
 
@@ -46,7 +77,7 @@ async function script(wait: Wait, src: string, key?: string) {
 
 // This screen lives outside the app and its private sheets. A modal dialog
 // also makes those sheets inert while Clerk settles the sign-out request.
-function showSignOut(reload: () => void) {
+function showSignOut(reload: () => void, heading: string) {
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-labelledby', 'signout-title')
   dialog.setAttribute('aria-describedby', 'signout-note')
@@ -64,7 +95,7 @@ function showSignOut(reload: () => void) {
   mark.width = mark.height = 52
   const title = document.createElement('h1')
   title.id = 'signout-title'
-  title.textContent = 'Signing out…'
+  title.textContent = heading
   title.style.cssText = 'font:28px/1.2 Editorial,Georgia,serif; margin:16px 0 8px'
   const note = document.createElement('p')
   note.id = 'signout-note'
@@ -72,7 +103,7 @@ function showSignOut(reload: () => void) {
   note.style.cssText = 'font:15px/1.5 Regular,system-ui,sans-serif; margin:0; color:#6c6770'
   note.textContent = 'Please keep this tab open.'
   const progress = document.createElement('progress')
-  progress.setAttribute('aria-label', 'Signing out')
+  progress.setAttribute('aria-label', heading.replace('…', ''))
   progress.style.cssText =
     'display:block; width:124px; height:8px; margin:18px auto 0; accent-color:#7244b3'
   content.append(mark, title, note, progress)
@@ -250,6 +281,26 @@ async function checkAccount(
     if (!token || !current()) throw new Error('Sign in again.')
     return { Authorization: 'Bearer ' + token }
   }
+  // Hide the private app until the provider confirms that this session is over.
+  async function end(request: () => Promise<void>, heading: string) {
+    if (!current()) throw new Error('Account changed.')
+    signingOut = true
+    const previous = document.body.style.visibility
+    document.body.style.visibility = 'hidden'
+    signOutScreen = showSignOut(leave, heading)
+    try {
+      await request()
+    } catch (error) {
+      signingOut = false
+      if (current()) {
+        signOutScreen.close()
+        signOutScreen = undefined
+        document.body.style.visibility = previous
+      } else if (!ended) signOutScreen.uncertain()
+      throw error
+    }
+    leave()
+  }
   let scope: string
   try {
     const headers = await wait(authorization())
@@ -266,30 +317,27 @@ async function checkAccount(
     unsubscribe?.()
     throw error
   }
+  // Opened on a fresh page, where no sheet of the deleted wardrobe is in the way.
+  if (takeClosing(user.id)) clerk.openUserProfile()
   return {
     kind: 'member',
     scope,
     label: user.primaryEmailAddress?.emailAddress || user.fullName || user.id,
     headers: async () => ({ ...(await authorization()), 'X-Account-Scope': scope }),
-    signOut: async () => {
-      if (!current()) throw new Error('Account changed.')
-      signingOut = true
-      const previous = document.body.style.visibility
-      document.body.style.visibility = 'hidden'
-      signOutScreen = showSignOut(leave)
-      try {
-        await clerk.signOut({ redirectUrl: location.origin })
-      } catch (error) {
-        signingOut = false
-        if (current()) {
-          signOutScreen.close()
-          signOutScreen = undefined
-          document.body.style.visibility = previous
-        } else if (!ended) signOutScreen.uncertain()
-        throw error
-      }
-      leave()
+    signOut: () => end(() => clerk.signOut({ redirectUrl: location.origin }), 'Signing out…'),
+    deleteSignIn:
+      user.deleteSelfEnabled && user.delete
+        ? () => end(async () => void (await user.delete?.()), 'Deleting your sign-in…')
+        : undefined,
+    // Clerk's own delete button would leave the wardrobe and photos behind.
+    // Profile offers a deletion that removes both.
+    manage: () =>
+      clerk.openUserProfile({
+        appearance: { elements: { profileSection__danger: { display: 'none' } } },
+      }),
+    closeSignIn: () => {
+      if (markClosing(user.id)) leave()
+      else clerk.openUserProfile()
     },
-    manage: () => clerk.openUserProfile(),
   }
 }

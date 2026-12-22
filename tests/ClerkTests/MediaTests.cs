@@ -35,7 +35,7 @@ static class MediaTests
               first.Headers.Vary.Contains("Accept") && first.Headers.GetValues("X-Content-Type-Options").Single() == "nosniff",
               "Missing private preview headers.");
         // The account suite also runs on machines without the optional local Python environment.
-        if (Environment.GetEnvironmentVariable("FORMA_PYTHON") != null || File.Exists(Path.Combine(Root, ".venv/bin/python"))) {
+        if (File.Exists(LocalPython.Find(new ConfigurationBuilder().AddEnvironmentVariables().Build(), Root))) {
             Check(first.Content.Headers.ContentType?.MediaType == "image/webp" && bytes.Length < png.Length &&
                   bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8), "Expected a smaller WebP preview.");
             using var warm = await Get(client, thumb, Preview);
@@ -154,26 +154,32 @@ static class MediaTests
         Console.WriteLine("Passed binary and legacy photos, ownership, private headers, cancellation and upload cleanup.");
     }
 
-    sealed class Storage : BlobContainerClient
+    public sealed class Storage : BlobContainerClient
     {
         readonly Dictionary<string, StoredPhoto> files = new();
         public bool Unconfirmed;
         public bool NoVersion;
+        public bool Offline;
         public StoredPhoto Last = null!;
+        public int Stored { get { lock (files) return files.Values.Count(f => f.Saved); } }
         public override BlobClient GetBlobClient(string blobName)
         {
-            if (!files.TryGetValue(blobName, out var file))
-                files[blobName] = file = new StoredPhoto(Unconfirmed, NoVersion);
-            return Last = file;
+            if (Offline) throw new RequestFailedException("Synthetic storage outage.");
+            lock (files) {
+                if (!files.TryGetValue(blobName, out var file))
+                    files[blobName] = file = new StoredPhoto(Unconfirmed, NoVersion);
+                return Last = file;
+            }
         }
     }
 
-    sealed class StoredPhoto(bool unconfirmed, bool noVersion) : BlobClient
+    public sealed class StoredPhoto(bool unconfirmed, bool noVersion) : BlobClient
     {
         public readonly ETag Version = new("\"new-upload\"");
         public ETag? Match;
         public int Reads;
         public int Deletes;
+        public bool Saved;
         public bool Stall;
         public readonly TaskCompletionSource Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -182,6 +188,7 @@ static class MediaTests
         public override Task<Response<BlobContentInfo>> UploadAsync(BinaryData content)
         {
             contents = content;
+            Saved = true;
             if (unconfirmed) throw new IOException("Synthetic lost acknowledgment.");
             var receipt = BlobsModelFactory.BlobContentInfo(noVersion ? default : Version,
                                                              default, null, null, null, null, 0);
@@ -206,6 +213,7 @@ static class MediaTests
             BlobRequestConditions conditions, CancellationToken cancellationToken)
         {
             Deletes++;
+            Saved = false;
             Match = conditions?.IfMatch;
             return Task.FromResult(Response.FromValue(true, null!));
         }

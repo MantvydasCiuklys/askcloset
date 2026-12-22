@@ -48,6 +48,7 @@ import {
 } from './journal'
 import { WishlistComparison } from './WishlistComparison'
 import { saveScan } from './scanService'
+import { saveProblem } from './service'
 
 type Outcome = ShoppingEntry['status']
 
@@ -141,8 +142,8 @@ export function RecordSheet({
         helpful: existing?.verdict === verdict ? existing?.helpful : undefined,
         date: editing ? existing.date : Date.now(),
       })
-    } catch {
-      warn('Couldn’t save this item. Check the connection and try again.')
+    } catch (error) {
+      warn(saveProblem(error, 'Couldn’t save this item. Check the connection and try again.'))
       working(false)
     }
   }

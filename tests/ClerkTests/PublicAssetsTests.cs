@@ -28,6 +28,7 @@ static class PublicAssetsTests
                 ctx.Request.Scheme = "https";
                 return next(ctx);
             });
+            app.UseSecurityHeaders(null);
             app.UsePublicAssets(root.FullName);
             app.MapWardrobes(db, null, null);
             await app.StartAsync();
@@ -75,13 +76,23 @@ static class PublicAssetsTests
                   "SPA fallback was encoded or cached.");
             using var secret = await client.GetAsync("api/secret.js");
             Check(secret.StatusCode == HttpStatusCode.Unauthorized, "Static files shadowed the API.");
+            foreach (var path in new[] { "", "about/", script, "closet", "missing.js", "api/state" }) {
+                using var response = await client.GetAsync(path);
+                string Header(string name) => response.Headers.TryGetValues(name, out var values) ? values.Single() : "";
+                var policy = Header("Content-Security-Policy");
+                Check(policy.Contains("script-src 'self';") && policy.Contains("frame-ancestors 'none'") &&
+                      !policy.Contains("unsafe-eval") && !policy.Contains("clerk") &&
+                      Header("X-Content-Type-Options") == "nosniff" && Header("X-Frame-Options") == "DENY" &&
+                      Header("Permissions-Policy").Contains("camera=(self)") && Header("Referrer-Policy") != "" &&
+                      Header("Strict-Transport-Security") == "", $"Missing browser protection at /{path}.");
+            }
             client.DefaultRequestHeaders.Add("X-Wardrobe", Guid.NewGuid().ToString());
             foreach (var path in new[] { "api/auth/config", "api/state", "api/unknown" }) {
                 using var response = await client.GetAsync(path);
                 Check(response.Headers.CacheControl is { Private: true, NoStore: true } &&
                       !response.Content.Headers.ContentEncoding.Any(), $"API response compressed or cached at {path}.");
             }
-            Console.WriteLine("Passed Expo static compression, caching, default pages and API isolation.");
+            Console.WriteLine("Passed Expo static compression, caching, security headers, default pages and API isolation.");
         } finally {
             root.Delete(recursive: true);
         }

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react-native'
 import { canCrop, type Capture, type BatchPhoto } from './capture'
 import type { Piece } from './stylist'
-import { deletePhoto, upload } from './service'
+import { deletePhoto, saveProblem, upload } from './service'
 import { photoForBasic } from './basicPhotos'
 import { togglePhoto, chooseReplacement, type ReviewedPhoto, type SimilarPhoto } from './batchDuplicates'
 import {
@@ -250,9 +250,11 @@ export function BatchReview({
         saved.push({ ...piece, photo: await upload(piece.photo) })
         if (!active.current) break
       }
-    } catch {
+    } catch (error) {
       const failed = selected[saved.length].index + 1
-      warn(`Couldn’t save photo ${failed}. Try again or exclude it and add the rest.`)
+      warn(
+        saveProblem(error, `Couldn’t save photo ${failed}. Try again or exclude it and add the rest.`),
+      )
     }
     if (active.current && saved.length === selected.length) {
       onBatch(saved)

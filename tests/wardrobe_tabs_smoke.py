@@ -70,7 +70,7 @@ def run(browser, size):
     two=begin()
     try:
         tap(one,'Add item','Pick basics','Red sweater','Add 1 item')
-        one.wait_for_function("JSON.parse(localStorage.getItem('demo:forma-state')).items.length===4")
+        one.wait_for_function("() => JSON.parse(localStorage.getItem('demo:forma-state')).items.length===4")
         tap(two,'Add item','Pick basics','Black trousers','Add 1 item','Review changes')
         expect(two.get_by_text('Added 1 item',exact=True)).to_have_count(2)
         snapshot(two,'added')
@@ -86,7 +86,7 @@ def run(browser, size):
         # tab should invalidate the previous review even while it is open.
         one.reload(wait_until='domcontentloaded')
         rename(one,'Mia')
-        one.wait_for_function("JSON.parse(localStorage.getItem('demo:forma-state')).name==='Mia'")
+        one.wait_for_function("() => JSON.parse(localStorage.getItem('demo:forma-state')).name==='Mia'")
         rename(two,'Ava')
         tap(two,'Review changes')
         expect(button(two,'This tab, Ava')).to_be_visible()
@@ -96,7 +96,7 @@ def run(browser, size):
         snapshot(two,'conflict')
         tap(two,'Other tab, Mia')
         rename(one,'Sara')
-        one.wait_for_function("JSON.parse(localStorage.getItem('demo:forma-state')).name==='Sara'")
+        one.wait_for_function("() => JSON.parse(localStorage.getItem('demo:forma-state')).name==='Sara'")
         tap(two,'Save choice')
         expect(two.get_by_text('The other tab changed again.',exact=False)).to_be_visible()
         assert read(two)['name']=='Sara'
@@ -111,7 +111,7 @@ def run(browser, size):
         # Never silently undo a deletion when the other tab marks a different piece dirty.
         one.reload(wait_until='domcontentloaded')
         tap(one,'Wardrobe','White T-shirt','Delete item','Remove item')
-        one.wait_for_function("JSON.parse(localStorage.getItem('demo:forma-state')).items.length===4")
+        one.wait_for_function("() => JSON.parse(localStorage.getItem('demo:forma-state')).items.length===4")
         tap(two,'Blue jeans','To laundry','Review changes')
         expect(button(two,'Use the other tab’s version')).to_be_visible()
         expect(button(two,'Save both changes')).to_have_count(0)

@@ -13,6 +13,8 @@ static class WardrobeApi
             create table if not exists wardrobe_auth (singleton boolean primary key check (singleton), issuer text not null);
             create table if not exists wardrobe_claims (device text primary key, account text not null);
             create table if not exists photos (id uuid primary key, owner text not null, content bytea);
+            alter table photos add column if not exists size integer;
+            create index if not exists photos_owner on photos(owner);
             """))
             await setup.ExecuteNonQueryAsync();
 
@@ -33,6 +35,7 @@ static class WardrobeApi
     public static void MapWardrobes(this WebApplication app, NpgsqlDataSource db,
                                     ClerkSessions? clerk, BlobContainerClient? container)
     {
+        var quota = MediaQuota.FromConfiguration(app.Configuration);
         var thumbnails = app.Services.GetRequiredService<PhotoThumbnails>();
         app.Use(async (ctx,next)=>{
             if (ctx.Request.Path.StartsWithSegments("/api")) {
@@ -64,13 +67,19 @@ static class WardrobeApi
                 }
                 ctx.Items["owner"] = owner;
             }
-            await next(ctx);
+            try { await next(ctx); }
+            catch (PostgresException ex) when (Unstorable(ex) && !ctx.Response.HasStarted) {
+                ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+            }
         });
         string Owner(HttpContext ctx)=>(string)ctx.Items["owner"]!;
         if (clerk != null) {
             app.MapGet("/api/auth/session", (HttpContext ctx) => Results.Ok(new { scope = Owner(ctx) }));
             app.MapPost("/api/auth/transfer", (HttpContext ctx, TransferRequest body) =>
                 DeviceTransfer.Move(db, ctx, body));
+            // The cast keeps this a route handler, so its result reaches the response.
+            app.MapDelete("/api/account", (Delegate)((HttpContext ctx) =>
+                AccountErasure.Erase(db, container, thumbnails, ctx, app.Logger)));
         }
         app.MapGet("/api/state", async (HttpContext ctx)=>{
             await using var q = db.CreateCommand("select content::text,revision from wardrobes where owner=$1");
@@ -103,16 +112,21 @@ static class WardrobeApi
             if (model) {
                 if (!GarmentModel.Valid(bytes)) return Results.BadRequest();
             } else if (ImageType(bytes) is null) return Results.BadRequest();
+            var owner = Owner(ctx);
+            bool saved;
             if (container is null) {
-                await using var q = db.CreateCommand();
-                await InsertMedia(q, id, Owner(ctx), bytes);
+                await using var connection = await db.OpenConnectionAsync();
+                saved = await quota.Insert(connection, null, id, owner, bytes, bytes.Length);
             } else {
-                await SaveBlob(db, container.GetBlobClient(id.ToString()), id, Owner(ctx), bytes, app.Logger);
+                saved = await quota.Fits(db, owner, bytes.Length) &&
+                    await SaveBlob(db, container.GetBlobClient(id.ToString()), id, owner, bytes, quota, app.Logger);
             }
-            return Results.Ok(new {id});
+            return saved ? Results.Ok(new {id}) : Results.StatusCode(StatusCodes.Status507InsufficientStorage);
         }
-        app.MapPost("/api/photos", (HttpContext ctx, Photo body) => SaveMedia(ctx, body.Image, false));
-        app.MapPost("/api/models", (HttpContext ctx, GarmentUpload body) => SaveMedia(ctx, body.Model, true));
+        app.MapPost("/api/photos", (HttpContext ctx, Photo body) => SaveMedia(ctx, body.Image, false))
+            .RequireRateLimiting(RequestLimits.Uploads);
+        app.MapPost("/api/models", (HttpContext ctx, GarmentUpload body) => SaveMedia(ctx, body.Model, true))
+            .RequireRateLimiting(RequestLimits.Uploads);
 
         async Task<IResult> ReadMedia(HttpContext ctx, Guid id, bool model)
         {
@@ -168,17 +182,9 @@ static class WardrobeApi
         _ => null
     };
 
-    static async Task InsertMedia(NpgsqlCommand q, Guid id, string owner, byte[]? content)
-    {
-        q.CommandText = "insert into photos (id,owner,content) values ($1,$2,$3)";
-        q.Parameters.AddWithValue(id);
-        q.Parameters.AddWithValue(owner);
-        q.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.Bytea, (object?)content ?? DBNull.Value);
-        if (await q.ExecuteNonQueryAsync() != 1) throw new InvalidOperationException("Media was not saved.");
-    }
-
-    static async Task SaveBlob(NpgsqlDataSource db, BlobClient blob, Guid id, string owner,
-                               byte[] bytes, ILogger logger)
+    // Returns false, leaving nothing behind, when the account has no room left.
+    static async Task<bool> SaveBlob(NpgsqlDataSource db, BlobClient blob, Guid id, string owner,
+                                     byte[] bytes, MediaQuota quota, ILogger logger)
     {
         // Create only. An unconfirmed upload may have raced an existing blob.
         // Keep the database connection free throughout the network upload.
@@ -187,28 +193,34 @@ static class WardrobeApi
         try {
             await using var connection = await db.OpenConnectionAsync();
             await using var transaction = await connection.BeginTransactionAsync();
-            await using var q = connection.CreateCommand();
-            q.Transaction = transaction;
-            await InsertMedia(q, id, owner, null);
-            committing = true;
-            await transaction.CommitAsync();
+            if (await quota.Insert(connection, transaction, id, owner, null, bytes.Length)) {
+                committing = true;
+                await transaction.CommitAsync();
+                return true;
+            }
         }
         catch when (!committing) {
-            // No COMMIT was sent. Remove only the new, acknowledged version.
-            // If COMMIT itself failed, ownership may already be durable.
-            try {
-                var version = uploaded.Value.ETag;
-                if (version == default || version == Azure.ETag.All)
-                    throw new InvalidOperationException("Missing upload version.");
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await blob.DeleteIfExistsAsync(
-                    conditions: new BlobRequestConditions { IfMatch = version },
-                    cancellationToken: cleanup.Token);
-            }
-            catch (Exception ex) {
-                logger.LogWarning("Unable to clean up an unlinked upload ({Reason})", ex.GetType().Name);
-            }
+            // No COMMIT was sent. If COMMIT itself failed, ownership may already be durable.
+            await RemoveUnlinked(blob, uploaded.Value.ETag, logger);
             throw;
+        }
+        await RemoveUnlinked(blob, uploaded.Value.ETag, logger);
+        return false;
+    }
+
+    // Remove only the new, acknowledged version of an upload that has no owner.
+    static async Task RemoveUnlinked(BlobClient blob, Azure.ETag version, ILogger logger)
+    {
+        try {
+            if (version == default || version == Azure.ETag.All)
+                throw new InvalidOperationException("Missing upload version.");
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await blob.DeleteIfExistsAsync(
+                conditions: new BlobRequestConditions { IfMatch = version },
+                cancellationToken: cleanup.Token);
+        }
+        catch (Exception ex) {
+            logger.LogWarning("Unable to clean up an unlinked upload ({Reason})", ex.GetType().Name);
         }
     }
 
@@ -244,6 +256,10 @@ static class WardrobeApi
         thumbnails.Forget(owner, id);
         return Results.NoContent();
     }
+
+    // Valid JSON that jsonb still rejects, such as an escaped NUL or half an emoji.
+    static bool Unstorable(PostgresException ex) => ex.SqlState is
+        PostgresErrorCodes.UntranslatableCharacter or PostgresErrorCodes.InvalidTextRepresentation;
 
     // Only a matching revision can overwrite a snapshot. Equal retries are safe
     // after lost responses. A stale first save cannot replace a transferred closet.

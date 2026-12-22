@@ -11,6 +11,7 @@ if (privateMode == "true") {
 
     // Keep infrastructure checks independent of application data and credentials.
     var healthOnly = builder.Build();
+    healthOnly.UseSecurityHeaders(null);
     healthOnly.Run(ctx => {
         ctx.Response.Headers.CacheControl = "no-store";
         if (ctx.Request.Method == "GET" && ctx.Request.Path.Value == "/healthz")
@@ -30,6 +31,7 @@ builder.Logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
 builder.Services.AddSingleton<PhotoWorkers>();
 builder.Services.AddSingleton<PhotoThumbnails>();
 builder.Services.AddPublicAssetCompression();
+builder.Services.AddRequestLimits();
 var app = builder.Build();
 var config = app.Configuration;
 var clerk = ClerkSessions.FromConfiguration(config);
@@ -47,22 +49,12 @@ if (config["CLERK_ENVIRONMENT"] == "production") {
         return Results.Ok(new { status = "ok" });
     });
 }
+app.UseSecurityHeaders(clerk);
 app.UsePublicAssets(webRoot);
 app.MapWardrobes(db, clerk, container);
+// After the ownership check above, which identifies the account to count against.
+app.UseRateLimiter();
 
-app.MapPost("/api/analyze", (HttpContext ctx, Photo body, PhotoWorkers workers) =>
-    workers.Analyze(body.Image, body.Mode == "auto" ? PhotoMode.Auto : PhotoMode.Single, ctx.RequestAborted));
-app.MapPost("/api/scan", (HttpContext ctx, Photo body, PhotoWorkers workers) =>
-    workers.Analyze(body.Image, body.Mode == "outfit" ? PhotoMode.Outfit : PhotoMode.FlatLay, ctx.RequestAborted));
-
-app.MapPost("/api/reconstruct", (HttpContext ctx, VideoViews views, PhotoWorkers workers) =>
-    workers.Reconstruct(views, ctx.RequestAborted));
-
-var http=new HttpClient {Timeout=TimeSpan.FromSeconds(10)};
-app.MapPost("/api/stylist", (Selection s, CancellationToken stop)=>Refine.Choose(s,http,config,stop));
-app.MapGet("/api/weather", (string city, CancellationToken stop) =>
-    ClosetWeather.Query(http, city, false, stop));
-app.MapGet("/api/forecast", (string city, CancellationToken stop) =>
-    ClosetWeather.Query(http, city, true, stop));
+app.MapAnalysis(new HttpClient { Timeout = TimeSpan.FromSeconds(10) });
 app.Run();
 record Photo(string Image, string? Mode = null);

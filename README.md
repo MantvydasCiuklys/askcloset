@@ -78,7 +78,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 
 ## Run locally
 
-Tested with Node 24, Python 3.12 and .NET 10 on Linux. Use a standard non-root user for embedded PostgreSQL.
+Tested with Node 24, Python 3.12 and .NET 10 on Linux, and with Python 3.14 on Windows 11. Use a standard non-root user for embedded PostgreSQL. On Windows replace `.venv/bin/python` with `.venv\Scripts\python.exe` in every command below.
 
 ```sh
 npm ci
@@ -89,7 +89,7 @@ npm run build
 npm start
 ```
 
-Open [the local app](http://localhost:3000). Setup downloads about 294 MiB of checksummed model files and prepares text embeddings. Run setup again if you change the vocabulary in `vision/predict.py`. The start script serves the most recent web and API builds. Use `npm run dev` to rebuild and serve after changes.
+Open [the local app](http://localhost:3000). Setup downloads about 294 MiB of checksummed model files and prepares text embeddings. Run setup again if you change the vocabulary in `vision/predict.py`. The start script rebuilds the web app or API when a source file is newer than its build. `npm run dev` always rebuilds both. Only this computer can connect. Set `FORMA_HOST=0.0.0.0` to open the app from a phone on a network you trust.
 
 For local sign-in run `npm run dev:clerk` after configuring [Clerk environments](CLERK.md). Leave all three Clerk variables unset for the original private device demo.
 
@@ -115,8 +115,11 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 - With `mode: "outfit"`, `POST /api/scan` uses `vision/worn.py` and [quantized SegFormer B2 Clothes](https://huggingface.co/Xenova/segformer_b2_clothes) via ONNX Runtime. It labels visible clothing, removes predicted face, hair and skin pixels, and groups shoes. The worker retries narrow subjects at higher effective resolution. It returns up to six PNG cutouts and their coordinates. The [upstream model card](https://huggingface.co/mattmdjaga/segformer_b2_clothes) lists the license as `other`. Review usage rights before commercial deployment.
 - With `mode: "auto"`, `POST /api/analyze` detects worn clothing and well-separated flat lays or uses the single-product path. The default single-item route remains available for manual cropping. A detected person with no identifiable clothes returns an empty selection so the user can retry or crop a garment.
 - By default `POST /api/scan` runs `vision/scan.py` on a single group photo. It estimates lighting from frame edges, isolates neighboring garments and groups matching shoes. Up to six distinct regions go through the garment classifier with shared model sessions. Each result includes crop coordinates for manual correction. The client keeps unsaved crops in memory. An unclear garment can be labeled manually.
-- Metadata is kept in device storage and PostgreSQL. The server stores selected photos and saved 3D models in PostgreSQL by default. The private device demo uses a random per-installation token. **Clearing site data before transfer loses the device key**. The optional Clerk web pilot uses a separate account per verified issuer and subject. A signed-out pilot visitor has a local demo with no private photos or cloud sync. Keep development instances private. Before public launch plan production authentication, quotas, deletion and retention.
+- Metadata is kept in device storage and PostgreSQL. The server stores selected photos and saved 3D models in PostgreSQL by default. The private device demo uses a random per-installation token. **Clearing site data before transfer loses the device key**. The optional Clerk web pilot uses a separate account per verified issuer and subject. A signed-out pilot visitor has a local demo with no private photos or cloud sync. Keep development instances private. Before public launch plan production authentication and retention.
 - Pending metadata edits are saved locally and retried on the next launch, browser reconnect or return to the native app. The warning banner also offers a manual retry. If local storage is unavailable or full, keep the app open and resolve that error first. The server still needs to be reachable for photo analysis, uploads and retrieving photos. If a local or guest wardrobe changes in two browser tabs, choose **Review changes**. You can combine compatible edits or choose which value to keep for a conflicting setting. Keep the tab open while you review. Choosing the other version discards your unsaved edits after confirmation. Account sync conflicts are handled separately.
+- Each account can keep 1,000 photos and models or 1 GB, whichever comes first. A full account can still use everything it has saved. The API also limits how often one account can analyze photos, upload, scan in 3D or ask for AI suggestions, and runs one photo analysis or 3D scan at a time per account. Excess requests get HTTP 429. The app waits and retries by itself when `Retry-After` names a few seconds. The counters are in memory, so each server instance keeps its own. The values are in `server/RequestLimits.cs`.
+- With sign-in enabled, **Profile → Delete account** permanently removes the wardrobe, photos, models and transfer record of that account from the server, clears this browser and closes the sign-in. If photo storage is unavailable, the app reports it and a retry finishes the job. Database backups are not changed.
+- Pages and API responses carry a content security policy that allows scripts only from the site itself and, with sign-in enabled, from Clerk. See `server/SecurityHeaders.cs` before adding a third-party script, frame or API.
 - City lookups send the city to [Open-Meteo](https://open-meteo.com/) for geocoding and current conditions. Manual weather works without a weather service.
 
 ## Configuration
@@ -124,11 +127,14 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 | Variable | Purpose |
 | --- | --- |
 | PORT | HTTP port, default 3000 |
+| FORMA_HOST | Address for `npm start`, default 127.0.0.1. Not used with `npm run dev:clerk` or in the container. |
+| FORMA_MEDIA_FILES | Photos and models one account can keep, default 1000. |
+| FORMA_MEDIA_MB | Megabytes of photos and models one account can keep, default 1024. |
 | CLERK_ENVIRONMENT | `development`, `test` or `production`. See [Clerk environments](CLERK.md). |
 | CLERK_PUBLISHABLE_KEY | AskCloset publishable key for the selected environment. |
 | CLERK_ALLOWED_ORIGINS | One exact origin for the current environment. Use a separate local database and origin for tests. |
 | FORMA_DB | Optional Npgsql connection string. Otherwise a private PostgreSQL cluster starts in data/pg on loopback, using PGPORT or 55321. |
-| FORMA_PYTHON | Override the default .venv/bin/python interpreter. |
+| FORMA_PYTHON | Override the interpreter from `.venv`. |
 | AZURE_STORAGE_CONNECTION_STRING | Optional Azure Blob storage for new images in the private forma-photos container. Retain the connection to read them. |
 | OPENAI_API_KEY | Optional server-only key. On generation, send garment category, color, material, style, occasion and weather to OpenAI to choose a candidate and write a tip. Photos, item names, profile and city are omitted. Without a key, or if the provider fails, local recommendations still work. |
 | FORMA_STYLIST_MODEL | Optional model override. Defaults to gpt-4.1-mini. |
@@ -136,13 +142,20 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 ## Checks
 
 ```sh
-npm run check
-npm test
-.venv/bin/python -m unittest discover -s tests -p '*_test.py' -v
+npm run verify
+```
+
+This checks types, formatting, unit tests, the API with a temporary PostgreSQL cluster and the photo worker. It takes about a minute, mostly for the photo worker, and does not touch a running app or its data. Name a check to run only that one, for example `npm run verify server`. The choices are `types`, `format`, `unit`, `server` and `vision`.
+
+`npm install` also sets up a Git hook that runs these checks before every push. The Railway build repeats the type and unit tests and stops the deployment if one fails.
+
+Export the native bundles after changing dependencies or native code:
+
+```sh
 npx expo export --platform ios --platform android --output-dir /tmp/askcloset-native
 ```
 
-For browser tests run the app first and install Python Playwright. Set `CHROMIUM` to the browser executable if it differs from /usr/bin/chromium. Tests exercise isolated desktop and mobile-width browser profiles. The camera test supplies a file to the capture input. Physical camera tests are separate.
+For browser tests run the app first and install Playwright with `.venv/bin/python -m pip install -r tests/requirements.txt`. Set `CHROMIUM` to the browser executable if it differs from /usr/bin/chromium. Tests exercise isolated desktop and mobile-width browser profiles. The camera test supplies a file to the capture input. Physical camera tests are separate.
 
 ```sh
 python3 scripts/check_browser.py

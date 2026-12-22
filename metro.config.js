@@ -2,7 +2,9 @@ const { getDefaultConfig } = require('expo/metro-config')
 const path = require('node:path')
 const config = getDefaultConfig(__dirname)
 config.resolver.blockList = new RegExp(
-  '^' + __dirname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(\\.venv|data|vision|dist|server)/',
+  '^' +
+    __dirname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+    '[\\\\/](\\.venv|data|vision|dist|server)[\\\\/]',
 )
 // The Lucide package entry initializes every icon. Keep standard package
 // resolution for native builds and dependencies with their own icon needs.

@@ -21,7 +21,7 @@ sealed class PhotoThumbnails : IDisposable
     public PhotoThumbnails(IConfiguration config, IHostApplicationLifetime lifetime, IHostEnvironment environment)
     {
         root = environment.ContentRootPath;
-        python = config["FORMA_PYTHON"] ?? Path.Combine(root, ".venv/bin/python");
+        python = LocalPython.Find(config, root);
         stopping = lifetime.ApplicationStopping;
         idle = new Timer(_ => {
             if (!serial.Wait(0)) return;

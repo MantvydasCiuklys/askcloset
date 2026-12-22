@@ -13,6 +13,7 @@ export const scanIssues = {
   subject: 'Use one unworn garment against a plain, contrasting background. Keep people out of view.',
   shape: 'The outlines didn’t line up. Keep the camera level and the whole piece in frame.',
   busy: 'Another scan is running. Wait a moment, then try these views again.',
+  limit: 'You’ve made a lot of 3D scans in the past hour. Your views stay here. Try again later.',
   network: 'Couldn’t finish the scan. Check your connection and try again.',
 }
 
@@ -84,6 +85,7 @@ export async function reconstruct(
   } catch (e) {
     if (signal.aborted) throw e
     const code = e instanceof Error ? e.message : ''
+    if (code.includes('(limit)')) return { issue: 'limit' }
     return { issue: code.includes('(429)') ? 'busy' : code.includes('(422)') ? 'framing' : 'network' }
   }
 }

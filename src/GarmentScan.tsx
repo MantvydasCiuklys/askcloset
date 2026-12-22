@@ -209,7 +209,7 @@ export function GarmentScan({ target, owned, signIn, close, back, save, shopping
     )
   }
   if (stage.step === 'problem') {
-    const retry = stage.issue === 'busy' || stage.issue === 'network'
+    const retry = stage.issue === 'busy' || stage.issue === 'limit' || stage.issue === 'network'
     if (stage.source.photoIndex !== undefined) {
       // An interrupted photo can retry just the chosen JPEG. Going back
       // reopens the same frame without a new camera request or upload.

@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
@@ -41,12 +43,13 @@ using var key = RSA.Create(2048);
 using var foreign = RSA.Create(2048);
 var jwks = new KeyHandler(key.ExportParameters(false), issuer);
 using var keys = new HttpClient(jwks);
-ClerkSessions? Settings(string? publishableKey, string? origins, string? stage = null, HttpClient? keyClient = null) {
+ClerkSessions? Settings(string? publishableKey, string? origins, string? stage = null, HttpClient? keyClient = null,
+                        TimeProvider? clock = null) {
     var config = new ConfigurationManager();
     config["CLERK_PUBLISHABLE_KEY"] = publishableKey;
     config["CLERK_ALLOWED_ORIGINS"] = origins;
     config["CLERK_ENVIRONMENT"] = stage;
-    return ClerkSessions.FromConfiguration(config, keyClient ?? keys);
+    return ClerkSessions.FromConfiguration(config, keyClient ?? keys, clock);
 }
 var clerk = Settings(pk, origin)!;
 foreach (var (badKey, badOrigin) in new (string?,string?)[] {
@@ -100,14 +103,37 @@ Check(await production.Owner(request) == null, "Production accepted a developmen
 request.Headers.Authorization = "Bearer " + Jwt("user_A", tokenIssuer: liveIssuer, party: testSite);
 Check(await production.Owner(request) == null, "Production accepted a test origin.");
 
-async Task<WebApplication> Start(ClerkSessions? sessions) {
+var keyService = new KeyHandler(key.ExportParameters(false), issuer);
+using var keyClient = new HttpClient(keyService);
+var clock = new ManualClock();
+await AccountTests.SigningKeys(Settings(pk, origin, "development", keyClient, clock)!, keyService, clock, () => {
+    var incoming = new DefaultHttpContext().Request;
+    incoming.Headers.Authorization = "Bearer " + Jwt("user_A");
+    return incoming;
+});
+var hostedPolicy = SecurityHeaders.Policy(liveIssuer);
+Check(hostedPolicy.Contains($"script-src 'self' {liveIssuer} ") && hostedPolicy.Contains($"connect-src 'self' data: blob: {liveIssuer} ") &&
+      !hostedPolicy.Contains("unsafe-eval"), "The page policy does not match the Clerk instance.");
+
+async Task<WebApplication> Start(ClerkSessions? sessions, MediaTests.Storage? storage = null,
+                                 int? files = null, Action<WebApplication>? routes = null) {
     var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = MediaTests.Root });
     builder.WebHost.UseUrls("http://127.0.0.1:0");
     builder.Logging.ClearProviders();
+    builder.Services.AddSingleton<PhotoWorkers>();
     builder.Services.AddSingleton<PhotoThumbnails>();
+    builder.Services.AddRequestLimits();
+    // A tiny allowance keeps the test independent of the real numbers.
+    builder.Services.Configure<RateLimiterOptions>(o => o.AddPolicy("costly", ctx =>
+        RateLimitPartition.GetFixedWindowLimiter((string)ctx.Items["owner"]!, _ => new FixedWindowRateLimiterOptions {
+            PermitLimit = 2, Window = TimeSpan.FromHours(1)
+        })));
+    if (files != null) builder.Configuration["FORMA_MEDIA_FILES"] = files.ToString();
     var app = builder.Build();
     await WardrobeApi.Initialize(db, sessions);
-    app.MapWardrobes(db, sessions, null);
+    app.MapWardrobes(db, sessions, storage);
+    app.UseRateLimiter();
+    routes?.Invoke(app);
     await app.StartAsync();
     return app;
 }
@@ -139,10 +165,29 @@ try {
     using var original = Client(legacy, device: other);
     await Expect(old.PutAsJsonAsync("state", Closet("cloud")), 204);
     await Expect(original.PutAsJsonAsync("state", Closet("other")), 204);
+    foreach (var text in new[] { "\\u0000", "\\ud83d" })
+        await Expect(original.PutAsync("state", new StringContent($"{{\"items\":[\"{text}\"]}}",
+            System.Text.Encoding.UTF8, "application/json")), 400);
     var file = await Expect(old.PostAsJsonAsync("photos", new { image = Convert.ToBase64String(new byte[]{255,216,255,1}) }), 200);
     var photo = "photos/" + (await file.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
     await Expect(original.GetAsync(photo), 404);
     await MediaTests.Run(db, old, original, photo);
+    HttpClient Device(WebApplication app) => Client(app, device: Guid.NewGuid().ToString());
+    var limitedStorage = new MediaTests.Storage();
+    await using (var small = await Start(null, files: 3)) await AccountTests.Quota(db, small, null, Device);
+    await using (var small = await Start(null, limitedStorage, files: 3)) await AccountTests.Quota(db, small, limitedStorage, Device);
+    await AccountTests.QuotaBytes(db);
+    using var running = new SemaphoreSlim(0);
+    var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    await using (var busy = await Start(null, routes: app => {
+        AccountTests.Routes(app);
+        app.MapPost("/api/work", async (CancellationToken stop) => {
+            running.Release();
+            await finish.Task.WaitAsync(stop);
+            return Results.Ok();
+        }).UsesPhotoWorker(RequestLimits.Photos);
+        app.MapGet("/api/costly", () => Results.Ok()).RequireRateLimiting("costly");
+    })) await AccountTests.Limits(busy, running, finish, Device);
 
     await using var app = await Start(clerk);
     await WardrobeApi.Initialize(db, clerk); // Restart and retry additive migration.
@@ -150,7 +195,11 @@ try {
     await Reject(() => WardrobeApi.Initialize(db, production));
     await Reject(() => WardrobeApi.Initialize(db, Settings("pk_test_" + Encode("different.clerk.accounts.dev$"), origin)));
     await Expect(old.GetAsync("state"), 401);
+    var accountStorage = new MediaTests.Storage();
+    await using (var blobs = await Start(clerk, accountStorage))
+        await AccountTests.Erasure(db, app, blobs, accountStorage, (target, user) => Client(target, Jwt(user)));
     using var guest = Client(app, device: device);
+    await Expect(guest.DeleteAsync("account"), 401);
     await Expect(guest.GetAsync("auth/config"), 200);
     await Expect(guest.GetAsync("state"), 401);
     await Expect(guest.GetAsync(photo), 401);
@@ -287,15 +336,19 @@ try {
 sealed class KeyHandler(RSAParameters key, string issuer) : HttpMessageHandler
 {
     public int Calls;
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
+    public HttpStatusCode Status = HttpStatusCode.OK;
+    public bool Empty;
+    public TaskCompletionSource? Gate;
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
     {
         if (request.RequestUri?.AbsoluteUri != issuer + "/.well-known/jwks.json")
             throw new Exception("Unexpected signing-key request.");
         Calls++;
+        if (Gate != null) await Gate.Task.WaitAsync(stop);
         var jwk = new { kty = "RSA", alg = "RS256", use = "sig", kid = "test",
             n = Base64UrlEncoder.Encode(key.Modulus!), e = Base64UrlEncoder.Encode(key.Exponent!) };
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
-            Content = JsonContent.Create(new { keys = new[] { jwk } })
-        });
+        return new HttpResponseMessage(Status) {
+            Content = JsonContent.Create(new { keys = Empty ? [] : new[] { jwk } })
+        };
     }
 }

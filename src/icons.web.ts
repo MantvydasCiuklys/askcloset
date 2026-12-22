@@ -177,6 +177,8 @@ export const Upload: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/upload.js').default
 export const UserRound: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/user-round.js').default
+export const UserRoundX: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/user-round-x.js').default
 export const Video: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/video.js').default
 export const Volume2: LucideIcon =

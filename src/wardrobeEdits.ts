@@ -1,0 +1,117 @@
+import { applyImport } from './basicPhotos.ts'
+import { upsertEntry, type ShoppingEntry } from './journal.ts'
+import {
+  isPersonal,
+  keyFor,
+  makeLook,
+  partOf,
+  removePieces,
+  type Data,
+  type Look,
+  type Piece,
+} from './stylist.ts'
+
+export function setLaundry(data: Data, ids: string[], laundry: boolean): Data {
+  const changed = new Set(ids)
+  const update = (p: Piece) => (changed.has(p.id) ? { ...p, laundry } : p)
+  return {
+    ...data,
+    items: data.items.map(update),
+    shopping: data.shopping?.map((e) =>
+      changed.has(e.piece.id) ? { ...e, piece: update(e.piece) } : e,
+    ),
+  }
+}
+
+export function toggleSaved(data: Data, look: Look) {
+  const saved = data.saved.filter((s) => keyFor(s) !== keyFor(look))
+  const added = saved.length === data.saved.length
+  return { next: { ...data, saved: added ? [look, ...saved] : saved }, added }
+}
+
+// Giving the same rating twice takes it back.
+export function rateLook(data: Data, look: Look, n: number) {
+  const key = keyFor(look)
+  const ratings = { ...data.ratings }
+  if (ratings[key] === n) delete ratings[key]
+  else ratings[key] = n
+  return { next: { ...data, ratings }, rated: !!ratings[key] }
+}
+
+export function clearPlan(data: Data, date: string): Data {
+  const plan = { ...data.plan }
+  delete plan[date]
+  return { ...data, plan }
+}
+
+export function importPieces(data: Data, pieces: Piece[]) {
+  const { items, added } = applyImport(data.items, pieces)
+  // A basic may also be a purchase. Replacing its illustration must update
+  // shopping history with the same photo and preserve the original price.
+  const replacements = new Map(pieces.map((p) => [p.id, p]))
+  const next: Data = {
+    ...data,
+    items,
+    shopping: data.shopping?.map((e) => {
+      const piece = replacements.get(e.piece.id)
+      return piece && e.status === 'bought' ? { ...e, piece } : e
+    }),
+  }
+  return { next, added }
+}
+
+export function importSummary(added: number, total: number) {
+  return added < total
+    ? (added ? added + ' added · ' : '') + (total - added) + ' updated'
+    : total === 1
+      ? 'Added to wardrobe'
+      : total + ' pieces added to wardrobe'
+}
+
+export function savePiece(data: Data, p: Piece, purchase?: ShoppingEntry) {
+  const entries = data.shopping ?? []
+  const exists = data.items.some((x) => x.id === p.id)
+  const items = exists ? data.items.map((x) => (x.id === p.id ? p : x)) : [p, ...data.items]
+  // The shopping check has already revalidated the chosen look against the
+  // current closet. Keep its exact IDs, including pieces in the laundry.
+  // Saved indicates availability separately from ownership.
+  const picked = purchase?.look
+  const pieces = picked && partOf(items, picked)
+  const boughtLook =
+    picked && pieces && pieces.length === picked.ids.length && pieces.every(isPersonal)
+      ? { ...makeLook(pieces, picked.occasion), title: p.name }
+      : undefined
+  const next: Data = {
+    ...data,
+    items,
+    saved: boughtLook
+      ? [boughtLook, ...data.saved.filter((s) => keyFor(s) !== keyFor(boughtLook))]
+      : data.saved,
+    shopping: purchase
+      ? upsertEntry(entries, purchase)
+      : entries.map((e) => (e.piece.id === p.id ? { ...e, piece: p } : e)),
+  }
+  return { next, exists, boughtLook }
+}
+
+export function forgetPieces(data: Data, ids: string[]): Data {
+  const entries = data.shopping ?? []
+  return {
+    ...removePieces(data, ids),
+    shopping: entries.filter((e) => !ids.includes(e.piece.id)),
+  }
+}
+
+export function droppedEntries(entries: ShoppingEntry[], shopping: ShoppingEntry[]) {
+  const current = new Set(shopping.map((entry) => entry.piece.id))
+  return entries.filter((e) => !current.has(e.piece.id))
+}
+
+// Entries whose piece another tab removed, or gave a different photo or 3D view.
+export function staleEntries(entries: ShoppingEntry[], next: Data) {
+  const latest = new Map(next.shopping?.map(({ piece }) => [piece.id, piece]))
+  return entries.filter(({ piece }) => {
+    const updated = latest.get(piece.id)
+    return !updated || updated.photo !== piece.photo || updated.modelId !== piece.modelId
+  })
+}

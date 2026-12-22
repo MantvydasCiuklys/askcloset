@@ -68,7 +68,7 @@ def run(browser, width, height):
         button(name).click()
 
     def stopped():
-        page.wait_for_function("fakeCamera.tracks.every(t => t.readyState === 'ended')")
+        page.wait_for_function("() => fakeCamera.tracks.every(t => t.readyState === 'ended')")
 
     def snapshot(name):
         if os.getenv("CAPTURE_DIR"):

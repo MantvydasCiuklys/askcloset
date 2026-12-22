@@ -9,25 +9,23 @@ using Microsoft.IdentityModel.Tokens;
 // Never follow an issuer or key URL supplied by an incoming token.
 sealed class ClerkSessions
 {
-    readonly HttpClient http;
     readonly JsonWebTokenHandler tokens = new() { MaximumTokenSizeInBytes = 16_384 };
-    readonly SemaphoreSlim refresh = new(1, 1);
-    DateTimeOffset fetchedAt;
-    SecurityKey[] keys = [];
+    readonly SigningKeys keys;
     public string PublishableKey { get; }
     public string Issuer { get; }
     public HashSet<string> Origins { get; }
 
-    public static ClerkSessions? FromConfiguration(IConfiguration config, HttpClient? client = null)
+    public static ClerkSessions? FromConfiguration(IConfiguration config, HttpClient? client = null,
+                                                   TimeProvider? clock = null)
     {
         var key = config["CLERK_PUBLISHABLE_KEY"];
         var origins = config["CLERK_ALLOWED_ORIGINS"];
         var stage = config["CLERK_ENVIRONMENT"];
         if (stage is null && key is null && origins is null) return null;
-        return new ClerkSessions(key ?? "", origins ?? "", stage, client);
+        return new ClerkSessions(key ?? "", origins ?? "", stage, client, clock ?? TimeProvider.System);
     }
 
-    ClerkSessions(string key, string origins, string? stage, HttpClient? client)
+    ClerkSessions(string key, string origins, string? stage, HttpClient? client, TimeProvider clock)
     {
         Origins = origins.Split(',', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
         if (Origins.Count != 1 || (stage != null && !Origins.Contains(origins)))
@@ -57,26 +55,10 @@ sealed class ClerkSessions
             throw new InvalidOperationException("Invalid Clerk domain.");
         Issuer = "https://" + host[..^1];
         PublishableKey = key;
-        http = client ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
+        var http = client ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
             Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 256 * 1024
         };
-    }
-
-    async Task<SecurityKey?> KeyFor(string id, CancellationToken stop)
-    {
-        await refresh.WaitAsync(stop);
-        try {
-            var age = DateTimeOffset.UtcNow - fetchedAt;
-            if (age >= TimeSpan.FromMinutes(10) ||
-                (age >= TimeSpan.FromSeconds(30) && !keys.Any(k => k.KeyId == id))) {
-                var raw = await http.GetStringAsync(Issuer + "/.well-known/jwks.json", stop);
-                keys = new JsonWebKeySet(raw).Keys
-                    .Where(k => k.Kty == "RSA" && (k.Use is null or "sig") && (k.Alg is null or "RS256"))
-                    .Cast<SecurityKey>().ToArray();
-                fetchedAt = DateTimeOffset.UtcNow;
-            }
-            return keys.FirstOrDefault(k => k.KeyId == id);
-        } finally { refresh.Release(); }
+        keys = new SigningKeys(http, Issuer + "/.well-known/jwks.json", clock);
     }
 
     public async Task<string?> Owner(HttpRequest request)
@@ -88,7 +70,7 @@ sealed class ClerkSessions
             var jwt = tokens.ReadJsonWebToken(encoded);
             if (jwt.Alg != SecurityAlgorithms.RsaSha256 || string.IsNullOrEmpty(jwt.Kid) ||
                 jwt.Issuer != Issuer || jwt.IsEncrypted) return null;
-            var key = await KeyFor(jwt.Kid, request.HttpContext.RequestAborted);
+            var key = await keys.Find(jwt.Kid, request.HttpContext.RequestAborted);
             if (key is null) return null;
             var result = await tokens.ValidateTokenAsync(jwt, new TokenValidationParameters {
                 ValidateIssuer = true, ValidIssuer = Issuer,

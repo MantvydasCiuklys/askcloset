@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the local checks before code leaves this computer.
+# Installed by npm install. See scripts/verify.mjs.
+exec npm run --silent verify

@@ -1,134 +1,51 @@
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Platform,
-  AppState,
-  Linking,
-  View,
-  ScrollView,
-  ActivityIndicator,
-  useWindowDimensions,
-} from 'react-native'
+import { ActivityIndicator, Platform, ScrollView, View, useWindowDimensions } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { fonts } from './typefaces'
 import { Brand } from './Brand'
 import type { Account } from './account'
-import { ChevronRight, Plus, Shirt, Trash2, WashingMachine } from 'lucide-react-native'
-import {
-  Tap,
-  T,
-  Photo,
-  Action,
-  Sheet,
-  row,
-  spread,
-  center,
-  ink,
-  muted,
-  accent,
-  tile,
-  paper,
-  lilac,
-} from './ui'
-import {
-  Data,
-  type Category,
-  isPersonal,
-  Piece,
-  Style,
-  Look,
-  keyFor,
-  localDate,
-  makeLook,
-  recommend,
-  partOf,
-  removePieces,
-  stylingItems,
-  wardrobeGap,
-} from './stylist'
-import {
-  load,
-  prepareAccount,
-  previousDevice,
-  transferDevice,
-  persist,
-  retrySync,
-  hasVolatileEdits,
-  hasPendingSync,
-  SaveError,
-  forecastAt,
-  refine,
-} from './service'
-import { DailyCard } from './Outfit'
-import { LookDetails } from './LookDetails'
-import { FinishLook } from './FinishLook'
+import { Action, Sheet, T, accent, center, muted, paper } from './ui'
+import { isPersonal, type Data } from './stylist'
+import { forecastAt, hasVolatileEdits, load, prepareAccount, previousDevice } from './service'
 import { LaundrySheet } from './WardrobeGrid'
-import { outfitSignature } from './dailyRanking'
-import { Clothes, Saved, Empty } from './Collection'
-import { acceptSuggestions } from './planChanges'
-import { completeOutfit } from './outfitBase'
-import { PlanOutfit } from './PlanOutfit'
-import { dayLabel as labelForDay } from './planDates'
-import { replacements, swapPiece } from './lookSwap'
 import { WeekPlanner } from './WeekPlanner'
-import { prunePacking, rememberTrip } from './packing'
 import { ItemDetails } from './ItemDetails'
-import { WearHistory } from './WearHistory'
-import { wearOf, wasWorn, updateWears } from './wear'
 import { NoticeBar, useNotice } from './Notice'
 import { StillCamera } from './stillCamera'
 import { usePickerRecovery } from './usePickerRecovery'
-import { WardrobeStart } from './WardrobeStart'
-import type { BasicChoice } from './basics'
 import { Basics } from './BasicsPicker'
-import { applyImport } from './basicPhotos'
-import { Editor } from './Forms'
 import { Profile } from './Profile'
 import { GarmentScan } from './GarmentScan'
 import { GuestChecks } from './GuestChecks'
-import { GuestImport } from './GuestImport'
 import { ModelPreview } from './ModelPreview'
-
-import { TodayHeader, useClock, useWeatherUpdate } from './TodayHeader'
 import { WeatherForm } from './WeatherForm'
 import { Shopping } from './Shopping'
-import { shoppingHome, forgetChecks, personalChecks, resumeSaved, type Session } from './checks'
-import { Journal, RecordSheet } from './ShoppingLog'
-import { sharedProductLink, upsertEntry, type ShoppingEntry } from './journal'
-import { examples } from './purchase'
-import { startPage } from './startPage'
-
-import { Header, TabBar, type Tab } from './Navigation'
+import { shoppingHome } from './checks'
+import { RecordSheet } from './ShoppingLog'
+import { upsertEntry } from './journal'
+import { Header, TabBar } from './Navigation'
 import { JumpLinks } from './JumpLinks'
-import { removedMedia } from './removedMedia'
 import { TabReviewSheet } from './TabReviewSheet'
-import { AccountCopy, usePageExitWarning } from './SaveRecovery'
+import { AccountCopy } from './SaveRecovery'
 import { useFieldVisibility } from './useFieldVisibility'
-
-type ModalName =
-  | 'look'
-  | 'plan'
-  | 'laundry'
-  | 'profile'
-  | 'accountCopy'
-  | 'tabReview'
-  | 'item'
-  | 'purchase'
-  | 'weather'
-  | 'edit'
-  | 'delete'
-  | 'swap'
-  | 'add'
-  | 'single'
-  | 'scan'
-  | 'outfitScan'
-  | 'list'
-  | 'basics'
-  | 'replace'
-  | 'video'
-  | 'attach3d'
-  | 'view3d'
+import { Transfer } from './Transfer'
+import { usePageState } from './usePageState'
+import { useSaving } from './useSaving'
+import { useStyling } from './useStyling'
+import { useLaunch } from './useLaunch'
+import { useTodayUpdate } from './useTodayUpdate'
+import { pageActions } from './pageActions'
+import { saveActions, type HomeState } from './saveActions'
+import { outfitActions } from './outfitActions'
+import { itemActions } from './itemActions'
+import { SaveIssueBanner } from './SaveIssueBanner'
+import { TodayPage } from './TodayPage'
+import { WardrobePage } from './WardrobePage'
+import { SavedPage } from './SavedPage'
+import { LookSheet, PlanSheet, SwapSheet } from './OutfitSheets'
+import { EditorSheet, RemoveItemSheet, isEditorMode } from './ItemSheets'
 
 export default function App() {
   useFieldVisibility()
@@ -206,96 +123,17 @@ export default function App() {
   )
 }
 
-function Transfer({
-  account,
-  device,
-  proceed,
-}: {
-  account: Extract<Account, { kind: 'member' }>
-  device: string
-  proceed: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  async function move() {
-    setBusy(true)
-    try {
-      await transferDevice(device)
-      proceed()
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Could not move your wardrobe. Try again.')
-      setBusy(false)
-    }
-  }
-  return (
-    <ScrollView contentContainerStyle={[center, { flexGrow: 1, backgroundColor: paper, padding: 24 }]}>
-      <View style={{ maxWidth: 440, width: '100%', gap: 18 }}>
-        <Brand width={174} />
-        <T f="h" size={29}>
-          Move your previous wardrobe?
-        </T>
-        <T style={{ lineHeight: 23 }}>
-          You’re signed in as <T f="s">{account.label}</T>. This browser has a wardrobe key from before
-          sign-in.
-        </T>
-        <T color={muted} style={{ lineHeight: 22 }}>
-          Only move it if it belongs to you. This transfers the wardrobe, saved photos and pending edits
-          to this account only. The old device key will stop working. An existing account wardrobe cannot
-          be replaced.
-        </T>
-        {problem ? <T color="#923050">{problem}</T> : null}
-        <Action
-          label={busy ? 'Moving wardrobe…' : 'Move my wardrobe and photos'}
-          disabled={busy}
-          on={move}
-        />
-        <Action label="Skip for now" secondary disabled={busy} on={proceed} />
-        <Action
-          label="Sign out"
-          secondary
-          disabled={busy}
-          on={() => void account.signOut().catch(() => setProblem('Could not sign out. Try again.'))}
-        />
-      </View>
-    </ScrollView>
-  )
-}
-
 function Home({ initial, account }: { initial: Data; account: Account }) {
   const [data, setData] = useState(initial)
-  const [style, setStyle] = useState<Style>(data.preference)
-  const [pin, setPin] = useState<string>()
-  const [kept, setKept] = useState<string[]>([])
-  const stylingRequest = useRef(0)
-  const [looks, setLooks] = useState<Look[]>(() => recommend(data, style, undefined, 0))
-  const [index, setIndex] = useState(0)
-  const [tab, setTab] = useState<Tab>('Shopping')
-  const [browseSamples, setBrowseSamples] = useState(false)
-  const [session, setSession] = useState<Session>({ index: 0 })
-  const [savedPage, setSavedPage] = useState<'Outfits' | 'Shopping' | 'Worn'>('Outfits')
-  const [historyFilter, filterHistory] = useState<string>()
-  const entries = data.shopping ?? []
-  const [modal, open] = useState<ModalName>()
-  const [item, select] = useState<Piece>()
-  const [itemFromLook, setItemFromLook] = useState(false)
-  const purchase = item && entries.find((e) => e.status === 'bought' && e.piece.id === item.id)
-  const [detail, setDetail] = useState<Look>()
-  const [editingDay, editDay] = useState<{ day: string; original: Look }>()
-  const [picking, pickFor] = useState<string>()
-  const [plannerDate, focusDate] = useState<string>()
-  const { notice, notify, clearNotice } = useNotice(
+  const page = usePageState()
+  const { tab, session, setSession, modal, open, close, add, pickBasics, item, detail } = page
+  const notices = useNotice(
     tab === 'Shopping'
       ? (session.check?.piece.id ?? (session.example ? 'example-' + session.index : 'shopping'))
       : tab,
   )
-  const [issue, setIssue] = useState<SaveError['kind'] | 'retrying'>()
-  const safeExit = usePageExitWarning(
-    issue === 'tab' || issue === 'local' || (issue === 'retrying' && hasVolatileEdits()),
-  )
-  const saveAttempt = useRef(0)
-  const [generating, setGenerating] = useState(false)
+  const { notice, notify, clearNotice } = notices
   const scroller = useRef<ScrollView>(null)
-  const round = useRef(0)
   const { width: w, height: screenHeight } = useWindowDimensions()
   const mobile = w < 940,
     small = w < 600
@@ -306,129 +144,22 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
     paddingHorizontal: side,
     alignSelf: 'center' as const,
   }
-  const look = looks[index]
-  const current = detail ?? look
-  const planned = detail ? editingDay : undefined
+  const guest = account.kind === 'demo'
+  const entries = data.shopping ?? []
+  const purchase = item && entries.find((e) => e.status === 'bought' && e.piece.id === item.id)
   const personal = data.items.filter(isPersonal)
   const samples = data.items.filter((p) => !isPersonal(p))
-  const viewingSamples = !!samples.length && (browseSamples || !personal.length)
-  const collection = viewingSamples ? samples : personal
-  const todayItems = stylingItems(data.items, pin ?? look?.ids[0])
-  const todaySamples = !!todayItems.length && !isPersonal(todayItems[0])
-  const gap = todaySamples ? undefined : wardrobeGap(todayItems, pin ? [pin, ...kept] : kept)
-  const hint = gap?.hint
-  const washed = todayItems.some((p) => p.laundry)
-  const reviewLaundry = () => open('laundry')
-  const swapPool = modal === 'swap' && item && current ? replacements(data.items, current, item) : []
-  const close = () => open(undefined)
-  async function store(next: Data, retry = false, removedPhotos: string[] = []) {
-    const current = ++saveAttempt.current
-    try {
-      if (retry) {
-        setIssue('retrying')
-        await retrySync(next)
-      } else {
-        await persist(next, removedPhotos)
-      }
-      if (current === saveAttempt.current) setIssue(undefined)
-      return current === saveAttempt.current && !hasPendingSync()
-    } catch (error) {
-      if (current === saveAttempt.current) {
-        const problem = error instanceof SaveError ? error.kind : 'local'
-        setIssue(problem)
-        if (problem === 'tab') {
-          clearNotice()
-          scroller.current?.scrollTo({ y: 0, animated: false })
-        }
-      }
-      return false
-    }
-  }
-  useEffect(() => {
-    if (hasPendingSync()) void store(initial, true)
-  }, [initial])
-  useEffect(() => {
-    if (issue !== 'sync' && issue !== 'cleanup') return
-    const reconnect = () => {
-      void store(data, true)
-    }
-    if (Platform.OS === 'web') {
-      window.addEventListener('online', reconnect)
-      return () => window.removeEventListener('online', reconnect)
-    }
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') reconnect()
-    })
-    return () => sub.remove()
-  }, [issue, data])
-  function adoptTabChanges(next: Data, combined: boolean) {
-    const latest = new Map(next.shopping?.map(({ piece }) => [piece.id, piece]))
-    const stale = entries.filter(({ piece }) => {
-      const updated = latest.get(piece.id)
-      return !updated || updated.photo !== piece.photo || updated.modelId !== piece.modelId
-    })
-    // Keep live store checks. Old receipts may now refer to removed photos.
-    setSession((s) =>
-      forgetChecks(
-        s,
-        stale.map(({ piece }) => piece.id),
-      ),
-    )
-    pickFor(undefined)
-    editDay(undefined)
-    filterHistory(undefined)
-    select(undefined)
-    clearNotice()
-    setData(next)
-    refresh(next, next.preference, undefined, [])
-    setIssue(undefined)
-    void store(next, true)
-    notify(combined ? 'Wardrobe changes saved' : 'Using the saved wardrobe')
-  }
-  function change(next: Data) {
-    next = prunePacking(next, data)
-    // A later edit invalidates the previous undo action.
-    clearNotice()
-    setData(next)
-    void store(next, false, removedMedia(data, next))
-  }
-  function reversible(next: Data, text: string, restyle = false) {
-    change(next)
-    if (restyle) {
-      const currentPin = next.items.find((p) => p.id === pin && !p.laundry)
-      refresh(next, style, currentPin?.id)
-    }
-    const version = saveAttempt.current
-    notify(text, () => {
-      if (version !== saveAttempt.current) return clearNotice()
-      change(data)
-      if (restyle) refresh(data, style, pin)
-      notify('Change undone')
-    })
-  }
-  function changeLaundry(ids: string[], laundry: boolean) {
-    const changed = new Set(ids)
-    const update = (p: Piece) => (changed.has(p.id) ? { ...p, laundry } : p)
-    const next = {
-      ...data,
-      items: data.items.map(update),
-      shopping: data.shopping?.map((e) =>
-        changed.has(e.piece.id) ? { ...e, piece: update(e.piece) } : e,
-      ),
-    }
-    const noun = changed.size === 1 ? '1 item' : changed.size + ' items'
-    reversible(next, noun + (laundry ? ' in the laundry' : ' ready to wear'), true)
-  }
-  function go(t: Tab, target?: string) {
-    cancelStyling()
-    pickFor(t === 'Today' ? target : undefined)
-    focusDate(t === 'Planner' ? target : undefined)
-    editDay(undefined)
-    close()
-    setTab(t)
-    setDetail(undefined)
-    scroller.current?.scrollTo({ y: 0, animated: false })
-  }
+  const saving = useSaving({ initial, data, clearNotice, scroller })
+  const { issue, store } = saving
+  const styling = useStyling({ data, page, mobile, scroller, notify })
+  const { style, todayItems, refresh } = styling
+  const current = detail ?? styling.look
+  const home: HomeState = { data, page, styling, saving, notices }
+  const navigate = pageActions(page, styling.cancelStyling, scroller)
+  const { go, inspect } = navigate
+  const saves = saveActions(home, setData)
+  const outfits = outfitActions(home, saves, go)
+  const items = itemActions({ home, saves, navigate, scroller, screenHeight })
   const recovery = usePickerRecovery(!!modal || !!session.shared, (mode) => {
     if (mode === 'shopping') go('Shopping')
     else
@@ -442,300 +173,17 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               : 'add',
       )
   })
-  useEffect(() => {
-    function receive(query: string) {
-      const shared = sharedProductLink(query)
-      if (!shared) return
-      setSession((prev) => ({ ...prev, shared }))
-      go('Shopping')
-    }
-    if (Platform.OS === 'web') {
-      const launch = startPage(window.location.search, initial)
-      if (launch) {
-        if ('basics' in launch) pickBasics()
-        else setSession(launch.session)
-        window.history.replaceState(window.history.state, '', window.location.pathname)
-      }
-      return
-    }
-    const handle = ({ url }: { url: string }) => {
-      if (url.startsWith('askcloset://check?')) receive(url.slice(url.indexOf('?')))
-    }
-    Linking.getInitialURL()
-      .then((url) => {
-        if (url) handle({ url })
-      })
-      .catch(() => {})
-    const sub = Linking.addEventListener('url', handle)
-    return () => sub.remove()
-  }, [])
-  // A slow response may refer to a different outfit, a previous selection
-  // or a wardrobe the shopper has since edited.
-  function cancelStyling() {
-    stylingRequest.current++
-    setGenerating(false)
-  }
-  function refresh(d: Data, sty: Style, id: string | undefined, keep = kept) {
-    cancelStyling()
-    round.current = 0
-    const available = stylingItems(d.items, id ?? keep[0])
-    let valid = keep.filter((key) => available.some((p) => p.id === key && !p.laundry))
-    let choices = recommend(d, sty, id, 0, undefined, valid)
-    // An edit can change a garment's category, making a pair impossible.
-    if (!choices.length && valid.length) {
-      valid = []
-      choices = recommend(d, sty, id, 0)
-    }
-    setKept(valid)
-    setLooks(choices)
-    setStyle(sty)
-    setPin(id)
-    setIndex(0)
-    setDetail(undefined)
-    close()
-  }
-  function alternatives(choices: Look[], fixed: string | undefined, keep: string[]) {
-    const required = new Set(fixed ? [fixed, ...keep] : keep)
-    const signature = (l: Look) => outfitSignature(partOf(data.items, l), required)
-    const current = signature(look)
-    return choices.filter((l) => signature(l) !== current)
-  }
-  function choosePieces(next: string[], fixed: string | undefined) {
-    if (!look) return
-    cancelStyling()
-    const choices = recommend(data, style, fixed, 0, undefined, next)
-    if (!choices.length) return notify('Try a different combination of pieces.')
-    round.current = 0
-    setKept(next)
-    setPin(fixed)
-    // Keep the current outfit on screen while the user picks more pieces.
-    // Releasing the last sample pin restores their own wardrobe.
-    if (todaySamples && personal.length && !fixed && !next.length) {
-      setLooks(choices)
-      setIndex(0)
-    } else {
-      const other = alternatives(choices, fixed, next).slice(0, 4)
-      const currentIndex = Math.min(index, other.length)
-      other.splice(currentIndex, 0, look)
-      setLooks(other)
-      setIndex(currentIndex)
-    }
-  }
-  async function generate() {
-    if (!look || generating) return
-    const request = ++stylingRequest.current
-    const options = recommend(data, style, pin, ++round.current, undefined, kept)
-    const choices = alternatives(options, pin, kept)
-    if (!choices.length)
-      return notify(
-        kept.length || pin
-          ? 'Try unlocking a piece for more options.'
-          : 'Add more pieces to unlock new combinations',
-      )
-    setGenerating(true)
-    const picks = await refine(data, style, choices).catch(() => choices)
-    if (stylingRequest.current !== request) return
-    setGenerating(false)
-    setLooks(data.ratings[keyFor(look)] < 0 ? picks : [...picks.slice(0, 4), look])
-    setIndex(0)
-    if (mobile) scroller.current?.scrollTo({ y: 0, animated: true })
-  }
-  const now = useClock()
-  const day = localDate(now)
-  const displayedDay = useRef(day)
-  const latestWeather = useWeatherUpdate(data.weather, now, account.kind !== 'demo' && tab === 'Today')
-  useEffect(() => {
-    // Never dismiss an editor or invalidate an Undo just because time passed.
-    if (modal || notice || generating || issue || tab !== 'Today') return
-    const weather = latestWeather?.updated
-    const newDay = displayedDay.current !== day
-    if (newDay) displayedDay.current = day
-    if (!weather && !newDay) return
-    const next = weather ? { ...data, weather } : data
-    if (weather) change(next)
-    if (
-      newDay ||
-      (weather && (weather.temp !== data.weather.temp || weather.condition !== data.weather.condition))
-    )
-      refresh(next, style, pin)
-  }, [tab, data, style, pin, day, kept, latestWeather, modal, notice, generating, issue])
-  function toggle(l: Look) {
-    const saved = data.saved.filter((s) => keyFor(s) !== keyFor(l))
-    const add = saved.length === data.saved.length
-    reversible(
-      { ...data, saved: add ? [l, ...saved] : saved },
-      add ? 'Outfit saved' : 'Removed from saved',
-    )
-    if (add) setSavedPage('Outfits')
-  }
-  function rate(n: number) {
-    cancelStyling()
-    const key = keyFor(look),
-      ratings = { ...data.ratings }
-    if (ratings[key] === n) delete ratings[key]
-    else ratings[key] = n
-    change({ ...data, ratings })
-    notify(ratings[key] ? 'Your next picks will reflect this' : 'Feedback removed')
-  }
-  function wearToday(look: Look) {
-    cancelStyling()
-    const row = wearOf(look, localDate())
-    const removing = wasWorn(data, row)
-    const pieces = partOf(data.items, look)
-    if (
-      !removing &&
-      (pieces.length !== look.ids.length || pieces.some((p) => !isPersonal(p) || p.laundry))
-    )
-      return
-    close()
-    reversible(
-      updateWears(data, row, removing),
-      removing ? 'Removed from wear history' : 'Logged in Saved · Worn',
-    )
-  }
-  function inspect(p: Piece) {
-    // LookDetails asks before discarding an unsaved plan swap. Return to the
-    // saved version after inspection so closing the item cannot restore a discarded swap.
-    setItemFromLook(modal === 'look')
-    if (modal === 'look' && planned) setDetail(planned.original)
-    select(p)
-    open('item')
-  }
-  function inspectPlan(look: Look, day: string) {
-    editDay({ day, original: look })
-    setDetail(look)
-    open('look')
-  }
-  function confirmPlan(target: string, outfit: Look) {
-    reversible(
-      { ...data, plan: { ...data.plan, [target]: outfit } },
-      'Planned for ' + labelForDay(target),
-    )
-    if (picking) go('Planner', target)
-    else close()
-  }
-  function inspectLook(l: Look) {
-    editDay(undefined)
-    setDetail(l)
-    open('look')
-  }
-  function updateShopping(shopping: ShoppingEntry[]) {
-    const currentEntries = new Map(shopping.map((entry) => [entry.piece.id, entry.piece]))
-    const removed = entries.filter((e) => !currentEntries.has(e.piece.id))
-    if (removed.length)
-      setSession((s) =>
-        forgetChecks(
-          s,
-          removed.map((e) => e.piece.id),
-        ),
-      )
-    change({ ...data, shopping })
-  }
-  function reopen(entry: ShoppingEntry) {
-    const index = examples.findIndex((p) => p.id === entry.piece.id)
-    if (index < 0 && !isPersonal(entry.piece)) return notify('Photo unavailable')
-    setSession((s) => resumeSaved(s, entry, index))
-    go('Shopping')
-  }
-  function bringGuest(next: Data, summary: string, stay = false) {
-    reversible(next, summary, true)
-    const added = next.items.length > data.items.length
-    if (added) {
-      setBrowseSamples(false)
-      setSession(personalChecks)
-    } else setSavedPage(next.saved.length > data.saved.length ? 'Outfits' : 'Shopping')
-    if (stay) open('profile')
-    else go(added ? 'Wardrobe' : 'Saved')
-  }
-  function addBatch(pieces: Piece[]) {
-    const { items, added } = applyImport(data.items, pieces)
-    // A basic may also be a purchase. Replacing its illustration must update
-    // shopping history with the same photo and preserve the original price.
-    const replacements = new Map(pieces.map((p) => [p.id, p]))
-    const next = {
-      ...data,
-      items,
-      shopping: data.shopping?.map((e) => {
-        const piece = replacements.get(e.piece.id)
-        return piece && e.status === 'bought' ? { ...e, piece } : e
-      }),
-    }
-    change(next)
-    setBrowseSamples(false)
-    refresh(next, style, personal.some((p) => p.id === pin) ? pin : undefined, todaySamples ? [] : kept)
-    setSession(personalChecks)
-    if ((tab === 'Shopping' && session.check) || (tab === 'Planner' && screenHeight < 640)) {
-      // Show the updated outfit or next missing piece immediately. A toast
-      // can cover the next action on compact screens.
-      scroller.current?.scrollTo({ y: 0, animated: false })
-      return
-    }
-    if (added && tab === 'Wardrobe') scroller.current?.scrollTo({ y: 0, animated: false })
-    notify(
-      added < pieces.length
-        ? (added ? added + ' added · ' : '') + (pieces.length - added) + ' updated'
-        : pieces.length === 1
-          ? 'Added to wardrobe'
-          : pieces.length + ' pieces added to wardrobe',
-    )
-  }
-  function editItem(p: Piece, purchase?: ShoppingEntry) {
-    const exists = data.items.some((x) => x.id === p.id)
-    const items = exists ? data.items.map((x) => (x.id === p.id ? p : x)) : [p, ...data.items]
-    // The shopping check has already revalidated the chosen look against the
-    // current closet. Keep its exact IDs, including pieces in the laundry.
-    // Saved indicates availability separately from ownership.
-    const picked = purchase?.look
-    const pieces = picked && partOf(items, picked)
-    const boughtLook =
-      picked && pieces && pieces.length === picked.ids.length && pieces.every(isPersonal)
-        ? { ...makeLook(pieces, picked.occasion), title: p.name }
-        : undefined
-    const next = {
-      ...data,
-      items,
-      saved: boughtLook
-        ? [boughtLook, ...data.saved.filter((s) => keyFor(s) !== keyFor(boughtLook))]
-        : data.saved,
-      shopping: purchase
-        ? upsertEntry(entries, purchase)
-        : entries.map((e) => (e.piece.id === p.id ? { ...e, piece: p } : e)),
-    }
-    change(next)
-    if (!exists) setBrowseSamples(false)
-    refresh(
-      next,
-      style,
-      (p.laundry && pin === p.id) || (!exists && !personal.some((x) => x.id === pin)) ? undefined : pin,
-      !exists && todaySamples ? [] : kept,
-    )
-    if (boughtLook) setSavedPage('Outfits')
-    if (!exists && !purchase) {
-      setSession(personalChecks)
-      if (tab === 'Shopping' && session.check) {
-        scroller.current?.scrollTo({ y: 0, animated: false })
-        return
-      }
-    }
-    notify(exists ? 'Item updated' : boughtLook ? 'Item added and outfit saved' : 'Added to wardrobe')
-    if (!exists && (purchase || !session.check || tab !== 'Shopping')) inspect(p)
-  }
-  function remove(ids: string[]) {
-    setSession((s) => forgetChecks(s, ids))
-    const next = removePieces(data, ids)
-    next.shopping = entries.filter((e) => !ids.includes(e.piece.id))
-    change(next)
-    refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
-    notify(ids.length === 1 ? 'Item removed' : 'Sample wardrobe cleared')
-  }
-  const add = () => open('add')
-  const [basicsCategory, suggestCategory] = useState<Category>()
-  const [basicChoices, seedBasics] = useState<BasicChoice[]>([])
-  function pickBasics(category?: Category, choices: BasicChoice[] = []) {
-    seedBasics(choices)
-    suggestCategory(typeof category === 'string' ? category : undefined)
-    open('basics')
-  }
+  useLaunch(initial, page, go)
+  const { now, day, latestWeather } = useTodayUpdate({
+    ...styling,
+    data,
+    guest,
+    tab,
+    modal,
+    notice,
+    issue,
+    change: saves.change,
+  })
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
       <JumpLinks tab={tab} />
@@ -785,418 +233,102 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           ]}
         >
           {issue && (
-            <View
-              accessibilityLiveRegion="polite"
-              style={[
-                !((issue === 'conflict' || issue === 'tab') && small) && row,
-                { gap: 12, backgroundColor: '#fff5e4', borderRadius: 13, marginBottom: 15, padding: 14 },
-              ]}
-            >
-              <T size={14} color="#714712" style={{ flexGrow: 1, flexShrink: 1, lineHeight: 20 }}>
-                {issue === 'tab'
-                  ? 'Another tab changed this wardrobe. Review both versions to save your edits.'
-                  : issue === 'local'
-                    ? 'Couldn’t save changes on this device. Check available storage before closing the app.'
-                    : issue === 'conflict'
-                      ? 'Your account wardrobe changed elsewhere. These edits are saved only on this device.'
-                      : issue === 'cleanup'
-                        ? 'Changes saved. We’ll retry removing the old files when you reconnect.'
-                        : issue === 'retrying'
-                          ? 'Syncing changes…'
-                          : 'Changes saved on this device. Waiting to sync.'}
-              </T>
-              {issue === 'tab' ? (
-                <Action label="Review changes" secondary on={() => open('tabReview')} />
-              ) : issue === 'conflict' ? (
-                <Action label="Load account copy" secondary on={() => open('accountCopy')} />
-              ) : issue === 'retrying' ? (
-                <ActivityIndicator color={accent} />
-              ) : (
-                <Tap
-                  label="Retry sync"
-                  style={[center, { minHeight: 44, padding: 7 }]}
-                  on={() => void store(data, true)}
-                >
-                  <T f="s" color={accent}>
-                    Retry
-                  </T>
-                </Tap>
-              )}
-            </View>
+            <SaveIssueBanner
+              issue={issue}
+              small={small}
+              reviewTabs={() => open('tabReview')}
+              loadAccount={() => open('accountCopy')}
+              retry={() => void store(data, true)}
+            />
           )}
           {tab === 'Shopping' && (
             <Shopping
               recovered={recovery.shopping}
-              guest={account.kind === 'demo'}
+              guest={guest}
               wardrobe={() => {
-                setBrowseSamples(false)
+                page.setBrowseSamples(false)
                 go('Wardrobe')
               }}
-              openWish={reopen}
+              openWish={items.reopen}
               inspect={inspect}
               data={data}
               session={session}
               setSession={setSession}
               obscured={!!modal}
               backToTop={() => scroller.current?.scrollTo({ y: 0, animated: false })}
-              onBuy={editItem}
-              addBasics={addBatch}
-              saveLook={toggle}
+              onBuy={items.editItem}
+              addBasics={items.addBatch}
+              saveLook={outfits.toggle}
               planLook={(look) => {
-                setDetail(look)
-                editDay(undefined)
+                page.setDetail(look)
+                page.editDay(undefined)
                 open('plan')
               }}
               add={add}
               basics={pickBasics}
-              record={(entry) => {
-                updateShopping(upsertEntry(entries, entry))
-                notify(
-                  entry.status === 'wish'
-                    ? 'Saved to your wishlist'
-                    : 'Skip recorded in shopping history',
-                )
-                setSavedPage('Shopping')
-              }}
+              record={items.record}
               openJournal={() => {
-                setSavedPage('Shopping')
+                page.setSavedPage('Shopping')
                 go('Saved')
               }}
             />
           )}
           {tab === 'Today' && (
-            <>
-              {picking ? (
-                <View style={[spread, { marginBottom: small ? 12 : 18, gap: 10 }]}>
-                  <View style={{ flex: 1, gap: 5 }}>
-                    <T f="h" heading size={small ? 24 : 34}>
-                      Pick for {labelForDay(picking)}
-                    </T>
-                    <T color={muted} size={14}>
-                      Using your current weather setting
-                    </T>
-                  </View>
-                  <Tap
-                    on={() => go('Planner', picking)}
-                    label="Cancel picking outfit"
-                    style={[center, { minHeight: 44, paddingHorizontal: 8 }]}
-                  >
-                    <T size={15} f="s" color={accent}>
-                      Cancel
-                    </T>
-                  </Tap>
-                </View>
-              ) : (
-                <TodayHeader
-                  shown={look}
-                  data={data}
-                  now={now}
-                  weatherUpdate={latestWeather}
-                  samples={todaySamples}
-                  view={(look) => inspectPlan(look, day)}
-                  wear={wearToday}
-                  changeWeather={() => open('weather')}
-                />
-              )}
-              {look && (todaySamples || hint) && (
-                <View
-                  style={[
-                    row,
-                    {
-                      gap: 10,
-                      marginBottom: small ? 12 : 15,
-                      backgroundColor: lilac,
-                      paddingVertical: small ? 6 : 12,
-                      paddingHorizontal: 12,
-                      borderRadius: 14,
-                    },
-                  ]}
-                >
-                  {gap?.laundry ? (
-                    <WashingMachine size={18} color={accent} />
-                  ) : (
-                    <Shirt size={18} color={accent} />
-                  )}
-                  <T size={14} f="m" style={{ flex: 1, lineHeight: 20 }}>
-                    {todaySamples ? (small ? 'Sample wardrobe' : 'Styling the sample wardrobe') : hint}
-                  </T>
-                  {todaySamples && personal.length ? (
-                    <Tap
-                      label="Use mine"
-                      hint="Use my wardrobe"
-                      on={() => refresh(data, style, undefined, [])}
-                      style={{ padding: 5 }}
-                    >
-                      <T color={accent} size={14} f="s">
-                        Use mine
-                      </T>
-                    </Tap>
-                  ) : (
-                    <Tap
-                      label={
-                        todaySamples
-                          ? 'Add yours'
-                          : gap?.laundry
-                            ? 'Review laundry'
-                            : gap?.action || 'Add clothes'
-                      }
-                      hint={gap?.laundry ? undefined : 'Add clothes for Today'}
-                      on={
-                        gap?.laundry
-                          ? reviewLaundry
-                          : gap?.category
-                            ? () => pickBasics(gap.category)
-                            : add
-                      }
-                      style={{ padding: 5, minHeight: 44, justifyContent: 'center' }}
-                    >
-                      <T color={accent} size={14} f="s">
-                        {todaySamples
-                          ? 'Add yours'
-                          : gap?.laundry
-                            ? 'Laundry'
-                            : gap?.category
-                              ? gap.action
-                              : 'Add clothes'}
-                      </T>
-                    </Tap>
-                  )}
-                </View>
-              )}
-              {look ? (
-                <DailyCard
-                  data={data}
-                  looks={looks}
-                  index={index}
-                  setIndex={(n) => {
-                    cancelStyling()
-                    setIndex(n)
-                  }}
-                  style={style}
-                  pinned={data.items.find((p) => p.id === pin)}
-                  chooseOccasion={(occasion) => {
-                    const next = { ...data, occasion }
-                    change(next)
-                    refresh(next, style, pin)
-                  }}
-                  chooseStyle={(s) => refresh(data, s, pin)}
-                  onItem={(p) => {
-                    cancelStyling()
-                    inspect(p)
-                  }}
-                  rate={rate}
-                  wear={todaySamples || picking ? undefined : () => wearToday(look)}
-                  target={picking}
-                  kept={kept}
-                  toggleKeep={(id) => {
-                    if (pin === id) choosePieces(kept, undefined)
-                    else
-                      choosePieces(
-                        kept.includes(id) ? kept.filter((key) => key !== id) : [...kept, id],
-                        pin,
-                      )
-                  }}
-                  clearKept={() => choosePieces([], undefined)}
-                  unpin={() => choosePieces(kept, undefined)}
-                  save={() => toggle(look)}
-                  generate={generate}
-                  generating={generating}
-                  open={(v) => {
-                    cancelStyling()
-                    setDetail(undefined)
-                    editDay(undefined)
-                    if (
-                      v === 'plan' &&
-                      picking &&
-                      !data.plan[picking] &&
-                      completeOutfit(partOf(data.items, look))
-                    )
-                      confirmPlan(picking, look)
-                    else open(v)
-                  }}
-                />
-              ) : (
-                <Empty
-                  icon={washed ? WashingMachine : Shirt}
-                  title={washed ? 'Everything’s in the laundry' : 'Ready for a new look?'}
-                  body={
-                    washed
-                      ? 'Mark the pieces you’ve washed as clean to get a new look.'
-                      : 'Add a top, bottoms and shoes or try a dress with shoes.'
-                  }
-                  label={washed ? 'Review laundry' : 'Add item'}
-                  on={washed ? reviewLaundry : add}
-                />
-              )}
-              {!!todayItems.length && (
-                <Clothes
-                  items={todayItems}
-                  sample={todaySamples}
-                  onItem={inspect}
-                  onAdd={add}
-                  onAll={() => {
-                    setBrowseSamples(todaySamples)
-                    go('Wardrobe')
-                  }}
-                />
-              )}
-            </>
+            <TodayPage
+              data={data}
+              small={small}
+              now={now}
+              day={day}
+              weatherUpdate={latestWeather}
+              page={page}
+              styling={styling}
+              navigate={navigate}
+              outfits={outfits}
+            />
           )}
           {tab === 'Wardrobe' && (
-            <View style={{ gap: 17 }}>
-              {!personal.length && (
-                <View style={{ gap: 14, marginBottom: 8 }}>
-                  <T f="h" heading size={small ? 31 : 43}>
-                    Build your wardrobe
-                  </T>
-                  {account.kind === 'member' && <GuestImport data={data} onAdd={bringGuest} />}
-                  <WardrobeStart
-                    wide
-                    list={() => open('list')}
-                    basics={pickBasics}
-                    guest={account.kind === 'demo'}
-                    photo={() => open('single')}
-                    scan={() => open('scan')}
-                    outfit={() => open('outfitScan')}
-                  />
-                </View>
-              )}
-              {!!personal.length && !!samples.length && (
-                <View
-                  style={[
-                    row,
-                    { backgroundColor: tile, padding: 4, borderRadius: 24, alignSelf: 'flex-start' },
-                  ]}
-                >
-                  {['My items', 'Samples'].map((name, i) => (
-                    <Tap
-                      key={name}
-                      on={() => setBrowseSamples(!!i)}
-                      selected={viewingSamples === !!i}
-                      label={name}
-                      style={[
-                        center,
-                        {
-                          paddingHorizontal: 17,
-                          minHeight: 36,
-                          borderRadius: 22,
-                          backgroundColor: viewingSamples === !!i ? ink : tile,
-                        },
-                      ]}
-                    >
-                      <T color={viewingSamples === !!i ? paper : muted} f="s" size={14}>
-                        {name}
-                      </T>
-                    </Tap>
-                  ))}
-                </View>
-              )}
-              {!!collection.length && (
-                <Clothes
-                  key={String(viewingSamples)}
-                  heading={!!personal.length}
-                  items={collection}
-                  sample={viewingSamples}
-                  onLaundry={changeLaundry}
-                  onOutfits={() => {
-                    refresh(data, style, undefined, [])
-                    go('Today')
-                  }}
-                  onItem={inspect}
-                  onAdd={add}
-                />
-              )}
-            </View>
+            <WardrobePage
+              data={data}
+              personal={personal}
+              samples={samples}
+              guest={guest}
+              member={account.kind === 'member'}
+              small={small}
+              page={page}
+              inspect={inspect}
+              showOutfits={() => {
+                refresh(data, style, undefined, [])
+                go('Today')
+              }}
+              items={items}
+            />
           )}
           {tab === 'Saved' && (
-            <View style={{ gap: 22 }}>
-              <View style={[spread, { gap: 12, flexWrap: 'wrap' }]}>
-                <T f="h" heading size={small ? 31 : 43}>
-                  Saved
-                </T>
-                <View style={[row, { padding: 4, borderRadius: 24, backgroundColor: tile }]}>
-                  {(['Outfits', 'Shopping', 'Worn'] as const).map((section) => (
-                    <Tap
-                      key={section}
-                      label={'Saved ' + section.toLowerCase()}
-                      selected={section === savedPage}
-                      style={[
-                        center,
-                        {
-                          paddingHorizontal: small ? (w < 375 ? 10 : 12) : 20,
-                          height: 38,
-                          borderRadius: 22,
-                          backgroundColor: section === savedPage ? ink : tile,
-                        },
-                      ]}
-                      on={() => {
-                        filterHistory(undefined)
-                        setSavedPage(section)
-                      }}
-                    >
-                      <T f="s" size={14} color={section === savedPage ? paper : muted}>
-                        {section}
-                      </T>
-                    </Tap>
-                  ))}
-                </View>
-              </View>
-              {savedPage === 'Outfits' ? (
-                <Saved data={data} view={inspectLook} unsave={toggle} go={() => go('Today')} />
-              ) : savedPage === 'Worn' ? (
-                <WearHistory
-                  data={data}
-                  view={inspectLook}
-                  select={inspect}
-                  filter={historyFilter}
-                  clear={() => filterHistory(undefined)}
-                  today={() => go('Today')}
-                  remove={(entry) =>
-                    reversible(updateWears(data, entry, true), 'Removed from wear history')
-                  }
-                />
-              ) : (
-                <Journal
-                  data={data}
-                  entries={entries}
-                  onChange={updateShopping}
-                  onCheck={reopen}
-                  onScan={() => go('Shopping')}
-                />
-              )}
-            </View>
+            <SavedPage
+              data={data}
+              entries={entries}
+              width={w}
+              page={page}
+              navigate={navigate}
+              items={items}
+              outfits={outfits}
+            />
           )}
           {tab === 'Planner' && (
             <WeekPlanner
               today={day}
-              initialDate={plannerDate}
-              onPacking={(packing) => change({ ...data, packing })}
-              markClean={(id) => changeLaundry([id], false)}
+              initialDate={page.plannerDate}
+              onPacking={(packing) => saves.change({ ...data, packing })}
+              markClean={(id) => items.changeLaundry([id], false)}
               wardrobe={() => go('Wardrobe')}
               data={data}
-              forecast={account.kind === 'demo' ? undefined : forecastAt}
+              forecast={guest ? undefined : forecastAt}
               add={add}
               basics={pickBasics}
-              save={(suggestions) => {
-                const { plan, changed } = acceptSuggestions(data, suggestions)
-                if (!changed.length)
-                  return notify('These plans have changed. Check the dates and try again.')
-                const next = { ...data, plan }
-                const range = suggestions.trip
-                reversible(
-                  range ? rememberTrip(next, range, range.sample) : next,
-                  changed.length === 1
-                    ? 'Planned for ' + labelForDay(changed[0])
-                    : changed.length + ' days planned',
-                )
-              }}
-              open={inspectPlan}
+              save={outfits.savePlans}
+              open={navigate.inspectPlan}
               generate={(d) => go('Today', d)}
-              remove={(d) => {
-                const plan = { ...data.plan }
-                delete plan[d]
-                reversible({ ...data, plan }, 'Removed from planner')
-              }}
+              remove={outfits.removePlan}
             />
           )}
         </View>
@@ -1207,17 +339,13 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         <Sheet title="Weather" close={close}>
           <WeatherForm
             weatherUpdate={latestWeather}
-            guest={account.kind === 'demo'}
+            guest={guest}
             weather={data.weather}
-            on={(weather) => {
-              const next = { ...data, weather }
-              change(next)
-              refresh(next, style, pin)
-            }}
+            on={saves.changeWeather}
           />
         </Sheet>
       )}
-      {modal === 'tabReview' && <TabReviewSheet close={close} apply={adoptTabChanges} />}
+      {modal === 'tabReview' && <TabReviewSheet close={close} apply={saves.adoptTabChanges} />}
       {modal === 'accountCopy' && <AccountCopy close={close} />}
       {modal === 'profile' && (
         <Sheet title="Profile & preferences" close={close} width={504}>
@@ -1225,19 +353,15 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             account={account}
             canLeave={() => issue !== 'local' && !hasVolatileEdits()}
             retry={async () => (await store(data, true)) || !hasVolatileEdits()}
-            safeExit={safeExit}
+            safeExit={saving.safeExit}
             data={data}
             close={close}
-            save={(next) => {
-              change(next)
-              refresh(next, next.preference, undefined)
-              notify('Preferences saved')
-            }}
+            save={saves.savePreferences}
             clear={(stay) => {
-              remove(samples.map((p) => p.id))
+              items.remove(samples.map((p) => p.id))
               if (stay) open('profile')
             }}
-            bring={bringGuest}
+            bring={items.bringGuest}
           />
         </Sheet>
       )}
@@ -1246,101 +370,34 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           items={todayItems}
           filtered={todayItems}
           restore
-          onApply={changeLaundry}
+          onApply={items.changeLaundry}
           close={close}
         />
       )}
-      {modal === 'plan' &&
-        current &&
-        (completeOutfit(partOf(data.items, current)) ? (
-          <PlanOutfit
-            data={data}
-            look={current}
-            today={day}
-            target={picking}
-            another={planned?.day}
-            close={close}
-            save={(d) => confirmPlan(d, current)}
-          />
-        ) : (
-          <FinishLook
-            data={data}
-            look={current}
-            close={close}
-            basics={pickBasics}
-            laundry={reviewLaundry}
-            restyle={() => {
-              go('Today', picking)
-              refresh(data, style, current.ids[0], current.ids.slice(1))
-            }}
-          />
-        ))}
+      {modal === 'plan' && current && (
+        <PlanSheet
+          data={data}
+          look={current}
+          day={day}
+          page={page}
+          outfits={outfits}
+          style={style}
+          refresh={refresh}
+          go={go}
+        />
+      )}
       {modal === 'look' && current && (
-        <Sheet title={current.title} close={close} width={516}>
-          <LookDetails
-            data={data}
-            look={current}
-            today={day}
-            picking={picking}
-            planned={planned}
-            inspect={inspect}
-            swap={(p) => {
-              select(p)
-              open('swap')
-            }}
-            undo={setDetail}
-            wear={wearToday}
-            save={toggle}
-            plan={() => open('plan')}
-            confirm={confirmPlan}
-          />
-        </Sheet>
+        <LookSheet
+          data={data}
+          look={current}
+          day={day}
+          page={page}
+          outfits={outfits}
+          inspect={inspect}
+        />
       )}
       {modal === 'swap' && current && item && (
-        <Sheet title={'Swap ' + item.name} close={() => open('look')}>
-          {swapPool.map((p) => (
-            <Tap
-              key={p.id}
-              label={p.name}
-              on={() => {
-                const swap = swapPiece(data, current, item, p, {
-                  day,
-                  planned: planned?.day,
-                  picking,
-                  style,
-                  pin,
-                  kept,
-                })
-                if (swap.preview) {
-                  setDetail(swap.preview)
-                  open('look')
-                  return
-                }
-                if (swap.context !== data) change(swap.context)
-                setLooks(swap.looks)
-                setIndex(0)
-                setPin(swap.fixed)
-                setKept(swap.kept)
-                round.current = 0
-                go('Today', picking)
-                notify(swap.context === data ? 'Outfit updated' : 'Outfit updated · ' + current.occasion)
-              }}
-              style={[row, { gap: 15 }]}
-            >
-              <View
-                style={{ width: 60, height: 60, padding: 6, borderRadius: 12, backgroundColor: tile }}
-              >
-                <Photo item={p} />
-              </View>
-              <T f="m" style={{ flex: 1 }}>
-                {p.name}
-              </T>
-              <ChevronRight size={18} color={ink} />
-            </Tap>
-          ))}
-          {!swapPool.length && <T color={muted}>No other clean items in this category.</T>}
-          <Action label="Add item" on={add} secondary icon={Plus} />
-        </Sheet>
+        <SwapSheet data={data} look={current} day={day} page={page} outfits={outfits} item={item} />
       )}
       {(modal === 'video' || modal === 'attach3d') && (
         <GarmentScan
@@ -1350,7 +407,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           close={modal === 'attach3d' ? () => open('item') : close}
           back={() => open(modal === 'attach3d' ? 'item' : 'add')}
           save={(p) => {
-            editItem(p)
+            items.editItem(p)
             inspect(p)
           }}
         />
@@ -1362,7 +419,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           replace={() => open('attach3d')}
           remove={() => {
             const p = { ...item, modelId: undefined, scanAppearance: undefined }
-            editItem(p)
+            items.editItem(p)
             inspect(p)
           }}
         />
@@ -1374,7 +431,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           piece={purchase.piece}
           close={() => open('item')}
           save={(entry) => {
-            updateShopping(upsertEntry(entries, entry))
+            items.updateShopping(upsertEntry(entries, entry))
             open('item')
           }}
         />
@@ -1383,84 +440,58 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         <ItemDetails
           item={item}
           data={data}
-          guest={account.kind === 'demo'}
+          guest={guest}
           purchase={purchase}
           open={open}
-          close={itemFromLook && current ? () => open('look') : close}
+          close={page.itemFromLook && current ? () => open('look') : close}
           styleItem={() => {
             go('Today')
             refresh(data, style, item.id, [])
           }}
-          toggleLaundry={() => changeLaundry([item.id], !item.laundry)}
+          toggleLaundry={() => items.changeLaundry([item.id], !item.laundry)}
           history={() => {
-            filterHistory(item.id)
-            setSavedPage('Worn')
+            page.filterHistory(item.id)
+            page.setSavedPage('Worn')
             go('Saved')
           }}
         />
       )}
       {item && modal === 'delete' && (
-        <Sheet title="Remove item?" close={() => open('item')}>
-          <T color={muted} style={{ lineHeight: 22 }}>
-            Remove {item.name}
-            {item.modelId ? ', its 3D view' : ''}, any saved or planned looks containing it
-            {entries.some((e) => e.piece.id === item.id) ? ', and its shopping record' : ''}? This can’t
-            be undone.
-          </T>
-          <Action label="Remove item" on={() => remove([item.id])} icon={Trash2} />
-          <Action label="Cancel" secondary on={() => open('item')} />
-        </Sheet>
+        <RemoveItemSheet
+          item={item}
+          recorded={entries.some((e) => e.piece.id === item.id)}
+          remove={() => items.remove([item.id])}
+          cancel={() => open('item')}
+        />
       )}
       {modal === 'basics' && (
         <Sheet title="Pick basics" width={650} close={close}>
           <Basics
-            initialCategory={basicsCategory}
-            initialChoices={basicChoices}
+            initialCategory={page.basicsCategory}
+            initialChoices={page.basicChoices}
             candidate={tab === 'Shopping' ? session.check?.piece : undefined}
             owned={personal}
-            onBatch={addBatch}
+            onBatch={items.addBatch}
             back={add}
           />
         </Sheet>
       )}
-      {(modal === 'add' ||
-        modal === 'single' ||
-        modal === 'list' ||
-        modal === 'scan' ||
-        modal === 'outfitScan' ||
-        modal === 'edit' ||
-        modal === 'replace') && (
-        <Sheet
-          title={modal === 'edit' ? 'Edit item' : modal === 'replace' ? 'Add my photo' : 'Add item'}
-          close={modal === 'edit' || modal === 'replace' ? () => open('item') : close}
-        >
-          <Editor
-            recovered={recovery.wardrobe}
-            guest={account.kind === 'demo'}
-            item={modal === 'edit' ? item : undefined}
-            on={editItem}
-            onBatch={modal === 'replace' || modal === 'edit' ? undefined : addBatch}
-            basics={pickBasics}
-            video={Platform.OS === 'web' ? () => open('video') : undefined}
-            startWith={
-              modal === 'scan'
-                ? 'flat'
-                : modal === 'outfitScan'
-                  ? 'outfit'
-                  : modal === 'single' || modal === 'list'
-                    ? modal
-                    : undefined
-            }
-            replace={modal === 'replace' ? item : undefined}
-            owned={personal}
-          />
-        </Sheet>
+      {isEditorMode(modal) && (
+        <EditorSheet
+          mode={modal}
+          recovered={recovery.wardrobe}
+          guest={guest}
+          item={item}
+          personal={personal}
+          page={page}
+          items={items}
+        />
       )}
       <StillCamera />
       {recovery.prompt}
       {Platform.OS === 'web' && account.kind !== 'legacy' && (
         <GuestChecks
-          guest={account.kind === 'demo'}
+          guest={guest}
           session={session}
           setSession={setSession}
           reviewBeforeSignIn={issue === 'tab' ? () => open('tabReview') : undefined}

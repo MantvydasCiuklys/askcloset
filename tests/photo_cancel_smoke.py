@@ -47,7 +47,7 @@ def run(browser, url):
     def cancel(expected, action="Cancel analysis"):
         page.wait_for_function("key=>requests.at(-1)?.key===key && !requests.at(-1).aborted", arg=expected)
         button(action).click()
-        page.wait_for_function("requests.at(-1).aborted", timeout=2500)
+        page.wait_for_function("() => requests.at(-1).aborted", timeout=2500)
 
     try:
         page.goto(url)
@@ -64,7 +64,7 @@ def run(browser, url):
         page.evaluate("window.failOnce = true")
         choose("Choose group photo")
         button("Retry analysis").click()
-        page.wait_for_function("requests.length === 4")
+        page.wait_for_function("() => requests.length === 4")
         cancel("scan")
         button("Crop one piece").click()
         button("Reanalyze crop").click()

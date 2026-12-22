@@ -6,7 +6,9 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 // Run after dotnet build server -c Release. Never inherit provider or database settings.
-const dll = fileURLToPath(new URL('../server/bin/Release/net10.0/Forma.dll', import.meta.url))
+const dll =
+  process.env.FORMA_DLL ??
+  fileURLToPath(new URL('../server/bin/Release/net10.0/Forma.dll', import.meta.url))
 const args = [dll, '--urls', 'http://127.0.0.1:0']
 const env = {
   PATH: process.env.PATH,

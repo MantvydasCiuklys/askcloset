@@ -9,6 +9,7 @@ import { CategoryChoice, PhotoDetails } from './PhotoDetails'
 import { matchingBasic, photoForBasic } from './basicPhotos'
 import { sameTypeAndColor } from './purchase'
 import { modelBytes, saveScan, scanIssues, type Scan } from './scanService'
+import { saveProblem } from './service'
 import type { Piece } from './stylist'
 import {
   Action,
@@ -75,7 +76,7 @@ function ReviewContent({
   const [draft, set] = useState(changes?.draft ?? scan.piece)
   const [attach, choose] = useState<string | undefined>(changes?.attach)
   const [saving, setSaving] = useState(false)
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState('')
   const [exporting, showExport] = useState(false)
   const bytes = useMemo(() => (scan.model ? modelBytes(scan.model) : undefined), [scan.model])
   const basic = !bytes && !shopping && !target ? matchingBasic(draft, owned) : undefined
@@ -130,7 +131,7 @@ function ReviewContent({
     if (!ready || busy.current) return
     busy.current = true
     setSaving(true)
-    fail(false)
+    fail('')
     const piece = existing
       ? existing.photo
         ? existing
@@ -155,10 +156,10 @@ function ReviewContent({
         scan.model,
       )
       save(saved)
-    } catch {
+    } catch (error) {
       busy.current = false
       setSaving(false)
-      fail(true)
+      fail(saveProblem(error, 'Couldn’t save this scan. Check your connection and try again.'))
     }
   }
   const details = (
@@ -420,9 +421,9 @@ function ReviewContent({
               Save the find to keep its photo and 3D view.
             </T>
           )}
-          {failed && (
+          {!!failed && (
             <T color="#914029" size={14}>
-              Couldn’t save this scan. Check your connection and try again.
+              {failed}
             </T>
           )}
           <Action

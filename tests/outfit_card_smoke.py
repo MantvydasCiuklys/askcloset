@@ -1,6 +1,5 @@
 """Preview and export a local PNG. The system share sheet and account are test doubles."""
 import base64
-import hashlib
 import os
 import struct
 import tempfile
@@ -33,7 +32,7 @@ def download(visit):
         data = path.read_bytes()
     # Chrome's asynchronous PNG encoder and toDataURL can compress the same
     # pixels differently. Compare every decoded channel with the preview.
-    assert visible.evaluate("""async (canvas,url) => {
+    pixels = visible.evaluate("""async (canvas,url) => {
         const png=await createImageBitmap(await (await fetch(url)).blob())
         const copy=document.createElement('canvas')
         copy.width=png.width
@@ -43,12 +42,15 @@ def download(visit):
         const src=canvas.getContext('2d').getImageData(0,0,copy.width,copy.height).data
         const dest=ctx.getImageData(0,0,copy.width,copy.height).data
         png.close()
-        return src.every((v,i)=>v===dest[i])
+        if(!src.every((v,i)=>v===dest[i]))return null
+        const digest=await crypto.subtle.digest('SHA-256',dest)
+        return [...new Uint8Array(digest)].map(v=>v.toString(16).padStart(2,'0')).join('')
     }""", "data:image/png;base64,"+base64.b64encode(data).decode())
+    assert pixels, 'The download differs from the preview'
     assert data.startswith(b'\x89PNG\r\n\x1a\n')
     assert struct.unpack('>II',data[16:24]) == (1080,1350)
     assert not any(label in data for label in [b'eXIf',b'iTXt',b'tEXt',b'wardrobe-',b'https://shop.example'])
-    return hashlib.sha256(data).hexdigest()
+    return pixels
 
 
 def today(browser):
@@ -59,7 +61,14 @@ def today(browser):
           Object.defineProperty(navigator,'share',{value:async payload=>{
             if(Object.keys(payload).join(',')!=='files')throw Error('Unexpected personal data')
             const file=payload.files[0]
-            const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+            const png=await createImageBitmap(file)
+            const copy=document.createElement('canvas')
+            copy.width=png.width
+            copy.height=png.height
+            const ctx=copy.getContext('2d')
+            ctx.drawImage(png,0,0)
+            png.close()
+            const hash=await crypto.subtle.digest('SHA-256',ctx.getImageData(0,0,copy.width,copy.height).data)
             shares.push([file.name,file.type,Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')])
             if(shares.length===1)throw new DOMException('Cancelled','AbortError')
           }})

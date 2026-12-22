@@ -73,7 +73,7 @@ def run(browser, width=1280):
         button(name).click()
 
     def stopped():
-        page.wait_for_function("fakeCamera.tracks.every(track => track.readyState === 'ended')")
+        page.wait_for_function("() => fakeCamera.tracks.every(track => track.readyState === 'ended')")
 
     def live():
         expect(button("Capture photo")).to_be_enabled(timeout=12000)
@@ -107,12 +107,12 @@ def run(browser, width=1280):
         # Late permission must not turn on the camera after closing the overlay.
         mode("wait")
         tap("Take a photo")
-        page.wait_for_function("!!fakeCamera.allow")
+        page.wait_for_function("() => !!fakeCamera.allow")
         expect(button("Capture photo")).to_be_disabled()
         shot("waiting")
         tap("Close")
         page.evaluate("fakeCamera.allow()")
-        page.wait_for_function("fakeCamera.tracks.length === 1")
+        page.wait_for_function("() => fakeCamera.tracks.length === 1")
         stopped()
         assert not posts
 
@@ -170,7 +170,7 @@ def run(browser, width=1280):
         assert not posts
         with page.expect_request("**/api/analyze"):
             page.keyboard.press("Enter")
-        page.wait_for_function("fakeCamera.urls.size === 0")
+        page.wait_for_function("() => fakeCamera.urls.size === 0")
         assert posts == ["analyze"], posts
         assert page.evaluate("fakeCamera.calls.every(call => call.audio === false)")
         # Check the full uncropped, unmirrored frame from the second camera.
@@ -203,7 +203,7 @@ def run(browser, width=1280):
         stopped()
         with page.expect_request("**/api/scan"):
             tap("Use photo")
-        page.wait_for_function("fakeCamera.urls.size === 0")
+        page.wait_for_function("() => fakeCamera.urls.size === 0")
         assert posts == ["analyze", "scan"], posts
         assert not errors, errors
         print("Desktop still capture, permission recovery, retake and group scan passed.", flush=True)

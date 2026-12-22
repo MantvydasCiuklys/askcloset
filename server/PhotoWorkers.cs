@@ -13,8 +13,7 @@ sealed class PhotoWorkers(IConfiguration config, IHostApplicationLifetime lifeti
 {
     private readonly Stack<Process> idle = new();
     private readonly SemaphoreSlim capacity = new(2, 2);
-    private readonly string python = config["FORMA_PYTHON"] ??
-        Path.Combine(Directory.GetCurrentDirectory(), ".venv/bin/python");
+    private readonly string python = LocalPython.Find(config, Directory.GetCurrentDirectory());
 
     // Keep a slot for ordinary single-photo checks during a reconstruction.
     private readonly SemaphoreSlim scans = new(1, 1);

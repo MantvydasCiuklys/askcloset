@@ -11,6 +11,7 @@ import { restoreWardrobe } from './wardrobeState'
 import { MEDIA_REMOVALS, mediaId, removalIds } from './mediaCleanup'
 import { UPLOAD_PREFIX, uploadReceipts } from './uploadCleanup'
 import { requestWithDeadline } from './requestDeadline'
+import { overLimit, sendPatiently } from './rateLimit'
 import type { Bounds } from './cropGeometry'
 export { SaveError } from './wardrobeSync'
 export type { TabField, TabReview } from './tabReview'
@@ -19,6 +20,8 @@ const root = process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web' ? '' : 'h
 let access: Account | undefined
 let starting: Promise<Account> | undefined
 let wardrobe: ReturnType<typeof createWardrobeSync>
+// Set once the shopper confirms deletion. A late save must not recreate the closet.
+let erasing = false
 
 // A guest with in-progress checks may want to continue them after sign-in.
 // Share one prompt for the camera, library, profile and drag-and-drop flows.
@@ -130,7 +133,8 @@ export function prepareAccount() {
 }
 
 export const load = () => wardrobe.load()
-export const persist = (data: Data, removedPhotos?: string[]) => wardrobe.persist(data, removedPhotos)
+export const persist = (data: Data, removedPhotos?: string[]) =>
+  erasing ? Promise.resolve() : wardrobe.persist(data, removedPhotos)
 export const retrySync = (data: Data) => wardrobe.retrySync(data)
 export const hasPendingSync = () => wardrobe.hasPendingSync()
 export const hasVolatileEdits = () => wardrobe?.hasVolatileEdits() ?? false
@@ -224,6 +228,23 @@ export async function reloadCloud() {
   location.reload()
 }
 
+// Deletes the wardrobe, photos and models of this account from the server, then
+// the copy on this device. The caller ends the session afterwards.
+export async function eraseAccount() {
+  if (access?.kind !== 'member') throw new Error('Sign in before deleting your account.')
+  const { scope } = access
+  // Stays set after a failure. Part of the closet may be gone, so only a reload
+  // can tell what is left.
+  erasing = true
+  await api('/account', 'DELETE')
+  try {
+    const keys = await AsyncStorage.getAllKeys()
+    await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith(scope + ':')))
+  } catch {
+    // The account is already gone. Blocked storage must not suggest otherwise.
+  }
+}
+
 export const previousDevice = () => AsyncStorage.getItem('forma-device')
 export const guestStateKey = 'demo:forma-state'
 
@@ -240,6 +261,15 @@ export async function readGuestCatalog() {
   }
 }
 
+export class StorageFullError extends Error {
+  constructor() {
+    super('Your photo storage is full. Remove pieces you no longer need, then try again.')
+  }
+}
+// Retrying cannot help when the account is full, so say so instead.
+export const saveProblem = (error: unknown, fallback: string) =>
+  error instanceof StorageFullError ? error.message : fallback
+
 export async function api(
   url: string,
   method = 'GET',
@@ -248,29 +278,37 @@ export async function api(
   signal?: AbortSignal,
 ): Promise<Response> {
   if (!access || access.kind === 'demo') throw new Error('Sign in to use online features.')
+  if (erasing && url !== '/account') throw new Error('This account is being deleted.')
   const account = access
   const timeout =
     url === '/reconstruct'
       ? 110000
       : url === '/scan'
         ? 50000
-        : url === '/analyze' || url.startsWith('/models') || (url === '/photos' && method === 'POST')
+        : url === '/analyze' ||
+            url.startsWith('/models') ||
+            (url === '/photos' && method === 'POST') ||
+            url === '/account'
           ? 40000
           : 14000
   return requestWithDeadline(
     async (active) => {
-      const headers =
-        account.kind === 'member' ? await account.headers() : { 'X-Wardrobe': wardrobe.device() }
-      if (active.aborted || account !== access) throw new Error('Request cancelled.')
-      const r = await fetch(root + '/api' + url, {
-        method,
-        redirect: 'error',
-        cache: 'no-store',
-        headers: { ...condition, ...headers, 'Content-Type': 'application/json' },
-        body: typeof body === 'string' ? body : JSON.stringify(body),
-        signal: active,
-      })
+      const r = await sendPatiently(async () => {
+        const headers =
+          account.kind === 'member' ? await account.headers() : { 'X-Wardrobe': wardrobe.device() }
+        if (active.aborted || account !== access) throw new Error('Request cancelled.')
+        return fetch(root + '/api' + url, {
+          method,
+          redirect: 'error',
+          cache: 'no-store',
+          headers: { ...condition, ...headers, 'Content-Type': 'application/json' },
+          body: typeof body === 'string' ? body : JSON.stringify(body),
+          signal: active,
+        })
+      }, active)
       if (r.status === 412) throw new SaveError('conflict')
+      if (r.status === 507) throw new StorageFullError()
+      if (overLimit(r)) throw new Error('Request failed (limit)')
       // Another session retained the file. The server protected it and this
       // stale removal should not retry once the new reference disappears.
       if (r.status === 409 && method === 'DELETE' && url.startsWith('/photos/')) return r

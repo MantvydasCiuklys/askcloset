@@ -10,6 +10,9 @@ import type { Piece } from './stylist'
 import type { CardScene, CardSurfaceProps, CardActions } from './cardScene'
 
 const pixels = 3
+// Browsers may move a canvas off the graphics card once its pixels are read, and
+// the two scale photos slightly differently. Draw every export the same way.
+const software: CanvasRenderingContext2DSettings = { willReadFrequently: true }
 
 function imageFile(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
@@ -41,7 +44,7 @@ function recolor(image: HTMLImageElement, matrix: number[]) {
   const layer = document.createElement('canvas')
   layer.width = image.naturalWidth
   layer.height = image.naturalHeight
-  const ctx = layer.getContext('2d')
+  const ctx = layer.getContext('2d', software)
   if (!ctx) throw new Error('Canvas unavailable')
   ctx.drawImage(image, 0, 0)
   const buffer = ctx.getImageData(0, 0, layer.width, layer.height)
@@ -97,7 +100,7 @@ function brand(ctx: CanvasRenderingContext2D) {
 
 type Photo = HTMLImageElement | HTMLCanvasElement
 function paint(canvas: HTMLCanvasElement, scene: CardScene, images: Map<Piece, Photo>) {
-  const ctx = canvas.getContext('2d', { alpha: false })
+  const ctx = canvas.getContext('2d', { alpha: false, ...software })
   if (!ctx) throw new Error('Canvas unavailable')
   ctx.setTransform(pixels, 0, 0, pixels, 0, 0)
   ctx.fillStyle = scene.background
