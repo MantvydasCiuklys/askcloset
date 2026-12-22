@@ -23,6 +23,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   X,
+  WashingMachine,
 } from 'lucide-react-native'
 import {
   Piece,
@@ -140,6 +141,7 @@ type TodayProps = KeepControls & {
   rate: (n: number) => void
   save: () => void
   wear?: () => void
+  wash: () => void
   target?: string
   open: (what: 'look' | 'plan') => void
   chooseOccasion: (value: Occasion) => void
@@ -509,6 +511,33 @@ export function DailyCard(props: TodayProps) {
             style={{ borderRadius: 14, borderColor: '#dedce0' }}
           />
         </View>
+        {worn && props.wear && items.some((p) => !p.laundry) && (
+          <Tap
+            label="Send to laundry"
+            hint="Choose which of these pieces need a wash"
+            on={props.wash}
+            style={[
+              row,
+              {
+                gap: 9,
+                minHeight: 46,
+                marginTop: 12,
+                paddingHorizontal: 13,
+                borderRadius: 14,
+                backgroundColor: lilac,
+              },
+            ]}
+            hover={{ backgroundColor: '#e8dff8' }}
+          >
+            <WashingMachine size={18} color={accent} />
+            <T f="m" size={14} style={{ flex: 1 }}>
+              {small ? 'Need a wash?' : 'Do any of these need a wash?'}
+            </T>
+            <T f="s" size={14} color={accent}>
+              Send to laundry
+            </T>
+          </Tap>
+        )}
         {small && preferences}
         {small && keep}
         <View

@@ -390,17 +390,23 @@ type LaundryProps = {
   items: Piece[]
   filtered: Piece[]
   restore: boolean
+  // Only these pieces of an outfit that was worn, with the usual ones ticked.
+  outfit?: boolean
   onApply: (ids: string[], laundry: boolean) => void
   close: () => void
 }
 
-export function LaundrySheet({ items, filtered, restore, onApply, close }: LaundryProps) {
+const washedOften = (p: Piece) => p.category === 'Tops' || p.category === 'Dresses'
+
+export function LaundrySheet({ items, filtered, restore, outfit, onApply, close }: LaundryProps) {
   const { width } = useWindowDimensions()
   const [all, setAll] = useState(false)
   const scope = all ? items : filtered
   const [cleaning, setCleaning] = useState(() => restore || scope.every((p) => p.laundry))
   const [query, setQuery] = useState('')
-  const [selection, setSelection] = useState(() => new Set<string>())
+  const [selection, setSelection] = useState(
+    () => new Set(outfit ? filtered.filter((p) => !p.laundry && washedOften(p)).map((p) => p.id) : []),
+  )
   const pool = useMemo(() => scope.filter((p) => !!p.laundry === cleaning), [scope, cleaning])
   const { visible, closeMatches } = useMemo(() => searchWardrobe(pool, 'All', query, {}), [pool, query])
   const dirtyCount = cleaning ? pool.length : scope.length - pool.length
@@ -450,7 +456,7 @@ export function LaundrySheet({ items, filtered, restore, onApply, close }: Laund
         {!all && filtered.length !== items.length && (
           <View style={[spread, { gap: 8 }]}>
             <T size={14} color={muted} style={{ flexShrink: 1 }}>
-              Using wardrobe filters
+              {outfit ? 'From the outfit you wore' : 'Using wardrobe filters'}
             </T>
             <Tap label="Show all clothes" on={() => setAll(true)} style={[center, { minHeight: 36 }]}>
               <T f="s" size={14} color={accent}>

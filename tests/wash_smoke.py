@@ -1,0 +1,47 @@
+"""Send the pieces of an outfit that was just worn to the laundry."""
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+from planner_smoke import Visit, wardrobe
+
+
+def dirty(v):
+    return [p['id'] for p in v.read()['items'] if p.get('laundry')]
+
+
+def run(browser, size):
+    closet = wardrobe(change=True)
+    closet['saved'] = [{'title': 'White and blue', 'ids': ['mine-tee', 'mine-jeans', 'mine-sneakers']}]
+    with Visit(browser, f'wash-{size[0]}', size, closet) as v:
+        v.tap('Today')
+        expect(v.button('Send to laundry')).to_have_count(0)
+        v.tap('Wear today')
+        v.snapshot('worn')
+        v.tap('Send to laundry')
+        # A top usually needs a wash after a day. Jeans and shoes can wait.
+        v.text('1 selected')
+        v.text('From the outfit you wore')
+        v.snapshot('choose')
+        v.tap('Send 1 to laundry')
+        assert dirty(v) in (['mine-tee'], ['mine-shirt'])
+        v.tap('Undo')
+        assert not dirty(v)
+
+        # The same offer follows a wear logged from a saved look.
+        v.tap('Saved', 'White and blue')
+        if v.button('I wore this today').count():
+            v.tap('I wore this today', 'White and blue')
+        v.snapshot('details')
+        v.tap('Laundry', 'Select Blue jeans', 'Send 2 to laundry')
+        assert sorted(dirty(v)) == ['mine-jeans', 'mine-tee']
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
+        try:
+            for size in [(320, 568), (390, 844), (1280, 820)]:
+                run(browser, size)
+        finally:
+            browser.close()

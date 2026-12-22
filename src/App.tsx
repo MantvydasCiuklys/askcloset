@@ -372,9 +372,10 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       )}
       {modal === 'laundry' && (
         <LaundrySheet
-          items={todayItems}
-          filtered={todayItems}
-          restore
+          items={page.washing ? personal : todayItems}
+          filtered={page.washing ? personal.filter((p) => page.washing!.includes(p.id)) : todayItems}
+          restore={!page.washing}
+          outfit={!!page.washing}
           onApply={items.changeLaundry}
           close={close}
         />

@@ -34,6 +34,7 @@ type Props = {
   swap: (item: Piece) => void
   undo: (look: Look) => void
   wear: (look: Look, day?: string) => void
+  wash: (look: Look) => void
   save: (look: Look) => void
   plan: () => void
   confirm: (date: string, look: Look) => void
@@ -49,6 +50,7 @@ export function LookDetails({
   swap,
   undo,
   wear,
+  wash,
   save,
   plan,
   confirm,
@@ -163,7 +165,7 @@ export function LookDetails({
         ))}
       </View>
       {!picking && !swapped && (!planned || past || planned.day === today) && (
-        <WearAction data={data} look={look} onWear={wear} day={planned?.day} />
+        <WearAction data={data} look={look} onWear={wear} wash={wash} day={planned?.day} />
       )}
       <SheetFooter>
         <View style={{ gap: 8 }}>

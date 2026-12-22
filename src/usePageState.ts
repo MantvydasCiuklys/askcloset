@@ -52,7 +52,16 @@ export function usePageState() {
   const [basicChoices, seedBasics] = useState<BasicChoice[]>([])
   const close = () => open(undefined)
   const add = () => open('add')
-  const reviewLaundry = () => open('laundry')
+  // The pieces of an outfit that was just worn, or none for the whole wardrobe.
+  const [washing, wash] = useState<string[]>()
+  const reviewLaundry = () => {
+    wash(undefined)
+    open('laundry')
+  }
+  const washOutfit = (look: Look) => {
+    wash(look.ids)
+    open('laundry')
+  }
   function pickBasics(category?: Category, choices: BasicChoice[] = []) {
     seedBasics(choices)
     suggestCategory(typeof category === 'string' ? category : undefined)
@@ -76,6 +85,8 @@ export function usePageState() {
     close,
     add,
     reviewLaundry,
+    washing,
+    washOutfit,
     item,
     select,
     itemFromLook,

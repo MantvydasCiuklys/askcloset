@@ -49,14 +49,17 @@ export function WearAction({
   data,
   look,
   onWear,
+  wash,
   day,
 }: {
   data: Data
   look: Look
   onWear: (look: Look, day?: string) => void
+  wash?: (look: Look) => void
   // A planned day that has passed. Its clothes may be in the wash by now.
   day?: string
 }) {
+  const { width } = useWindowDimensions()
   const [choosing, choose] = useState(false)
   const [note, setNote] = useState('')
   const today = localDate()
@@ -79,26 +82,49 @@ export function WearAction({
       on={() => onWear(look, past ? day : undefined)}
       style={{
         paddingHorizontal: 9,
-        ...(!day && { flex: 1 }),
+        ...((!day || (logged && wash)) && { flex: 1 }),
         ...(logged && { borderColor: lilac, backgroundColor: lilac }),
       }}
     />
   )
-  if (day) return button
+  const laundry = logged && wash && items.some((p) => !p.laundry) && (
+    <Tap
+      label="Laundry"
+      hint="Choose which of these pieces need a wash"
+      on={() => wash(look)}
+      style={[center, { minHeight: 48, paddingHorizontal: 10 }]}
+    >
+      <T f="s" size={14} color={accent}>
+        Laundry
+      </T>
+    </Tap>
+  )
+  if (day)
+    return laundry ? (
+      <View style={[row, { gap: 6 }]}>
+        {button}
+        {laundry}
+      </View>
+    ) : (
+      button
+    )
   return (
     <>
       <View style={[row, { gap: 6 }]}>
         {button}
-        <Tap
-          label="Another day"
-          hint="Log this outfit for a day that has passed"
-          on={() => choose(true)}
-          style={[center, { minHeight: 48, paddingHorizontal: 10 }]}
-        >
-          <T f="s" size={14} color={accent}>
-            Another day
-          </T>
-        </Tap>
+        {laundry}
+        {!(laundry && width < 360) && (
+          <Tap
+            label="Another day"
+            hint="Log this outfit for a day that has passed"
+            on={() => choose(true)}
+            style={[center, { minHeight: 48, paddingHorizontal: 10 }]}
+          >
+            <T f="s" size={14} color={accent}>
+              Another day
+            </T>
+          </Tap>
+        )}
       </View>
       {choosing && (
         <Sheet title="When did you wear it?" close={() => choose(false)}>

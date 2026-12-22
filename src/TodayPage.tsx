@@ -78,6 +78,7 @@ export function TodayPage(props: Props) {
           }}
           rate={outfits.rate}
           wear={todaySamples || picking ? undefined : () => outfits.wear(look)}
+          wash={() => page.washOutfit(look)}
           target={picking}
           kept={kept}
           toggleKeep={(id) => {
