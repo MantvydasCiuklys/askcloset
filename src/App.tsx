@@ -456,6 +456,9 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             page.setSavedPage('Worn')
             go('Saved')
           }}
+          openOutfit={({ look, day: planned }) =>
+            planned ? navigate.inspectPlan(look, planned) : navigate.inspectLook(look)
+          }
         />
       )}
       {item && modal === 'delete' && (

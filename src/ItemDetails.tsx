@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo, useState } from 'react'
 import { Platform, useWindowDimensions, View } from 'react-native'
 import {
   Box,
@@ -13,9 +13,26 @@ import {
 import { basicColors } from './basicColors'
 import { fabricLabel } from './fabric'
 import { euro, type ShoppingEntry } from './journal'
-import { isPersonal, type Piece, type Data } from './stylist'
+import { itemOutfits, type ItemOutfit } from './itemOutfits'
+import { Collage } from './Outfit'
+import { dayLabel } from './planDates'
+import { isPersonal, localDate, partOf, type Piece, type Data } from './stylist'
 import { WearSummary } from './WearHistory'
-import { Action, Photo, Sheet, SheetFooter, T, Tap, accent, ink, center, muted, row, tile } from './ui'
+import {
+  Action,
+  Photo,
+  Sheet,
+  SheetFooter,
+  T,
+  Tap,
+  accent,
+  ink,
+  center,
+  muted,
+  row,
+  spread,
+  tile,
+} from './ui'
 
 type ActionName = 'edit' | 'purchase' | 'delete' | 'replace' | 'view3d' | 'attach3d'
 
@@ -29,6 +46,63 @@ type Props = {
   styleItem: () => void
   toggleLaundry: () => void
   history: () => void
+  openOutfit: (outfit: ItemOutfit) => void
+}
+
+const shown = 4
+
+function OutfitStrip({ data, item, open }: { data: Data; item: Piece; open: Props['openOutfit'] }) {
+  const { width } = useWindowDimensions()
+  const outfits = useMemo(() => itemOutfits(data, item.id, localDate()), [data, item.id])
+  const [all, showAll] = useState(false)
+  if (!outfits.length) return null
+  const rest = outfits.length - shown
+  return (
+    <View style={{ gap: 9, paddingTop: 4 }}>
+      <View style={[spread, { gap: 8 }]}>
+        <T f="s" size={15} heading>
+          In your outfits
+        </T>
+        {rest > 0 && (
+          <Tap
+            label={all ? 'Show fewer outfits' : 'Show all ' + outfits.length + ' outfits'}
+            on={() => showAll(!all)}
+            hitSlop={12}
+          >
+            <T f="s" size={14} color={accent}>
+              {all ? 'Show less' : '+' + rest + ' more'}
+            </T>
+          </Tap>
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
+        {(all ? outfits : outfits.slice(0, shown)).map((outfit, i) => {
+          const { look, day } = outfit
+          const caption = day ? dayLabel(day) : look.occasion
+          return (
+            <Tap
+              key={(day ?? 'saved') + look.ids.join()}
+              label={'Open ' + look.title + ', ' + (day ? 'planned for ' : 'saved for ') + caption}
+              on={() => open(outfit)}
+              style={{ width: width < 600 ? '48%' : '23.5%', gap: 5 }}
+            >
+              <Collage
+                items={partOf(data.items, look)}
+                tint={i}
+                style={{ width: '100%', aspectRatio: 1.5, borderRadius: 13 }}
+              />
+              <T f="m" size={13} lines={1}>
+                {look.title}
+              </T>
+              <T size={13} color={day ? accent : muted} lines={1}>
+                {caption}
+              </T>
+            </Tap>
+          )
+        })}
+      </View>
+    </View>
+  )
 }
 
 export function ItemDetails({
@@ -41,6 +115,7 @@ export function ItemDetails({
   styleItem,
   toggleLaundry,
   history,
+  openOutfit,
 }: Props) {
   const { width, height } = useWindowDimensions()
   const compact = height < 680
@@ -160,6 +235,7 @@ export function ItemDetails({
           )}
         </View>
       </View>
+      <OutfitStrip key={item.id} data={data} item={item} open={openOutfit} />
       <SheetFooter>
         <View style={[row, { gap: 8 }]}>
           <Action

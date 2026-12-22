@@ -131,7 +131,7 @@ function WeekStrip({
           return (
             <Tap
               key={d}
-              label={d}
+              label={longDate(d) + (data.plan[d] ? ', planned' : '')}
               selected={active}
               on={() => select(d)}
               style={[
@@ -759,7 +759,7 @@ function WeekEditor({
         </View>
         {!!day.alternatives.length && (
           <Action
-            label={'Refresh ' + day.date}
+            label={'Refresh ' + longDate(day.date)}
             caption="Try another look"
             icon={RefreshCw}
             secondary
@@ -1003,7 +1003,7 @@ function DayCard({
         )}
       </View>
       {look ? (
-        <Tap label={'Preview ' + date} on={preview}>
+        <Tap label={'Preview ' + longDate(date)} on={preview}>
           <Collage
             items={day.pieces}
             tint={tint}
@@ -1027,7 +1027,7 @@ function DayCard({
       ) : (
         <View style={[spread, { gap: 2 }]}>
           <Tap
-            label={'Change occasion for ' + date}
+            label={'Change occasion for ' + longDate(date)}
             on={change}
             style={[link, { flexShrink: 1, gap: 3 }]}
           >
@@ -1037,7 +1037,13 @@ function DayCard({
             <ChevronDown size={14} color={muted} />
           </Tap>
           {!!day.alternatives.length && (
-            <Round label={'Refresh ' + date} icon={RefreshCw} size={34} glyph={15} on={refresh} />
+            <Round
+              label={'Refresh ' + longDate(date)}
+              icon={RefreshCw}
+              size={34}
+              glyph={15}
+              on={refresh}
+            />
           )}
         </View>
       )}

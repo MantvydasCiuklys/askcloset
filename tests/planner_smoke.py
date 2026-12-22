@@ -115,13 +115,13 @@ def swap_and_plan(browser):
         v.tap('Planner', 'Undo')
         v.text('Plan needs a swap')
         assert v.read()['plan'][today]['ids'][0] == 'mine-tee'
-        v.tap(tomorrow, 'Pick an outfit')
+        v.tap('Saturday, December 19', 'Pick an outfit')
         v.text('Pick for Sat, Dec 19')
         expect(v.button('Wear today')).to_have_count(0)
         v.tap('Plan outfit')
         v.text('Planned for Sat, Dec 19')
         assert set(v.read()['plan']) == {today, tomorrow}
-        v.tap('2026-12-20', 'Pick an outfit', 'Cancel picking outfit')
+        v.tap('Sunday, December 20', 'Pick an outfit', 'Cancel picking outfit')
         v.text('Sunday, December 20')
         assert set(v.read()['plan']) == {today, tomorrow}
 
@@ -215,14 +215,14 @@ def transitions(browser, size):
         focus('Set all occasions')
         # Activate the last row in the same frame that focus scrolls it into view.
         # The opener must be visible on return even before a scroll event fires.
-        last_occasion = 'Change occasion for 2026-12-24'
+        last_occasion = 'Change occasion for Thursday, December 24'
         v.button(last_occasion).evaluate('b => { b.focus(); b.click() }')
         focus('Close')
         page.keyboard.press('Escape')
         focus(last_occasion)
         for name, go_back in [
             (last_occasion, None),
-            ('Preview 2026-12-24', 'Back to week'),
+            ('Preview Thursday, December 24', 'Back to week'),
             ('Packing list', None),
         ]:
             initial = step(name)

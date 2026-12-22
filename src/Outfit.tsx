@@ -268,6 +268,15 @@ export function DailyCard(props: TodayProps) {
   const today = data.plan[localDate()]
   const plannedToday = !props.target && today && keyFor(today) === key
   const planned = Object.entries(data.plan).some(([d, v]) => d >= localDate() && keyFor(v) === key)
+  const keep = (
+    <KeepPieces
+      items={items}
+      pinned={pinned}
+      kept={props.kept}
+      toggleKeep={props.toggleKeep}
+      clearKept={props.clearKept}
+    />
+  )
   const preferences = (
     <View style={[row, { flexWrap: 'wrap', gap: small ? 10 : 14, marginTop: small ? 12 : 17 }]}>
       <ChoiceField
@@ -453,13 +462,7 @@ export function DailyCard(props: TodayProps) {
           {look.story}
         </T>
         {!small && preferences}
-        <KeepPieces
-          items={items}
-          pinned={pinned}
-          kept={props.kept}
-          toggleKeep={props.toggleKeep}
-          clearKept={props.clearKept}
-        />
+        {!small && keep}
         <View style={[row, { gap: small ? 7 : 12, marginTop: small ? 15 : 20 }]}>
           {props.target && (
             <Action
@@ -506,6 +509,7 @@ export function DailyCard(props: TodayProps) {
           />
         </View>
         {small && preferences}
+        {small && keep}
         <View
           style={[
             spread,
