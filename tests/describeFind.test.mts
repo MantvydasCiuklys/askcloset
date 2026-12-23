@@ -28,6 +28,12 @@ test('everyday words for shapes and shades are understood', () => {
     ['nude mules', 'loafers', 'Beige', true],
     ['wine red dress', 'dress', 'Burgundy', false],
     ['red dress', 'dress', 'Red', false],
+    ['white sneakers with green heel', 'sneakers', 'White', false],
+    ['black with gold buttons blazer', 'blazer', 'Black', false],
+    ['Nike Air Force 1 white', 'sneakers', 'White', false],
+    ['white Converse tee', 'tee', 'White', false],
+    ['black Dr. Martens', 'boots', 'Black', false],
+    ['Levi’s 501 black', 'jeans', 'Black', false],
     ['turquoise blouse', 'shirt', 'Teal', true],
   ] as const) {
     const found = describeFind(text)

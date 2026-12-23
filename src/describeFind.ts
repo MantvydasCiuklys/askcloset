@@ -43,6 +43,13 @@ const names: [string, RegExp, RegExp?][] = [
   ['glasses', /\b(sunglasses|shades)\b/, /\b(eyeglasses|glasses)\b/],
   ['hoops', /\bhoops?\b/, /\bearrings?\b/],
   ['knit', /\b(knitwear|knits?)\b/],
+  // Well-known models say what they are, unless the text names another piece, as in "Converse tee".
+  [
+    'sneakers',
+    /\b(air (?:force|max)(?: ones?)?|jordans?|stan smiths?|sambas?|gazelles?|superstars|converse|chuck taylors?|old skools?)\b/,
+  ],
+  ['boots', /\b(?:doc|dr\.?) martens\b/],
+  ['jeans', /\blevi'?s 5\d\d\b/],
   // These say little about the shape unless nothing more specific was named.
   ['utility', /(?!)/, /\b(vests?|gilets?|waistcoats?|overshirts?|shackets?|fleeces?|coveralls?)\b/],
 ]
@@ -101,19 +108,24 @@ export function setFindColor(text: string, color: string) {
 const fabrics =
   /\b((?:merino wool|faux leather|cotton|wool|linen|leather|silk|denim|cashmere|suede|polyester|nylon|satin|fleece|corduroy|velvet|canvas|viscose|rayon|acrylic|tweed)(?: blend)?)\b/
 
-export function describeFind(text: string, category?: Category) {
-  const words = text.toLowerCase().replace(/[-‐‑–—\s]+/g, ' ')
-  let basic: Basic | undefined
-  let approximate = false
+function findShape(words: string, category?: Category) {
   for (const [template, exact, similar] of names) {
     const matched = exact.test(words)
     if (!matched && !similar?.test(words)) continue
     const item = basicCatalog.find((b) => b.template === template)
     if (!item || (category && item.category !== category)) continue
-    basic = item
-    approximate = !matched
-    break
+    return { basic: item, approximate: !matched }
   }
+}
+
+export function describeFind(text: string, category?: Category) {
+  const words = text
+    .toLowerCase()
+    .replace(/[-‐‑–—\s]+/g, ' ')
+    .replace(/’/g, "'")
+  // "Sneakers with a green heel" are sneakers. A detail names the piece only if nothing else does.
+  const { basic, approximate } = findShape(words.split(' with ')[0], category) ??
+    findShape(words, category) ?? { basic: undefined, approximate: false }
   const shade = words.match(shades)?.[0]
   const color = shade ? (aliases[shade] ?? colors.get(shade)) : undefined
   const fabric = words.match(fabrics)?.[0]
