@@ -143,7 +143,7 @@ export function Header({ mobile, frame, tab, go, name, account, home, profile, a
             },
           ]}
         >
-          {guest && (
+          {guest && layout.showSignIn && (
             <Tap label="Sign in" on={account.signIn} style={[row, { minHeight: 44, padding: 3 }]}>
               <T f="s" color={accent} size={layout.compact ? 14 : 15}>
                 {Platform.OS !== 'web' ? 'Guest' : 'Sign in'}

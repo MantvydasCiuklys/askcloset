@@ -36,7 +36,9 @@ export function headerLayout(
   const padding = width < 380 ? 9 : mobile ? 14 : 19
   const logo = width < 600 ? Math.max(108, Math.min(156, width - 204)) : width < 1100 ? 160 : 184
   const profile = mobile ? 40 : 44
-  const signIn = guest ? (compact ? 44 : 49) * scale + 6 + gap : 0
+  // Zoomed in to twice the size, a phone has no room for this. The profile offers it too.
+  const showSignIn = guest && width >= 260
+  const signIn = showSignIn ? (compact ? 44 : 49) * scale + 6 + gap : 0
   const add = 19 + 6 + 2 * padding + 67 * scale
   const rest = room - signIn - profile - gap
   const iconOnly = (guest && (mobile ? compact : width < 1190)) || (mobile && rest < logo + add + 10)
@@ -46,5 +48,5 @@ export function headerLayout(
   const tabs = 5 * (19 + 8 + 4) + 4 * tabGap(width) + labelsEm * 15 * scale
   const separate = !mobile && space < logo + tabs + 24
   const wordmarkWidth = Math.max(54, Math.min(logo, space - 10))
-  return { compact, gap, padding, profile, iconOnly, separate, wordmarkWidth }
+  return { compact, gap, padding, profile, iconOnly, separate, showSignIn, wordmarkWidth }
 }

@@ -248,7 +248,7 @@ function cardLayout(width: number, height: number, count: number) {
   // smallest and the flattest screens use a list.
   const phone = width < 620
   const columns = phone ? (count > 1 && width >= 350 ? 2 : 1) : width < 960 ? 2 : 3
-  const compact = count > 1 && (width < 350 || (!phone && height < 510 && width < 960))
+  const compact = count > 1 && width >= 240 && (width < 350 || (!phone && height < 510 && width < 960))
   const pair = phone && columns === 2
   const gap = compact || pair ? 12 : 22
   const thumb = width < 360 || (width >= 620 && width < 740) ? 102 : width < 440 ? 128 : 146

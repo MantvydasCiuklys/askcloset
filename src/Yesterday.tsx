@@ -66,7 +66,7 @@ export function Yesterday({ data, today, small, wear }: Props) {
         </View>
         {small && <Round icon={X} label="Hide until tomorrow" plain glyph={16} size={44} on={hide} />}
       </View>
-      <View style={[row, { gap: 8 }]}>
+      <View style={[row, { gap: 8, flexWrap: small ? 'wrap' : 'nowrap' }]}>
         {!small && <View style={{ marginRight: 10 }}>{pickSaved}</View>}
         {look && (
           <Action
