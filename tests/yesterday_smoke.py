@@ -39,11 +39,18 @@ def run(browser, size):
         expect(v.button('Wear today')).to_be_visible()
         expect(v.page.get_by_text('yesterday')).to_have_count(0)
 
+    closet['saved'] = [{'title': 'Shirt day', 'named': True, 'occasion': 'Work',
+                         'ids': ['mine-shirt', 'mine-jeans', 'mine-sneakers']}]
     closet['worn'] = [{'date': f'2026-12-{d}', 'ids': ids, 'occasion': 'Work'} for d in (12, 14, 15)]
     with Visit(browser, f'yesterday-log-{size[0]}', size, closet) as v:
         v.tap('Today')
         v.page.get_by_text('What did you wear yesterday?').scroll_into_view_if_needed()
         v.snapshot('open')
+        v.tap('Choose a saved outfit')
+        v.page.get_by_role('dialog').get_by_role('button', name='Shirt day').click()
+        v.text('Logged for Thu, Dec 17')
+        assert v.read()['worn'][0]['ids'] == ['mine-shirt', 'mine-jeans', 'mine-sneakers']
+        expect(v.page.get_by_text('What did you wear yesterday?')).to_have_count(0)
 
 
 if __name__ == '__main__':

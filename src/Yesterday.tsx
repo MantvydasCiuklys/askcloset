@@ -4,7 +4,8 @@ import { Check, Shirt, X } from 'lucide-react-native'
 import { BuildOutfit } from './BuildOutfit'
 import { Collage } from './Outfit'
 import { unloggedYesterday } from './missedWear'
-import { partOf, type Data, type Look } from './stylist'
+import { PickSaved } from './PickSaved'
+import { keyFor, partOf, type Data, type Look } from './stylist'
 import { Action, Round, T, accent, center, lilac, muted, row, tile } from './ui'
 
 type Props = {
@@ -28,6 +29,15 @@ export function Yesterday({ data, today, small, wear }: Props) {
     setHidden(today)
   }
   const { date, look } = missed
+  const pickSaved = (
+    <PickSaved
+      data={data}
+      day={date}
+      today={today}
+      without={look && [keyFor(look)]}
+      pick={(saved) => wear(saved, date)}
+    />
+  )
   return (
     <View
       style={[
@@ -57,6 +67,7 @@ export function Yesterday({ data, today, small, wear }: Props) {
         {small && <Round icon={X} label="Hide until tomorrow" plain glyph={16} size={44} on={hide} />}
       </View>
       <View style={[row, { gap: 8 }]}>
+        {!small && <View style={{ marginRight: 10 }}>{pickSaved}</View>}
         {look && (
           <Action
             label="Yes"
@@ -73,6 +84,7 @@ export function Yesterday({ data, today, small, wear }: Props) {
         />
         {!small && <Round icon={X} label="Hide until tomorrow" plain glyph={16} size={44} on={hide} />}
       </View>
+      {small && <View style={{ marginVertical: -6, paddingLeft: 4 }}>{pickSaved}</View>}
       {logging && (
         <BuildOutfit data={data} day={date} save={(l) => wear(l, date)} close={() => log(false)} />
       )}
