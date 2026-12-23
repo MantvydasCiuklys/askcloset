@@ -30,6 +30,7 @@ def run(browser, size):
 
         day(v, 'Tuesday, December 15')
         v.text('What did you wear?')
+        expect(v.page.get_by_role('button', name='Add a note')).to_have_count(1)
         v.snapshot('ask')
         v.tap('Log an outfit', 'Select Light blue shirt', 'Select Blue jeans', 'Select White sneakers')
         v.snapshot('build')
