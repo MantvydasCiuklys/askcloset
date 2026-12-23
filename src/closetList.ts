@@ -224,7 +224,7 @@ export function closetList(
           : reasons.length
             ? messages[reasons[0]]
             : kind
-              ? 'The picture shows the closest shape.'
+              ? 'Shown as the closest shape.'
               : '',
     }
   })

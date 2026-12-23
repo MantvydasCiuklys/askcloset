@@ -244,7 +244,7 @@ test('a piece keeps the name the owner gave its type, whatever the picture shows
       ['Red sweater', 'review'],
     ],
   )
-  assert.equal(rows[2].message, 'The picture shows the closest shape.')
+  assert.equal(rows[2].message, 'Shown as the closest shape.')
   // Picking another type by hand replaces the word.
   const other = closetList('black hoodie', [], { [rows[2].key]: { basic: basic('shirt') } }).rows[0]
   assert.equal(other.piece?.name, 'Black shirt')
