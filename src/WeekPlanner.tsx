@@ -14,6 +14,7 @@ import {
   Luggage,
   RefreshCw,
   RotateCcw,
+  Share2,
   Shirt,
   Sparkles,
   Undo2,
@@ -21,7 +22,9 @@ import {
 } from 'lucide-react-native'
 import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom } from './planDates'
 import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges'
-import { includesDay, validTrip, type Trip, type DateRange } from './packing'
+import { includesDay, packingText, validTrip, type Trip, type DateRange } from './packing'
+import { PackingExtras } from './PackingExtras'
+import { shareText } from './shareText'
 import { Calendar } from './Collection'
 import { Collage } from './Outfit'
 import { PlanOutfit } from './PlanOutfit'
@@ -1293,8 +1296,9 @@ function Packing({
   dates?: React.ReactNode
   done: () => void
 }) {
-  const [reset, remember] = useState<{ plan: WeekPlan; checked: string[] }>()
-  const undo = reset?.plan === plan ? reset.checked : undefined
+  const [reset, remember] = useState<{ plan: WeekPlan; checked: string[]; extras: Trip['extras'] }>()
+  const undo = reset?.plan === plan ? reset : undefined
+  const [sent, tell] = useState('')
   // An outfit in the wash still belongs to the trip. Keep clean garments
   // visible and checked and offer a direct way to mark each washed item ready.
   const available = new Map(
@@ -1318,16 +1322,32 @@ function Packing({
     t.sample === plan.sample && t.start === range.start && t.count === range.count
   const prior = packing.find(matches)
   const checked = prior?.checked.filter((id) => contents.some((p) => p.id === id && !p.laundry)) ?? []
-  const packed = checked.length
-  function check(next: string[]) {
+  const extras = prior?.extras ?? []
+  const total = contents.length + extras.length
+  const packed = checked.length + extras.filter((e) => e.packed).length
+  function check(next: string[], things = extras) {
     const remaining = packing.filter((t) => !matches(t))
-    if (next.length || days.some((d) => d.existing)) {
+    if (next.length || things.length || days.some((d) => d.existing)) {
       const looks: Trip['days'] = {}
       for (const d of days) looks[d.date] = d.look.ids
-      remaining.unshift({ ...range, sample: plan.sample, days: looks, checked: next })
+      remaining.unshift({
+        ...range,
+        sample: plan.sample,
+        days: looks,
+        checked: next,
+        ...(things.length && { extras: things }),
+      })
     }
     remember(undefined)
     onPacking(remaining.length ? remaining : undefined, range)
+  }
+  async function share() {
+    const clothes = contents.map((p) => ({
+      name: p.name + (p.laundry ? ' (in the laundry)' : ''),
+      packed: checked.includes(p.id),
+    }))
+    const result = await shareText(packingText(rangeLabel(range.start, range.count), clothes, extras))
+    tell(result === 'copied' ? 'List copied' : result === 'failed' ? 'Couldn’t share. Try again.' : '')
   }
   return (
     <>
@@ -1337,7 +1357,7 @@ function Packing({
           {!!contents.length && (
             <View accessibilityLiveRegion="polite">
               <T size={14} f="s" color={accent}>
-                {packed} of {contents.length} packed
+                {packed} of {total} packed
               </T>
             </View>
           )}
@@ -1349,7 +1369,7 @@ function Packing({
                 height: 6,
                 backgroundColor: accent,
                 borderRadius: 6,
-                width: `${(packed / contents.length) * 100}%`,
+                width: `${(packed / total) * 100}%`,
               }}
             />
           </View>
@@ -1467,6 +1487,32 @@ function Packing({
           </View>
         )
       })}
+      {!!contents.length && (
+        <>
+          <PackingExtras
+            extras={extras}
+            change={(next) => {
+              tell('')
+              check(checked, next)
+            }}
+          />
+          <View style={[row, { gap: 12, flexWrap: 'wrap' }]}>
+            <Tap label="Share packing list" on={share} style={[link, { minHeight: 44 }]}>
+              <Share2 size={16} color={accent} />
+              <T size={14} f="s" color={accent}>
+                Share list
+              </T>
+            </Tap>
+            <View accessibilityLiveRegion="polite">
+              {!!sent && (
+                <T size={14} color={muted}>
+                  {sent}
+                </T>
+              )}
+            </View>
+          </View>
+        </>
+      )}
       <SheetFooter>
         <View style={[row, { gap: 10 }]}>
           {!!contents.length && (
@@ -1474,10 +1520,13 @@ function Packing({
               label={undo ? 'Undo packing reset' : 'Reset packing list'}
               disabled={!undo && !packed}
               on={() => {
-                if (undo) check(undo)
+                if (undo) check(undo.checked, undo.extras)
                 else {
-                  check([])
-                  remember({ plan, checked })
+                  check(
+                    [],
+                    extras.map((e) => ({ ...e, packed: false })),
+                  )
+                  remember({ plan, checked, extras })
                 }
               }}
               style={[link, center, { flex: 1, height: 50 }]}

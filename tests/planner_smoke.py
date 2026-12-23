@@ -171,10 +171,17 @@ def trip(browser, size):
         v.text('3 of 3 packed')
         v.tap('Reset packing list', 'Undo packing reset')
         v.text('3 of 3 packed')
+        # Things outside the wardrobe count, survive a reset, and can go again.
+        v.tap('Add charger', 'Pack Charger', 'Add passport')
+        v.text('4 of 5 packed')
+        v.tap('Remove Passport from the list')
+        v.text('4 of 4 packed')
+        v.snapshot('extras')
         v.tap('Reset packing list', 'Done', 'Reload', 'Planner', 'Packing list')
         v.text('Dec 18 – 19')
-        v.text('0 of 3 packed')
-        assert v.read()['packing'][0]['count'] == 2
+        v.text('0 of 4 packed')
+        saved = v.read()['packing'][0]
+        assert saved['count'] == 2 and saved['extras'] == [{'name': 'Charger', 'packed': False}], saved
 
 
 def incomplete(browser):

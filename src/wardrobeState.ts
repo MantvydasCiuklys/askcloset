@@ -114,6 +114,11 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
     for (const trip of data.packing) {
       requireValid(record(trip) && text(trip.start) && Number.isInteger(trip.count))
       requireValid(ids(trip.checked) && record(trip.days) && Object.values(trip.days).every(ids))
+      requireValid(
+        trip.extras == null ||
+          (Array.isArray(trip.extras) &&
+            trip.extras.every((e: any) => record(e) && text(e.name) && typeof e.packed === 'boolean')),
+      )
     }
   }
   return data as Data

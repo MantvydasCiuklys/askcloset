@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
-import { includesDay, prunePacking, rememberTrip, validTrip, type Trip } from '../src/packing.ts'
+import {
+  addExtras,
+  includesDay,
+  packingText,
+  prunePacking,
+  rememberTrip,
+  validTrip,
+  type Trip,
+} from '../src/packing.ts'
 import { freshData, makeLook, removePieces, type Data } from '../src/stylist.ts'
 import { restoreWardrobe } from '../src/wardrobeState.ts'
 
@@ -166,4 +174,23 @@ test('broken references never create phantom dates or inflate packed counts', ()
   const broken = { ...casual, ids: [tee.id, 'missing'] }
   const missing = prunePacking({ ...repaired, plan: { [saturday]: broken } }, repaired)
   assert.equal(missing.packing, undefined)
+})
+
+test('other things are tidied, never repeated, and stay with the trip', () => {
+  const extras = addExtras([{ name: 'Charger', packed: true }], ' charger, travel  book;\n, Passport')
+  assert.deepEqual(extras, [
+    { name: 'Charger', packed: true },
+    { name: 'Travel book', packed: false },
+    { name: 'Passport', packed: false },
+  ])
+  const prior = { ...data, packing: [{ ...trip, extras }] }
+  const kept = prunePacking({ ...prior, plan: { ...data.plan, [saturday]: remix } }, prior)
+  assert.deepEqual(kept.packing?.[0].extras, extras)
+  assert.deepEqual(restoreWardrobe(JSON.parse(JSON.stringify(prior))).packing, prior.packing)
+  const broken = { ...data, packing: [{ ...trip, extras: [{ name: 'Charger' }] }] }
+  assert.throws(() => restoreWardrobe(JSON.parse(JSON.stringify(broken))))
+  assert.equal(
+    packingText('Mar 27 – 28', [{ name: 'White T-shirt', packed: true }], extras.slice(1, 2)),
+    'Packing list · Mar 27 – 28\n✓ White T-shirt\n\nOther things\n○ Travel book',
+  )
 })

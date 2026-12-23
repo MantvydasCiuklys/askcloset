@@ -2,6 +2,7 @@ import { dateOf, daysFrom, offset } from './planDates.ts'
 import { isPersonal, localDate, type Data } from './stylist.ts'
 
 export type Trip = NonNullable<Data['packing']>[number]
+export type Extra = NonNullable<Trip['extras']>[number]
 export type DateRange = Pick<Trip, 'start' | 'count'>
 
 function validDay(date: string) {
@@ -24,11 +25,40 @@ export function includesDay(range: DateRange, date: string) {
 const idList = (value: unknown) =>
   Array.isArray(value) && value.every((id) => typeof id === 'string' && id.length > 0)
 
+const extraList = (value: unknown) =>
+  value === undefined ||
+  (Array.isArray(value) &&
+    value.every((e) => typeof e?.name === 'string' && !!e.name && typeof e.packed === 'boolean'))
+
+// Several things can be typed at once. A repeated one is kept as it is.
+export function addExtras(extras: Extra[], text: string): Extra[] {
+  const next = [...extras]
+  for (const part of text.split(/[,;\n]/)) {
+    const typed = part.trim().replace(/\s+/g, ' ').slice(0, 60)
+    const name = typed.charAt(0).toUpperCase() + typed.slice(1)
+    if (!name || next.length >= 40) continue
+    if (next.some((e) => e.name.toLowerCase() === name.toLowerCase())) continue
+    next.push({ name, packed: false })
+  }
+  return next
+}
+
+// A list that reads well in a message or a note, ticked where it is packed.
+export function packingText(title: string, clothes: Extra[], extras: Extra[]) {
+  const lines = (things: Extra[]) => things.map((t) => (t.packed ? '✓ ' : '○ ') + t.name)
+  return [
+    'Packing list · ' + title,
+    ...lines(clothes),
+    ...(extras.length ? ['', 'Other things', ...lines(extras)] : []),
+  ].join('\n')
+}
+
 export function validTrip(trip: Trip) {
   return (
     validRange(trip) &&
     typeof trip.sample === 'boolean' &&
     idList(trip.checked) &&
+    extraList(trip.extras) &&
     !!trip.days &&
     typeof trip.days === 'object' &&
     !Array.isArray(trip.days) &&
@@ -59,7 +89,7 @@ export function prunePacking(next: Data, previous: Data): Data {
   const seen = new Set<string>()
   for (const trip of next.packing) {
     if (!validTrip(trip)) continue
-    const { start, count, sample } = trip
+    const { start, count, sample, extras } = trip
     // The first valid copy is the most recently edited. Combining duplicate
     // copies could undo an explicit reset of the newer list.
     const key = [start, count, sample].join(':')
@@ -79,7 +109,7 @@ export function prunePacking(next: Data, previous: Data): Data {
     if (!Object.keys(days).length) continue
     seen.add(key)
     const checked = [...new Set(trip.checked.filter((id) => clean.has(id)))]
-    packing.push({ start, count, sample, days, checked })
+    packing.push({ start, count, sample, days, checked, ...(extras?.length && { extras }) })
   }
   return { ...next, packing: packing.length ? packing : undefined }
 }

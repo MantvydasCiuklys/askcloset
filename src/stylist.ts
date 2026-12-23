@@ -80,6 +80,8 @@ export type Data = {
     sample: boolean
     days: Record<string, string[]>
     checked: string[]
+    // Things that are not in the wardrobe, such as a charger.
+    extras?: { name: string; packed: boolean }[]
   }[]
   shopping?: import('./journal').ShoppingEntry[]
   items: Piece[]
