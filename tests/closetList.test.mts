@@ -224,7 +224,7 @@ test('a note in brackets or a brand with an ampersand stays with its piece', () 
 
 test('a piece without an illustration says what to do instead', () => {
   const [row] = closetList('brown belt').rows
-  assert.equal(row.message, 'No illustration of a belt yet. Add a photo of it later.')
+  assert.equal(row.message, 'No picture of a belt yet. Add your own photo instead.')
 })
 
 test('a piece keeps the name the owner gave its type, whatever the picture shows', () => {

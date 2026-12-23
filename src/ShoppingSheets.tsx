@@ -123,7 +123,7 @@ export function ComparisonScope({
         </Tap>
       ))}
       <T f="h" size={20}>
-        Before you buy it, ask your closet.
+        Before you buy it, ask your wardrobe.
       </T>
       <T color={muted} style={{ lineHeight: 22 }}>
         Checks use your wardrobe as soon as you add a piece. Items in the laundry still count as similar,

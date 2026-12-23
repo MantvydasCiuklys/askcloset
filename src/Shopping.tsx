@@ -16,6 +16,7 @@ import {
   orderedChecks,
   switchCheck,
   forgetChecks,
+  restoreCheck,
   type Session,
 } from './checks'
 import { CheckedPhoto } from './ShopPhoto'
@@ -53,6 +54,7 @@ type Props = {
   add: () => void
   basics: (category?: Category, choices?: BasicChoice[]) => void
   addBasics: (items: Piece[]) => void
+  notify: (text: string, undo?: () => void) => void
 }
 export function Shopping({
   recovered,
@@ -73,6 +75,7 @@ export function Shopping({
   openJournal,
   saveLook,
   planLook,
+  notify,
 }: Props) {
   const size = useWindowDimensions()
   const { check, index } = session
@@ -173,7 +176,15 @@ export function Shopping({
           : undefined
       }
       edit={panels.edit}
-      discard={discard}
+      discard={() => {
+        discard()
+        notify('Check discarded', () => {
+          close()
+          setSession((now) => restoreCheck(now, session, candidate.id))
+          backToTop()
+          notify('Check restored')
+        })
+      }}
     />
   ) : (
     <ExamplePicker layout={layout} index={index} choose={example} />

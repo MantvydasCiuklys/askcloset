@@ -12,7 +12,7 @@ def run(browser, size):
     closet['items'].append({'template': 'trench', 'id': 'mine-coat', 'color': 'Black', 'name': 'Black coat'})
     closet['items'].append({'template': 'dress', 'id': 'mine-dress', 'color': 'Red', 'stored': True})
     with Visit(browser, f'trip-weather-{size[0]}', size, closet) as v:
-        v.tap('Planner', 'Plan my week')
+        v.tap('Planner', 'Plan week or trip')
         v.snapshot('week')
         v.tap('8°C setting, change weather')
         v.text('Going somewhere warmer or colder? Pick what to expect. Your usual weather setting stays the same.')
@@ -32,11 +32,11 @@ def run(browser, size):
 
         # Two weeks fit in one plan, and the packing list tells the two Fridays apart.
         v.tap('Dec 18 – 24, change dates', '14 days', 'Apply dates')
-        expect(v.page.get_by_role('heading', name='Plan my trip')).to_be_visible()
+        expect(v.page.get_by_role('heading', name='Plan 14 days')).to_be_visible()
         v.tap('Packing list')
         expect(v.page.get_by_text(re.compile('Fri.25')).first).to_be_visible()
         v.snapshot('pack')
-        v.tap('Back to trip', 'Save 14 days')
+        v.tap('Back to outfits', 'Save 14 days')
         assert len(v.read()['plan']) == 14
         v.tap('Undo')
         assert not v.read()['plan']
@@ -46,7 +46,7 @@ def run(browser, size):
             return
         for _ in range(7):
             v.tap('Next month')
-        v.tap('Friday, July 9, 2027', 'Plan my week')
+        v.tap('Friday, July 9, 2027', 'Plan week or trip')
         v.text('About 23°C')
         v.tap('Close', 'Pick an outfit')
         v.text('Styled for 23°C, usual for the season')

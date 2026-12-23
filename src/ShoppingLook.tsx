@@ -94,7 +94,11 @@ function SwapPieces({
         <Collage
           items={shown}
           tint={wearing ? 1 : 0}
-          style={{ width: '100%', aspectRatio: height < 680 ? 2.2 : 1.75, borderRadius: 17 }}
+          style={{
+            width: '100%',
+            borderRadius: 17,
+            ...(height < 500 ? { height: 92 } : { aspectRatio: height < 680 ? 2.2 : 1.75 }),
+          }}
         />
         <View style={[row, { gap: 7 }]}>
           <Pin size={15} color={accent} />
@@ -225,7 +229,7 @@ export function ShoppingLook({
   const [slot, edit] = useState<number>()
   const [picked, setPicked] = useState(initial?.id)
   const [owned, setOwned] = useState(useOwned)
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
   const tiny = width < 380
   const alternatives = check.alternativesFor(idea)
   const swap = alternatives.find((p) => p.id === picked) ?? alternatives[0]
@@ -282,7 +286,11 @@ export function ShoppingLook({
       <Collage
         items={shown}
         tint={wearing ? 1 : 0}
-        style={{ width: '100%', aspectRatio: 1.55, borderRadius: 17 }}
+        style={{
+          width: '100%',
+          borderRadius: 17,
+          ...(height < 500 ? { height: 130 } : { aspectRatio: 1.55 }),
+        }}
       >
         <OutfitCardButton
           source={{ items: shown, occasion: idea.occasion, sample, find: idea.items[0], owned: swap }}

@@ -9,7 +9,7 @@ import type { budgetNote } from './journal'
 import type { Focus } from './purchase'
 import type { ShoppingLayout } from './shoppingLayout'
 import { ShoppingMatches } from './ShoppingMatches'
-import { ShoppingNextSteps, type SuggestedPick } from './ShoppingNextSteps'
+import { CompareWishlist, ShoppingNextSteps, type SuggestedPick } from './ShoppingNextSteps'
 import type { Category, Piece, Style } from './stylist'
 import type { FindSaving } from './useFindSaving'
 import type { ShoppingPanel } from './useShoppingPanel'
@@ -119,7 +119,6 @@ export function ShoppingVerdict({
         <FirstCheck
           key={candidate.id + '-' + candidate.category}
           candidate={candidate}
-          saveFind={quickStart && !sideBar && w < 660 ? quickSave : undefined}
           style={preference}
           more={(choices) => pickBasics(undefined, choices)}
           save={addBasics}
@@ -137,6 +136,9 @@ export function ShoppingVerdict({
                   skip={saving.skip}
                 />
                 {wideResult && moreActions}
+                {wideResult && !!otherWishes.length && (
+                  <CompareWishlist on={() => setPanel('wishlistCompare')} />
+                )}
               </View>
             )
           }
@@ -164,7 +166,6 @@ export function ShoppingVerdict({
         />
       )}
       {(!wideResult ||
-        !!otherWishes.length ||
         (!!closeMatch && !!reference && !comparePieces) ||
         (recordedLook && canKeepLook) ||
         demo ||

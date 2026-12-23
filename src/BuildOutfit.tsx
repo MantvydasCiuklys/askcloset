@@ -82,8 +82,7 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
       ? 'Already logged for this day.'
       : 'You already saved this outfit.'
     : washing.length
-      ? (washing.length === 1 ? washing[0].name + ' is' : washing.length + ' pieces are') +
-        ' in the laundry.'
+      ? 'In the laundry: ' + (washing.length === 1 ? washing[0].name : washing.length + ' pieces')
       : step
         ? 'A top, bottoms and shoes, or a dress and shoes.'
         : occasion
@@ -158,29 +157,32 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
       </View>
       <SheetFooter>
         <View style={{ gap: short ? 8 : 11, flexDirection: beside ? 'row' : 'column' }}>
-          <View style={[row, { gap: 13 }, beside && { flex: 1 }]}>
-            {outfit.length ? (
-              <Collage items={outfit} style={preview} />
-            ) : (
-              !short && (
-                <View style={[center, preview, { backgroundColor: lilac }]}>
-                  <Shirt size={24} color={accent} strokeWidth={1.6} />
-                </View>
-              )
-            )}
-            <View accessibilityLiveRegion="polite" style={{ flex: 1, gap: 3 }}>
-              <T f="s" size={15} lines={2}>
-                {step
-                  ? outfit.length
-                    ? outfit.length + (outfit.length === 1 ? ' piece' : ' pieces')
-                    : 'Pick your pieces'
-                  : look.title}
-              </T>
-              <T size={14} color={muted} lines={2} style={{ lineHeight: 19 }}>
-                {note}
-              </T>
+          {/* The button already names the first piece to choose, and the clothes need the room. */}
+          {!(short && !beside && !outfit.length) && (
+            <View style={[row, { gap: 13 }, beside && { flex: 1 }]}>
+              {outfit.length ? (
+                <Collage items={outfit} style={preview} />
+              ) : (
+                !short && (
+                  <View style={[center, preview, { backgroundColor: lilac }]}>
+                    <Shirt size={24} color={accent} strokeWidth={1.6} />
+                  </View>
+                )
+              )}
+              <View accessibilityLiveRegion="polite" style={{ flex: 1, gap: 3 }}>
+                <T f="s" size={15} lines={2}>
+                  {step
+                    ? outfit.length
+                      ? outfit.length + (outfit.length === 1 ? ' piece' : ' pieces')
+                      : 'Pick your pieces'
+                    : look.title}
+                </T>
+                <T size={14} color={muted} lines={2} style={{ lineHeight: 19 }}>
+                  {note}
+                </T>
+              </View>
             </View>
-          </View>
+          )}
           {step ? (
             <Action
               label={step.label}

@@ -75,7 +75,7 @@ def check(browser, base, stall):
         elif stall != "config":
             page.wait_for_function("() => !!window.finish")
         page.clock.fast_forward(21_000)
-        expect(page.get_by_text("Couldn’t load your closet", exact=True)).to_be_visible()
+        expect(page.get_by_text("Couldn’t load your wardrobe", exact=True)).to_be_visible()
         assert requests == ["/api/auth/config"]
         assert page.evaluate("localStorage.length") == 0
         if stall in ("ui", "sdk"):

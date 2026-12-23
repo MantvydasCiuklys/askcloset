@@ -47,7 +47,7 @@ import { saveActions, type HomeState } from './saveActions'
 import { outfitActions } from './outfitActions'
 import { itemActions } from './itemActions'
 import { PaidPriceSheet } from './PaidPrice'
-import { itemOutfits } from './itemOutfits'
+import { lossesWith } from './itemOutfits'
 import { neededFor } from './planDates'
 import { SaveIssueBanner } from './SaveIssueBanner'
 import { TodayPage } from './TodayPage'
@@ -118,7 +118,7 @@ export default function App() {
           {unavailable && (fontsReady || err) ? (
             <View style={[center, { gap: 16, maxWidth: 370, padding: 22 }]}>
               <T f="h" size={24} style={{ textAlign: 'center' }}>
-                Couldn’t load your closet
+                Couldn’t load your wardrobe
               </T>
               <T color={muted} style={{ textAlign: 'center', lineHeight: 22 }}>
                 Check your connection and allow storage on this device. Your saved wardrobe will stay in
@@ -279,6 +279,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               onBuy={items.editItem}
               addBasics={items.addBatch}
               saveLook={outfits.toggle}
+              notify={notify}
               planLook={(look) => {
                 page.setDetail(look)
                 page.editDay(undefined)
@@ -510,7 +511,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
       {item && modal === 'delete' && (
         <RemoveItemSheet
           item={item}
-          looks={itemOutfits(data, item.id, localDate()).length}
+          losses={lossesWith(data, [item.id], localDate())}
           recorded={entries.some((e) => e.piece.id === item.id)}
           remove={() => items.remove([item.id])}
           giveBack={

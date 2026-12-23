@@ -14,7 +14,7 @@ def run(browser, size):
         weather = lambda: v.page.get_by_role('button', name=re.compile('change weather$'))
         v.tap('Today', 'Wear today', 'Reload', 'Today')
         expect(v.button('View what you wore today')).to_contain_text('Worn today')
-        v.tap('Planner', 'Plan my week')
+        v.tap('Planner', 'Plan week or trip')
         # The week starts tomorrow, as today is already settled.
         expect(v.page.get_by_role('button', name=re.compile('^Dec 19'))).to_be_visible()
         weather().click()
@@ -22,13 +22,13 @@ def run(browser, size):
         expect(weather()).to_contain_text('Hot, 32°C')
 
         # Closing the sheet keeps the choices for the next time.
-        v.tap('Close', 'Plan my week')
+        v.tap('Close', 'Plan week or trip')
         expect(weather()).to_contain_text('Hot, 32°C')
         v.page.get_by_role('button', name=re.compile('^Save .* days?$')).click()
         saved = v.read()
         assert today not in saved['plan']
         assert saved['packing'][0]['expected'] == {'temp': 32, 'condition': 'Sunny'}
-        v.tap('Reload', 'Planner', 'Remove from planner', 'Plan my week')
+        v.tap('Reload', 'Planner', 'Remove from planner', 'Plan week or trip')
         expect(weather()).to_contain_text('Hot, 32°C')
 
 

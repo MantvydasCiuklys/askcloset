@@ -30,7 +30,7 @@ def run(browser, size):
         v.tap('Wardrobe')
         before = v.read()
         v.tap('White T-shirt', 'Delete item')
-        v.text('White T-shirt will leave your wardrobe, along with the look that uses it.')
+        v.text('White T-shirt will leave your wardrobe, along with 1 saved outfit.')
         v.snapshot('confirm')
         v.tap('Remove item')
         v.text('Item removed')

@@ -1,3 +1,4 @@
+import type { Losses } from './itemOutfits.ts'
 import { applyImport } from './basicPhotos.ts'
 import { upsertEntry, type ShoppingEntry } from './journal.ts'
 import {
@@ -160,12 +161,12 @@ export function returnPiece(data: Data, id: string, date: number): Data {
 
 // What goes with a piece. Its photo files are deleted for good, while a piece
 // without them can be brought back with Undo.
-export function removalNote(items: Piece[], looks: number, recorded: boolean) {
+export function removalNote(items: Piece[], { saved, planned }: Losses, recorded: boolean) {
   const one = items.length === 1
   const also = [
     items.some((p) => p.modelId) && (one ? 'its 3D view' : 'their 3D views'),
-    looks &&
-      (looks === 1 ? 'the look that uses ' : `the ${looks} looks that use `) + (one ? 'it' : 'them'),
+    saved && (saved === 1 ? '1 saved outfit' : saved + ' saved outfits'),
+    planned && (planned === 1 ? '1 planned day' : planned + ' planned days'),
     recorded && (one ? 'its shopping record' : 'their shopping records'),
   ].filter(Boolean)
   const list = also.length > 1 ? also.slice(0, -1).join(', ') + ' and ' + also.at(-1) : also[0]

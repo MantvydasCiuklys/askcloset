@@ -1,8 +1,8 @@
 import React from 'react'
-import { View } from 'react-native'
+import { View, useWindowDimensions } from 'react-native'
 import { ChevronRight, Plus, WashingMachine } from 'lucide-react-native'
 import { FinishLook } from './FinishLook'
-import { LookDetails } from './LookDetails'
+import { LookDetails, lookSplits } from './LookDetails'
 import { replacements } from './lookSwap'
 import type { OutfitActions } from './outfitActions'
 import { completeOutfit } from './outfitBase'
@@ -32,8 +32,9 @@ export function LookSheet({
   inspect,
 }: Props & Pick<PageActions, 'inspect'>) {
   const { open } = page
+  const { width, height } = useWindowDimensions()
   return (
-    <Sheet title={look.title} close={page.close} width={516}>
+    <Sheet title={look.title} close={page.close} width={lookSplits(width, height) ? 694 : 516}>
       <LookDetails
         data={data}
         look={look}

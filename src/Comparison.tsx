@@ -159,7 +159,7 @@ function Card({ label, items, title, kind, on, shade, narrow, leading }: CardPro
     look: [Shirt, 'Outfit idea'],
     own: items[0].laundry
       ? ([WashingMachine, 'In laundry'] as const)
-      : ([Check, 'In your closet'] as const),
+      : ([Check, 'In your wardrobe'] as const),
   } as const
   const [Icon, status] = labels[kind]
   const fill = leading || kind === 'store' ? '#f0ebfb' : '#f7f0e9'
@@ -298,6 +298,8 @@ export function Comparison({
   const { width: w, height: h } = useWindowDimensions()
   const landscape = landscapePhone(w, h)
   const small = w < 640 || landscape
+  // Beside the advice, the outfit switcher only has half the window.
+  const tight = w < 1250
   const wide = !!actions && w >= 1000 && !landscape
   const divided = wide || landscape
   const quickDecision = !!actions && landscape
@@ -571,7 +573,7 @@ export function Comparison({
               <Shirt size={22} color={accent} />
             </View>
             <T f="h" size={small ? 19 : 26} style={{ textAlign: 'center' }}>
-              {pick ? 'Check your closet' : 'Build an outfit'}
+              {pick ? 'Check your wardrobe' : 'Build an outfit'}
             </T>
             <T color={muted} size={small ? 13 : 15} style={{ textAlign: 'center', maxWidth: 280 }}>
               {pick
@@ -629,7 +631,11 @@ export function Comparison({
               style={[
                 row,
                 center,
-                { gap: small ? (w < 370 ? 7 : 13) : 14, marginTop: small ? 12 : 15, flexWrap: 'wrap' },
+                {
+                  gap: small ? (w < 370 ? 7 : 13) : tight ? 6 : 14,
+                  marginTop: small ? 12 : 15,
+                  flexWrap: 'wrap',
+                },
               ]}
             >
               {ideas.length > 1 && (
@@ -662,12 +668,12 @@ export function Comparison({
                       style={{
                         borderRadius: 12,
                         paddingVertical: 10,
-                        paddingHorizontal: w < 850 ? 9 : 15,
+                        paddingHorizontal: tight ? 9 : 15,
                         backgroundColor: i === page ? lilac : 'white',
                       }}
                     >
                       <T
-                        size={w < 850 ? 14 : 15}
+                        size={tight ? 14 : 15}
                         color={i === page ? accent : muted}
                         f={i === page ? 's' : 'm'}
                       >
@@ -701,7 +707,7 @@ export function Comparison({
                   ]}
                 >
                   <LayoutGrid color={accent} size={17} />
-                  {w >= 900 && (
+                  {!tight && (
                     <T f="s" size={14} color={accent}>
                       All looks
                     </T>

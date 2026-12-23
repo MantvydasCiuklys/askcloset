@@ -61,7 +61,7 @@ def run(browser):
         page.evaluate("localStorage.removeItem('forma-state')")
         page.route("**/api/state", unavailable)
         page.reload()
-        visible("Couldn’t load your closet")
+        visible("Couldn’t load your wardrobe")
         assert len(failed)==2
         page.unroute("**/api/state")
         tap("Try again")

@@ -62,7 +62,7 @@ export function RepeatPurchase({ candidate, owned, inspect, buy, close }: Repeat
   const { width, height } = useWindowDimensions()
   const across = width >= 540 && height < 530
   return (
-    <Sheet title="Already in your closet?" close={close} width={across ? 738 : 478}>
+    <Sheet title="Already in your wardrobe?" close={close} width={across ? 738 : 478}>
       <View style={across ? [row, { gap: 24 }] : { gap: 16 }}>
         <View style={across && { flex: 1.1 }}>
           <PhotoPair a={candidate} b={owned} sample={false} />

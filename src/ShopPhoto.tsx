@@ -132,7 +132,7 @@ export function CheckedPhoto({
   const tiny = w < 380
   const shallow = h < 360 && w >= 545
   const p = shot.piece
-  const button = tiny ? 34 : 40
+  const button = 40
   const tone = basicColors[knownColor(p.color) ?? p.color]
   const ownSize = size && 'your size ' + size
   const thumb = (

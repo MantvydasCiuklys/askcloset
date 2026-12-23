@@ -49,7 +49,7 @@ def run(browser, size):
         expect(v.button('Choose a saved outfit')).to_have_count(0)
         assert len(v.read()['worn']) == 3
         # A week is still planned from today on.
-        v.tap('Plan my week')
+        v.tap('Plan week or trip')
         expect(v.button('Dec 18 – 24, change dates')).to_be_visible()
 
 

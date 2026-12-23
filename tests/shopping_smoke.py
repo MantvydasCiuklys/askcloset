@@ -59,7 +59,7 @@ def run(browser, width):
         shot('verdict')
         tap(re.compile(r'^(?:Sample wardrobe|My wardrobe) (?:· [0-9]+ items?|\([0-9]+\))$'))
         expect(page).to_have_title('AskCloset — Shopping Assistant & Personal Stylist')
-        visible('Before you buy it, ask your closet.')
+        visible('Before you buy it, ask your wardrobe.')
         tap('Close')
         tap('Today')
         tap('AskCloset home')

@@ -23,6 +23,13 @@ export function itemOutfits(data: Data, id: string, today: string): ItemOutfit[]
   })
 }
 
-// How many of those looks would go if these pieces left the wardrobe.
-export const looksUsing = (data: Data, ids: string[], today: string) =>
-  new Set(ids.flatMap((id) => itemOutfits(data, id, today).map(({ look }) => keyFor(look)))).size
+export type Losses = { saved: number; planned: number }
+
+// What the owner loses with these pieces: outfits they saved and days they planned.
+export function lossesWith(data: Data, ids: string[], today: string): Losses {
+  const uses = (look: Look) => look.ids.some((id) => ids.includes(id))
+  return {
+    saved: data.saved.filter(uses).length,
+    planned: Object.keys(data.plan).filter((day) => day >= today && uses(data.plan[day])).length,
+  }
+}

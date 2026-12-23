@@ -166,7 +166,7 @@ export function TabReviewSheet({ close, apply }: Props) {
                       ' to use. All other changes will be kept.'
                     : !review.conflicts.length
                       ? 'These changes won’t fit in one wardrobe. This tab’s changes are still open here.'
-                      : 'Both tabs changed the same part of your closet. This tab’s edits are still here, but they haven’t been saved.'}
+                      : 'Both tabs changed the same part of your wardrobe. This tab’s edits are still here, but they haven’t been saved.'}
             </T>
             {review.canKeepMine ? (
               <View style={{ gap: 9 }}>

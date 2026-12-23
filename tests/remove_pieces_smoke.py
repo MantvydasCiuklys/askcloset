@@ -21,7 +21,7 @@ def run(browser, size):
         v.text('2 selected')
         v.snapshot('choose')
         v.tap('Remove 2 pieces')
-        v.text('2 pieces will leave your wardrobe, along with the look that uses them.')
+        v.text('2 pieces will leave your wardrobe, along with 1 saved outfit.')
         v.snapshot('confirm')
         v.tap('Cancel')
         v.text('2 selected')

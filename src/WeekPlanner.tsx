@@ -527,7 +527,7 @@ export function WeekPlanner({
         <View style={[row, { gap: 22 }]}>
           {topPacking && packing}
           <Action
-            label="Plan my week"
+            label="Plan week or trip"
             on={() => show('week')}
             icon={width < 410 ? undefined : Sparkles}
             style={{ height: small ? 43 : 48, paddingHorizontal: small ? 12 : 20 }}
@@ -933,7 +933,7 @@ function WeekEditor({
             on={() => changeDay(day.date)}
           />
         )}
-        <Action label={range.count > 7 ? 'Back to trip' : 'Back to week'} on={back} />
+        <Action label={'Back to outfits'} on={back} />
       </Sheet>
     )
   if (page === 'packing')
@@ -988,7 +988,7 @@ function WeekEditor({
   )
   return (
     <Sheet
-      title={range.count > 7 ? 'Plan my trip' : 'Plan my week'}
+      title={range.count === 7 ? 'Plan my week' : 'Plan ' + range.count + ' days'}
       close={close}
       width={columns === 1 ? 480 : columns === 2 ? 590 : 940}
     >
@@ -1761,7 +1761,7 @@ function Packing({
             </Tap>
           )}
           <Action
-            label={dates ? 'Done' : range.count > 7 ? 'Back to trip' : 'Back to week'}
+            label={dates ? 'Done' : 'Back to outfits'}
             on={done}
             style={{ flex: 1.15, paddingHorizontal: 6 }}
           />

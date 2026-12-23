@@ -11,14 +11,13 @@ import { Action, Photo, T, Tap, accent, center, ink, lilac, line, muted, paper, 
 type Props = {
   candidate: Piece
   style: Style
-  saveFind?: React.ReactNode
   more: (selection: BasicChoice[]) => void
   save: (pieces: Piece[]) => void
 }
 
 // New shoppers can try three pieces alongside a find before they decide
 // whether to put any of them in their wardrobe. No ownership is inferred.
-export function FirstCheck({ candidate, style, more, save, saveFind }: Props) {
+export function FirstCheck({ candidate, style, more, save }: Props) {
   const { width, height, fontScale } = useWindowDimensions()
   const tiny = width < 365
   const compact = width < 660 || height < 500
@@ -49,8 +48,7 @@ export function FirstCheck({ candidate, style, more, save, saveFind }: Props) {
       <T heading f="h" size={smallLandscape ? 20 : tiny || short ? 23 : compact ? 27 : 36}>
         Which do you own?
       </T>
-      {saveFind}
-      {!compact && !saveFind && width >= 1180 && (
+      {!compact && width >= 1180 && (
         <T color={muted} size={15}>
           Select pieces to preview them with your find.
         </T>

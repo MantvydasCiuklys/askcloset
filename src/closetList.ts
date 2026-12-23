@@ -28,7 +28,7 @@ const messages = {
   approximate: 'Closest shape. Check the type.',
   color: 'Choose a color.',
   ambiguous: 'Check the details for one item.',
-  quantity: 'Only one piece can be added from this entry.',
+  quantity: 'This adds one. List any others on their own lines.',
   link: 'Check the details suggested by the link.',
   spelling: 'Check that this is the right piece.',
   extra: 'Check the suggested details.',
@@ -273,7 +273,7 @@ export function closetList(
         reasons[0] === 'unknown' && missing
           ? missing === wholeSuit
             ? 'List the jacket and trousers as separate pieces.'
-            : `No illustration of ${missing} yet. Add a photo ${missing.startsWith('a ') || missing.startsWith('an ') ? 'of it ' : ''}later.`
+            : `No picture of ${missing} yet. Add your own photo instead.`
           : reasons.length
             ? messages[reasons[0]]
             : assumed

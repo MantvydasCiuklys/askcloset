@@ -28,7 +28,7 @@ type Props = {
     | 'pickBasics'
   >
   navigate: PageActions
-  items: Pick<ItemActions, 'updateShopping' | 'reopen' | 'buy' | 'giveBack'>
+  items: Pick<ItemActions, 'changeShopping' | 'reopen' | 'buy' | 'giveBack'>
   outfits: Pick<OutfitActions, 'toggle' | 'removeWear'>
 }
 
@@ -111,7 +111,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
         <Journal
           data={data}
           entries={entries}
-          onChange={items.updateShopping}
+          onChange={items.changeShopping}
           onCheck={items.reopen}
           onScan={() => go('Shopping')}
           onItem={inspect}

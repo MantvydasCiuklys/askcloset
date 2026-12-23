@@ -239,7 +239,11 @@ export function ShoppingMatches({ similar, pairs, category, canCompare, demo, de
               </Tap>
             ))}
             {pairs.length > thumbCount && (
-              <Tap label="More matching items" on={() => open('pairs')} style={[center, tileStyle]}>
+              <Tap
+                label="More matching items"
+                on={() => open('pairs')}
+                style={[center, tileStyle, { padding: '1.4%' }]}
+              >
                 <T f="s" size={15}>
                   +{pairs.length - lastThumb}
                 </T>

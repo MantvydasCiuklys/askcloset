@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Trash2 } from 'lucide-react-native'
-import { looksUsing } from './itemOutfits'
+import { lossesWith } from './itemOutfits'
 import { localDate, type Data, type Piece } from './stylist'
 import { Action, Sheet, SheetFooter, T, Tap, accent, center, muted, row, spread } from './ui'
 import { removalNote } from './wardrobeEdits'
@@ -86,7 +86,7 @@ export function RemovePiecesSheet({ data, items, remove, close }: Props) {
           <T color={muted} style={{ lineHeight: 22 }}>
             {removalNote(
               selected,
-              looksUsing(data, ids, localDate()),
+              lossesWith(data, ids, localDate()),
               !!data.shopping?.some((e) => selection.has(e.piece.id)),
             )}
           </T>

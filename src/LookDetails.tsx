@@ -44,6 +44,10 @@ type Props = {
   confirm: (date: string, look: Look) => void
 }
 
+// With room beside it, the picture shares the sheet with the pieces, so every action is in view.
+export const lookSplits = (width: number, height: number) =>
+  width >= 720 || (width >= 560 && height < 500)
+
 // Helps to avoid the same outfit twice in a row with the same people.
 function LastWorn({ data, look, today }: Pick<Props, 'data' | 'look' | 'today'>) {
   const { days, latest } = outfitWears(data, look, today)
@@ -105,118 +109,128 @@ export function LookDetails({
         : planned
           ? 'Plan another day'
           : 'Plan outfit'
+  const split = lookSplits(w, h)
+  const canWear = !picking && !swapped && (!planned || past || planned.day === today)
+  const wearing = canWear && (
+    <WearAction data={data} look={look} onWear={wear} wash={wash} day={planned?.day} narrow={split} />
+  )
+  const shape = split ? (h < 500 ? 1.7 : 1.05) : compact ? 2.45 : 1.75
   return (
     <>
-      <Collage
-        items={pieces}
-        style={{ aspectRatio: compact ? 2.45 : 1.75, width: '100%', borderRadius: 18 }}
-      >
-        <OutfitCardButton
-          source={{ items: pieces, occasion: look.occasion, sample: pieces.some((p) => !isPersonal(p)) }}
-          inset={compact ? 6 : 10}
-        />
-      </Collage>
-      <LastWorn data={data} look={look} today={today} />
-      <View style={{ gap: compact ? 5 : 12 }}>
-        {dirty.length > 0 && (
-          <View accessibilityLiveRegion="polite">
-            <T size={14} color={muted} style={{ lineHeight: 20 }}>
-              {dirty.length === 1 ? 'Swap this piece' : 'Swap these ' + dirty.length + ' pieces'} or open{' '}
-              {dirty.length === 1 ? 'it' : 'each one'} to mark it clean.
-            </T>
-          </View>
-        )}
-        {rows.map((p) => (
-          <View key={p.id} style={[row, { gap: 10 }]}>
-            <Tap
-              label={p.name}
-              on={() => guard(() => inspect(p))}
-              style={[row, { flex: 1, gap: narrow ? 8 : 12, minHeight: 52 }]}
-            >
-              <View
-                style={{
-                  width: compact ? 46 : 53,
-                  aspectRatio: 1,
-                  padding: 5,
-                  backgroundColor: tile,
-                  borderRadius: 10,
-                }}
-              >
-                <Photo item={p} />
-              </View>
-              <View style={{ flex: 1, gap: 3 }}>
-                <T f="s" size={narrow ? 14 : 15} lines={2}>
-                  {p.name}
-                </T>
-                {p.laundry ? (
-                  <View style={[row, { gap: 5 }]}>
-                    <WashingMachine size={14} color={accent} />
-                    <T color={accent} f="m" size={13}>
-                      In laundry
-                    </T>
-                  </View>
-                ) : (
-                  <T size={13} color={muted} lines={1}>
-                    {fabricLabel(p) || p.category}
-                  </T>
-                )}
-              </View>
-            </Tap>
-            {p.laundry ? (
-              <Tap
-                label={'Swap ' + p.name}
-                on={() => swap(p)}
-                style={[
-                  row,
-                  {
-                    paddingHorizontal: narrow ? 10 : 14,
-                    gap: 6,
-                    backgroundColor: lilac,
-                    borderRadius: 14,
-                    minHeight: 44,
-                  },
-                ]}
-              >
-                <Repeat2 size={17} color={accent} />
-                <T f="s" size={14} color={accent}>
-                  Swap
-                </T>
-              </Tap>
-            ) : (
-              <Round label={'Swap ' + p.name} on={() => swap(p)} icon={Repeat2} size={44} />
-            )}
-          </View>
-        ))}
-        {!picking && !past && (
-          <View style={[row, { flexWrap: 'wrap', columnGap: 22 }]}>
-            <Tap
-              label="Add or remove pieces"
-              on={edit}
-              style={[row, { minHeight: 44, gap: 8, borderRadius: 10 }]}
-            >
-              <Plus size={17} color={accent} />
-              <T f="s" size={14} color={accent}>
-                Add or remove pieces
+      <View style={split ? { flexDirection: 'row', gap: 20 } : { gap: h < 510 ? 13 : 18 }}>
+        <View style={{ gap: 14, ...(split && { width: '42%' as const }) }}>
+          <Collage items={pieces} style={{ aspectRatio: shape, width: '100%', borderRadius: 18 }}>
+            <OutfitCardButton
+              source={{
+                items: pieces,
+                occasion: look.occasion,
+                sample: pieces.some((p) => !isPersonal(p)),
+              }}
+              inset={compact ? 6 : 10}
+            />
+          </Collage>
+          <LastWorn data={data} look={look} today={today} />
+          {split && wearing}
+        </View>
+        <View style={{ gap: compact ? 5 : 12, ...(split && { flex: 1 }) }}>
+          {dirty.length > 0 && (
+            <View accessibilityLiveRegion="polite">
+              <T size={14} color={muted} style={{ lineHeight: 20 }}>
+                {dirty.length === 1 ? 'Swap this piece' : 'Swap these ' + dirty.length + ' pieces'} or
+                open {dirty.length === 1 ? 'it' : 'each one'} to mark it clean.
               </T>
-            </Tap>
-            {(saved || (!!existing && !preview)) && (
+            </View>
+          )}
+          {rows.map((p) => (
+            <View key={p.id} style={[row, { gap: 10 }]}>
               <Tap
-                label="Rename outfit"
-                on={() => name(true)}
+                label={p.name}
+                on={() => guard(() => inspect(p))}
+                style={[row, { flex: 1, gap: narrow ? 8 : 12, minHeight: 52 }]}
+              >
+                <View
+                  style={{
+                    width: compact ? 46 : 53,
+                    aspectRatio: 1,
+                    padding: 5,
+                    backgroundColor: tile,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Photo item={p} />
+                </View>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <T f="s" size={narrow ? 14 : 15} lines={2}>
+                    {p.name}
+                  </T>
+                  {p.laundry ? (
+                    <View style={[row, { gap: 5 }]}>
+                      <WashingMachine size={14} color={accent} />
+                      <T color={accent} f="m" size={13}>
+                        In laundry
+                      </T>
+                    </View>
+                  ) : (
+                    <T size={13} color={muted} lines={1}>
+                      {fabricLabel(p) || p.category}
+                    </T>
+                  )}
+                </View>
+              </Tap>
+              {p.laundry ? (
+                <Tap
+                  label={'Swap ' + p.name}
+                  on={() => swap(p)}
+                  style={[
+                    row,
+                    {
+                      paddingHorizontal: narrow ? 10 : 14,
+                      gap: 6,
+                      backgroundColor: lilac,
+                      borderRadius: 14,
+                      minHeight: 44,
+                    },
+                  ]}
+                >
+                  <Repeat2 size={17} color={accent} />
+                  <T f="s" size={14} color={accent}>
+                    Swap
+                  </T>
+                </Tap>
+              ) : (
+                <Round label={'Swap ' + p.name} on={() => swap(p)} icon={Repeat2} size={44} />
+              )}
+            </View>
+          ))}
+          {!picking && !past && (
+            <View style={[row, { flexWrap: 'wrap', columnGap: 22 }]}>
+              <Tap
+                label="Add or remove pieces"
+                on={edit}
                 style={[row, { minHeight: 44, gap: 8, borderRadius: 10 }]}
               >
-                <Pencil size={16} color={accent} />
+                <Plus size={17} color={accent} />
                 <T f="s" size={14} color={accent}>
-                  Rename
+                  Add or remove pieces
                 </T>
               </Tap>
-            )}
-          </View>
-        )}
+              {(saved || (!!existing && !preview)) && (
+                <Tap
+                  label="Rename outfit"
+                  on={() => name(true)}
+                  style={[row, { minHeight: 44, gap: 8, borderRadius: 10 }]}
+                >
+                  <Pencil size={16} color={accent} />
+                  <T f="s" size={14} color={accent}>
+                    Rename
+                  </T>
+                </Tap>
+              )}
+            </View>
+          )}
+        </View>
       </View>
-      {!picking && !swapped && (!planned || past || planned.day === today) && (
-        <WearAction data={data} look={look} onWear={wear} wash={wash} day={planned?.day} />
-      )}
+      {!split && wearing}
       {naming && (
         <NameOutfitSheet
           look={look}

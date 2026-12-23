@@ -163,7 +163,10 @@ function Entry({
   edit: () => void
 }) {
   const name =
-    item.piece?.name || [item.color, item.basic?.label].filter(Boolean).join(' ') || 'Unrecognized item'
+    item.piece?.name ||
+    // Without a type, a color alone would say less than the person's own words.
+    (item.basic ? [item.color, item.basic.label].filter(Boolean).join(' ') : typed) ||
+    'Unrecognized item'
   const price = item.piece?.paidCents
   const detail = [
     item.message || item.piece?.material || item.basic?.category,
@@ -226,7 +229,7 @@ function Entry({
               {detail}
             </T>
           )}
-          {item.status === 'review' && !!typed && (
+          {item.status === 'review' && !!typed && typed !== name && (
             <T size={13} color={muted} lines={1}>
               You typed: {typed}
             </T>

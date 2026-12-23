@@ -96,14 +96,7 @@ export function ShoppingResult({
           ]}
         >
           {selector}
-          {quickStart && w >= 660 ? (
-            <View style={[row, { gap: 18 }]}>
-              {quickSave}
-              {source}
-            </View>
-          ) : (
-            (!check || !stack) && source
-          )}
+          {(!check || !stack || (quickStart && w >= 660)) && source}
         </View>
       )}
       {check && (check.upright || rotation?.after === check) && (

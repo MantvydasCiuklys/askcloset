@@ -65,8 +65,9 @@ def run(browser, url, w, h):
         assert not read()
         button("€2.66 / wear, cost per wear").scroll_into_view_if_needed()
         shot("applied")
-        tap("Save find")
-        expect(button("Saved · Edit")).to_be_visible()
+        tap("Wishlist")
+        tap("Save to wishlist")
+        expect(button("Wishlisted")).to_be_visible()
         page.wait_for_function("() => JSON.parse(localStorage.getItem('demo:forma-state') || '{}').shopping?.length")
         entry, = read()
         assert entry["priceCents"] == 3995 and "estimatedWears" not in entry and "worn" not in entry
@@ -74,9 +75,9 @@ def run(browser, url, w, h):
         expect(wears).to_have_value("15")
         price.fill("")
         tap("Remove price")
-        expect(button("Update wishlist")).to_be_visible()
+        expect(button("Update")).to_be_visible()
         assert read() == [entry]
-        tap("Update wishlist")
+        tap("Update")
         expect(price).to_have_value("")
         tap("Save changes")
         page.wait_for_function("() => !('priceCents' in JSON.parse(localStorage.getItem('demo:forma-state')).shopping[0])")

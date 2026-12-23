@@ -52,6 +52,7 @@ export function WearAction({
   onWear,
   wash,
   day,
+  narrow,
 }: {
   data: Data
   look: Look
@@ -59,6 +60,8 @@ export function WearAction({
   wash?: (look: Look) => void
   // A planned day that has passed. Its clothes may be in the wash by now.
   day?: string
+  // In a column beside the pieces, where the full words would wrap.
+  narrow?: boolean
 }) {
   const { width } = useWindowDimensions()
   const [choosing, choose] = useState(false)
@@ -77,7 +80,7 @@ export function WearAction({
   const button = (
     <Action
       label={logged ? `Worn ${when}, remove from wear history` : 'I wore this ' + when}
-      caption={logged ? 'Worn ' + when : undefined}
+      caption={logged ? 'Worn ' + when : narrow && !past ? 'Wore it today' : undefined}
       secondary
       icon={logged ? Check : Shirt}
       on={() => onWear(look, past ? day : undefined)}
@@ -428,7 +431,7 @@ export function WearHistory({
             </T>
             {/* The picture shows the rest on a phone, where names would double the row. */}
             {items.length > 1 && !compact && (
-              <T size={14} color={muted} lines={1} style={{ lineHeight: 19 }}>
+              <T size={14} color={muted} lines={2} style={{ lineHeight: 19 }}>
                 {names}
               </T>
             )}

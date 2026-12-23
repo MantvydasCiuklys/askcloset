@@ -503,6 +503,8 @@ export function Sheet({
   const viewport = useSheetViewport(h)
   const height = h - viewport.top - viewport.bottom
   const short = height < 510
+  // Names people wrote can be long, and a sheet is where they should be readable in full.
+  const long = typeof title === 'string' && title.length > 40
   const reduced = useReducedMotion()
   const bottom = mobile && !compact && !viewport.bottom ? safe.bottom : 0
   const gap = short ? 8 : 24
@@ -599,8 +601,8 @@ export function Sheet({
               <T
                 heading
                 f="h"
-                lines={2}
-                size={short || w < 360 ? 22 : mobile ? 24 : 27}
+                lines={long ? 4 : 2}
+                size={long ? 20 : short || w < 360 ? 22 : mobile ? 24 : 27}
                 style={{ flexShrink: 1 }}
               >
                 {title}

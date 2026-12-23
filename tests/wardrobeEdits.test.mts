@@ -158,20 +158,19 @@ test('another tab makes only removed pieces and changed media stale', () => {
 test('the removal note names what goes with a piece, and when it is for good', () => {
   const { mine } = closet()
   const shirt = mine('shirt', { name: 'Shirt' })
-  assert.equal(removalNote([shirt], 0, false), 'Shirt will leave your wardrobe.')
+  assert.equal(removalNote([shirt], { saved: 0, planned: 0 }, false), 'Shirt will leave your wardrobe.')
   assert.equal(
-    removalNote([shirt], 1, true),
-    'Shirt will leave your wardrobe, along with the look that uses it and its shopping record.',
+    removalNote([shirt], { saved: 1, planned: 0 }, true),
+    'Shirt will leave your wardrobe, along with 1 saved outfit and its shopping record.',
   )
   assert.equal(
-    removalNote([{ ...shirt, photo: 'file', modelId: 'model' }], 3, true),
-    'Shirt will leave your wardrobe, along with its 3D view, the 3 looks that use it' +
+    removalNote([{ ...shirt, photo: 'file', modelId: 'model' }], { saved: 2, planned: 1 }, true),
+    'Shirt will leave your wardrobe, along with its 3D view, 2 saved outfits, 1 planned day' +
       ' and its shopping record. This can’t be undone.',
   )
   assert.equal(
-    removalNote([shirt, mine('jeans')], 2, true),
-    '2 pieces will leave your wardrobe, along with the 2 looks that use them' +
-      ' and their shopping records.',
+    removalNote([shirt, mine('jeans')], { saved: 0, planned: 2 }, true),
+    '2 pieces will leave your wardrobe, along with 2 planned days' + ' and their shopping records.',
   )
 })
 

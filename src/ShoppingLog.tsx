@@ -112,7 +112,7 @@ function Preview({
         <Photo thumbnail item={piece} />
       </View>
       <View style={{ flex: 1, gap: 5 }}>
-        <T f="s" size={16} lines={2}>
+        <T f="s" size={16}>
           {piece.name}
         </T>
         {!!caption && (

@@ -22,6 +22,22 @@ type Props = {
   addClothes: () => void
 }
 
+export function CompareWishlist({ on }: { on: () => void }) {
+  return (
+    <Tap
+      label="Compare with wishlist"
+      on={on}
+      style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
+    >
+      <Columns2 size={16} color={accent} />
+      <T f="s" size={14} color={accent}>
+        Compare with wishlist
+      </T>
+      <ChevronRight size={14} color={accent} />
+    </Tap>
+  )
+}
+
 // Everything left to try once the verdict is in: other comparisons, the saved
 // outfit, another wardrobe and the actions for this find.
 export function ShoppingNextSteps({
@@ -82,19 +98,7 @@ export function ShoppingNextSteps({
                 <ChevronRight size={14} color={accent} />
               </Tap>
             )}
-            {!!otherWishes.length && (
-              <Tap
-                label="Compare with wishlist"
-                on={compareWishlist}
-                style={[row, { gap: 6, paddingVertical: 6, alignSelf: 'flex-start' }]}
-              >
-                <Columns2 size={16} color={accent} />
-                <T f="s" size={14} color={accent}>
-                  Compare with wishlist
-                </T>
-                <ChevronRight size={14} color={accent} />
-              </Tap>
-            )}
+            {!wideResult && !!otherWishes.length && <CompareWishlist on={compareWishlist} />}
             {recordedLook &&
               canKeepLook &&
               (savedIdea ? (

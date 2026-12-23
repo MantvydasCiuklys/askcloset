@@ -151,7 +151,7 @@ export function WishlistComparison({
                 <Photo item={e.piece} />
               </View>
               <View style={{ flex: 1, gap: 5 }}>
-                <T f="s" lines={2}>
+                <T f="s" lines={3}>
                   {e.piece.name}
                 </T>
                 <T color={muted} size={14}>
@@ -488,7 +488,7 @@ function CompareItem({
           </View>
         )}
       </View>
-      <T f="s" size={small ? 14 : 16} lines={2}>
+      <T f="s" size={small ? 14 : 16} lines={3}>
         {piece.name}
       </T>
     </>

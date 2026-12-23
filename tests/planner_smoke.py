@@ -132,14 +132,14 @@ def swap_and_plan(browser):
 
 def sample_week(browser):
     with Visit(browser, 'sample', (360, 740)) as v:
-        v.tap('Planner', 'Plan my week', 'Save 7 days')
+        v.tap('Planner', 'Plan week or trip', 'Save 7 days')
         v.text('7 days planned')
         initial = v.read()['plan']
         v.tap('Today', 'Add yours', 'Pick basics', 'White T-shirt', 'Blue jeans',
               'White sneakers', 'Add 3 items', 'Planner')
         v.text('Sample outfit planned')
         v.snapshot('offer')
-        v.tap('Plan my week')
+        v.tap('Plan week or trip')
         v.text('1 look for 7 days')
         assert initial == v.read()['plan']
         v.tap('Replace samples')
@@ -152,14 +152,14 @@ def sample_week(browser):
         v.text('Planned for Fri, Dec 18')
         personal = v.read()['plan'][today]
         assert personal != initial[today]
-        v.tap('Plan my week', 'Replace samples')
+        v.tap('Plan week or trip', 'Replace samples')
         v.text('6 days planned')
         assert v.read()['plan'][today] == personal
 
 
 def trip(browser, size):
     with Visit(browser, 'trip-' + str(size[0]), size, wardrobe()) as v:
-        v.tap('Planner', 'Plan my week', 'Dec 18 – 24, change dates', '2 days', 'Apply dates', 'Save 2 days')
+        v.tap('Planner', 'Plan week or trip', 'Dec 18 – 24, change dates', '2 days', 'Apply dates', 'Save 2 days')
         v.text('2 days planned')
         v.tap('Saved', 'Planner', 'Packing list')
         v.text('Dec 18 – 19')
@@ -219,7 +219,7 @@ def transitions(browser, size):
             return initial
 
         v.button('Planner').press('Enter')
-        v.button('Plan my week').press('Enter')
+        v.button('Plan week or trip').press('Enter')
         focus('Close')
         step('Set all occasions')
         v.button('Evening').press('Enter')
@@ -233,7 +233,7 @@ def transitions(browser, size):
         focus(last_occasion)
         for name, go_back in [
             (last_occasion, None),
-            ('Preview Thursday, December 24', 'Back to week'),
+            ('Preview Thursday, December 24', 'Back to outfits'),
             ('Packing list', None),
         ]:
             initial = step(name)
@@ -257,7 +257,7 @@ def transitions(browser, size):
             v.button('Work').press('Enter')
             focus(last_occasion.replace('Evening', 'Work'))
         page.keyboard.press('Escape')
-        expect(v.button('Plan my week')).to_be_focused()
+        expect(v.button('Plan week or trip')).to_be_focused()
 
 
 if __name__ == '__main__':

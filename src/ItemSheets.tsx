@@ -7,6 +7,7 @@ import type { RecoveredSelection } from './pickerRecovery'
 import type { Piece } from './stylist'
 import { Action, Sheet, T, muted } from './ui'
 import type { ModalName, PageState } from './usePageState'
+import type { Losses } from './itemOutfits'
 import { removalNote } from './wardrobeEdits'
 
 // These share one sheet, so moving between them keeps the editor mounted.
@@ -60,7 +61,7 @@ export function EditorSheet({ mode, recovered, guest, item, personal, page, item
 
 type RemoveProps = {
   item: Piece
-  looks: number
+  losses: Losses
   recorded: boolean
   remove: () => void
   // Only for something bought through a check.
@@ -68,11 +69,11 @@ type RemoveProps = {
   cancel: () => void
 }
 
-export function RemoveItemSheet({ item, looks, recorded, remove, giveBack, cancel }: RemoveProps) {
+export function RemoveItemSheet({ item, losses, recorded, remove, giveBack, cancel }: RemoveProps) {
   return (
     <Sheet title="Remove item?" close={cancel}>
       <T color={muted} style={{ lineHeight: 22 }}>
-        {removalNote([item], looks, recorded)}
+        {removalNote([item], losses, recorded)}
       </T>
       <Action label="Remove item" on={remove} icon={Trash2} />
       {giveBack && (

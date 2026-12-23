@@ -38,7 +38,7 @@ function status(outfit: SavedOutfit, compact: boolean) {
   if (outfit.sample) notes.push(outfit.pieces.some(isPersonal) ? 'Includes sample' : 'Sample look')
   if (outfit.washing.length) {
     const what = outfit.washing.length === 1 ? outfit.washing[0].name : outfit.washing.length + ' pieces'
-    notes.push(compact ? 'In laundry' : what + ' in laundry')
+    notes.push(compact ? 'In laundry' : 'In laundry: ' + what)
   }
   return notes.join(' · ')
 }

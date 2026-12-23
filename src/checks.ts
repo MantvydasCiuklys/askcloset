@@ -74,6 +74,11 @@ export function forgetChecks(session: Session, ids: string[]): Session {
   const previous = rows.at(-1)
   return show(session.index, rows, previous && checkId(previous))
 }
+// Bring back a check that was discarded, keeping any opened since.
+export function restoreCheck(now: Session, before: Session, id: string): Session {
+  const row = orderedChecks(before).find((check) => checkId(check) === id)
+  return row ? openCheck(now, row) : now
+}
 export function resumeSaved(session: Session, entry: ShoppingEntry, exampleIndex: number) {
   const { focus, url, piece } = entry
   if (exampleIndex >= 0)

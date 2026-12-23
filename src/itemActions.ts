@@ -61,6 +61,28 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
       )
     change({ ...data, shopping })
   }
+  // The shopping list on Saved says what happened to an entry, and can take it back.
+  function changeShopping(shopping: ShoppingEntry[]) {
+    const [removed] = droppedEntries(entries, shopping)
+    const moved = shopping.find((next) =>
+      entries.some((e) => e.piece.id === next.piece.id && e.status !== next.status),
+    )
+    if (!removed && !moved) return updateShopping(shopping)
+    const from = removed?.status === 'wish' ? 'wishlist' : 'shopping history'
+    const summary = removed
+      ? 'Removed from your ' + from
+      : moved?.status === 'wish'
+        ? 'Moved to your wishlist'
+        : 'Moved to history as skipped'
+    const next = { ...data, shopping }
+    // As with clothes, an entry whose photo files go with it can't come back.
+    if (removedMedia(data, next).length) {
+      updateShopping(shopping)
+      return notify(summary)
+    }
+    if (removed) setSession((s) => forgetChecks(s, [removed.piece.id]))
+    reversible(next, summary)
+  }
   function record(entry: ShoppingEntry) {
     updateShopping(upsertEntry(entries, entry))
     notify(entry.status === 'wish' ? 'Saved to your wishlist' : 'Skip recorded in shopping history')
@@ -171,6 +193,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     changeLaundry,
     putAway,
     updateShopping,
+    changeShopping,
     record,
     reopen,
     bringGuest,

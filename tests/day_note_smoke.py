@@ -21,7 +21,7 @@ def run(browser, size):
         expect(v.page.get_by_role('button', name='Friday, December 18').first).to_have_accessible_name(
             re.compile('has a note'))
         # The day keeps its note while a whole week is planned around it.
-        v.tap('Plan my week')
+        v.tap('Plan week or trip')
         v.text('Dinner at 7')
         v.snapshot('week')
         v.tap('Close', 'Reload', 'Today')
