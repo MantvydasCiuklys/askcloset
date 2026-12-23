@@ -237,9 +237,11 @@ export function DailyCard(props: TodayProps) {
     saved = data.saved.some((l) => keyFor(l) === key)
   const rating = data.ratings[key]
   const worn = wasWorn(data, wearOf(look, localDate()))
-  const { width: w } = useWindowDimensions()
-  const stack = w < 920,
-    small = w < 600,
+  const { width: w, height: h } = useWindowDimensions()
+  // On a phone held sideways, a full-width picture would push everything else off the screen.
+  const sideways = h < 500 && w >= 640
+  const stack = w < 920 && !sideways,
+    small = w < 600 || sideways,
     narrow = w < 1120
   const arrow = small ? 40 : 44
   const reduced = useReducedMotion()
@@ -327,7 +329,9 @@ export function DailyCard(props: TodayProps) {
         style={
           stack
             ? { height: Math.min(480, (w - 32) * 0.76) }
-            : { width: '57%', minHeight: narrow ? 420 : 454 }
+            : sideways
+              ? { width: '48%', height: Math.max(200, h - 182), borderBottomRightRadius: 20 }
+              : { width: '57%', minHeight: narrow ? 420 : 454 }
         }
       >
         <Animated.View style={{ flex: 1, opacity: transition }}>
@@ -371,7 +375,7 @@ export function DailyCard(props: TodayProps) {
                   position: 'absolute',
                   bottom: small ? 4 : 12,
                   alignSelf: 'center',
-                  ...(w < 475 && { right: 9 }),
+                  ...((w < 475 || sideways) && { right: 9 }),
                 },
               ]}
             >
@@ -381,7 +385,7 @@ export function DailyCard(props: TodayProps) {
                   label={'Show look ' + (i + 1)}
                   selected={index === i}
                   on={() => setIndex(i)}
-                  style={[center, { width: w < 365 ? 27 : 32, height: 40 }]}
+                  style={[center, { width: w < 365 || sideways ? 27 : 32, height: 40 }]}
                 >
                   <View
                     style={{
@@ -423,7 +427,7 @@ export function DailyCard(props: TodayProps) {
         style={{
           flexGrow: 1,
           flexBasis: stack ? 'auto' : 0,
-          justifyContent: 'center',
+          justifyContent: sideways ? 'flex-start' : 'center',
           paddingHorizontal: small ? 16 : narrow ? 26 : 36,
           paddingVertical: small ? 15 : narrow ? 17 : 22,
         }}
@@ -450,8 +454,8 @@ export function DailyCard(props: TodayProps) {
           <T
             f="h"
             heading={2}
-            size={small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
-            style={{ flexShrink: 1, lineHeight: small ? 36 : 49 }}
+            size={sideways ? 24 : small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
+            style={{ flexShrink: 1, lineHeight: sideways ? 30 : small ? 36 : 49 }}
           >
             {look.title}
           </T>
