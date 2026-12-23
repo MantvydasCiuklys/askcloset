@@ -28,6 +28,8 @@ function normalize(value: string) {
     .replace(/[-‐‑–]/g, ' ')
 }
 
+export const sameColor = (a: string, b: string) => normalize(a) === normalize(b)
+
 // Keep the display spelling of the first matching color, even for custom labels.
 export function wardrobeColors(items: Piece[]) {
   const colors = new Map<string, string>()

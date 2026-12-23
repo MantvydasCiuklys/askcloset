@@ -1,0 +1,55 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { basicPiece } from '../src/basics.ts'
+import { wardrobeOverview } from '../src/overview.ts'
+import { freshData, type Data } from '../src/stylist.ts'
+
+const today = '2027-03-28'
+const tee = { ...basicPiece('tee', 'White', 'tee'), paidCents: 2000 }
+const shirt = { ...basicPiece('shirt', 'White', 'shirt'), color: 'white', paidCents: 5000 }
+const jeans = basicPiece('jeans', 'Blue', 'jeans')
+const items = [tee, shirt, jeans]
+const wear = (date: string, ...ids: string[]) => ({ date, ids, occasion: 'Everyday' as const })
+const data: Data = {
+  ...freshData(),
+  items,
+  worn: [
+    wear('2027-03-27', 'tee', 'jeans'),
+    wear('2027-03-20', 'tee'),
+    wear('2027-01-02', 'shirt'),
+    wear('2027-01-01', 'shirt'),
+  ],
+}
+
+test('an overview counts types, colors, prices and recent wear', () => {
+  const found = wardrobeOverview(data, items, today)
+  assert.deepEqual(found.kinds, [
+    { name: 'Tops', count: 2 },
+    { name: 'Bottoms', count: 1 },
+  ])
+  assert.deepEqual(found.colors, [
+    { name: 'White', count: 2 },
+    { name: 'Blue', count: 1 },
+  ])
+  assert.deepEqual(found.paid, { cents: 7000, count: 2 })
+  assert.equal(found.recent, 2)
+  assert.deepEqual(
+    found.best.map(({ item, cents }) => [item.id, cents]),
+    [
+      ['tee', 1000],
+      ['shirt', 2500],
+    ],
+  )
+})
+
+test('a purchase speaks for its price, and nothing is guessed', () => {
+  const purchase = { piece: tee, status: 'bought' as const, priceCents: 900, date: 1 }
+  assert.equal(wardrobeOverview({ ...data, shopping: [purchase] }, items, today).paid.cents, 5900)
+  const bare = wardrobeOverview({ ...data, worn: undefined }, [jeans], today)
+  assert.deepEqual(bare.paid, { cents: 0, count: 0 })
+  assert.equal(bare.logged, false)
+  assert.deepEqual(bare.best, [])
+  // One wear says nothing about value yet, and neither does a free piece.
+  const once = { ...data, worn: [wear('2027-03-27', 'tee')] }
+  assert.deepEqual(wardrobeOverview(once, items, today).best, [])
+})

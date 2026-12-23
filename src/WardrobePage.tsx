@@ -81,6 +81,7 @@ export function WardrobePage(props: Props) {
         <Clothes
           key={String(viewingSamples)}
           worn={viewingSamples ? undefined : data.worn}
+          overview={viewingSamples ? undefined : data}
           initialFilters={page.showResting && !viewingSamples ? { worn: restingLabel } : undefined}
           heading={!!personal.length}
           items={collection}

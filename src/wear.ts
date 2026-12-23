@@ -121,10 +121,13 @@ export function rotationBias(item: Piece, stats?: WearStats) {
   return frequent - weight * repeat
 }
 
-export function costPerWear(data: Data, id: string, days: number) {
+export function paidFor(data: Data, id: string) {
   const purchase = data.shopping?.find((e) => e.status === 'bought' && e.piece.id === id)
   const amount = purchase ? purchase.priceCents : data.items.find((p) => p.id === id)?.paidCents
-  return amount !== undefined && Number.isSafeInteger(amount) && amount >= 0 && days > 0
-    ? Math.round(amount / days)
-    : undefined
+  return amount !== undefined && Number.isSafeInteger(amount) && amount >= 0 ? amount : undefined
+}
+
+export function costPerWear(data: Data, id: string, days: number) {
+  const amount = paidFor(data, id)
+  return amount !== undefined && days > 0 ? Math.round(amount / days) : undefined
 }

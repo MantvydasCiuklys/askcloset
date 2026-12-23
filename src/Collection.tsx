@@ -44,6 +44,7 @@ import {
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import { Data, Piece, categories, Look, styles, type Category, localDate, wardrobeHint } from './stylist'
 import { SavedOutfits } from './SavedOutfits'
+import { WardrobeOverviewSheet } from './WardrobeOverview'
 import { firstWear, wearStats } from './wear'
 export function Empty({
   icon: I,
@@ -51,12 +52,14 @@ export function Empty({
   body,
   on,
   label,
+  children,
 }: {
   icon: LucideIcon
   title: string
   body: string
   on: () => void
   label: string
+  children?: React.ReactNode
 }) {
   return (
     <View style={[center, { paddingVertical: 58, gap: 12 }]}>
@@ -70,6 +73,7 @@ export function Empty({
         {body}
       </T>
       <Action on={on} label={label} style={{ marginTop: 8 }} />
+      {children}
     </View>
   )
 }
@@ -407,8 +411,11 @@ export function Clothes({
   sample = false,
   heading = false,
   worn,
+  overview,
   initialFilters = {},
 }: {
+  // The whole wardrobe, when its totals can be opened from the count.
+  overview?: Data
   worn?: Data['worn']
   initialFilters?: WardrobeFilters
   items: Piece[]
@@ -425,6 +432,7 @@ export function Clothes({
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState(initialFilters)
   const [editing, edit] = useState(false)
+  const [totals, showTotals] = useState(false)
   const [managing, manage] = useState<'select' | 'restore'>()
   const { width: w } = useWindowDimensions()
   const small = w < 600
@@ -544,9 +552,22 @@ export function Clothes({
             </T>
             {!onAll && (
               <View accessibilityLiveRegion="polite">
-                <T color={muted} size={small ? 13 : 14}>
-                  {count}
-                </T>
+                {overview && !filtered ? (
+                  <Tap
+                    label={'Wardrobe overview, ' + count}
+                    on={() => showTotals(true)}
+                    style={[row, { gap: 2, minHeight: stacked ? 30 : 44 }]}
+                  >
+                    <T f="m" color={accent} size={small ? 13 : 14}>
+                      {count}
+                    </T>
+                    <ChevronRight size={15} color={accent} />
+                  </Tap>
+                ) : (
+                  <T color={muted} size={small ? 13 : 14}>
+                    {count}
+                  </T>
+                )}
               </View>
             )}
           </View>
@@ -660,6 +681,25 @@ export function Clothes({
           <ArrowRight size={18} color={accent} />
         </Tap>
       )}
+      {totals && overview && (
+        <WardrobeOverviewSheet
+          data={overview}
+          items={items}
+          close={() => showTotals(false)}
+          category={(name) => {
+            showTotals(false)
+            select(name)
+          }}
+          color={(name) => {
+            showTotals(false)
+            setFilters({ color: name })
+          }}
+          select={(item) => {
+            showTotals(false)
+            onItem(item)
+          }}
+        />
+      )}
       {editing && (
         <WardrobeOptions
           items={items}
@@ -724,11 +764,13 @@ export function Saved({
   view,
   unsave,
   go,
+  create,
 }: {
   data: Data
   view: (l: Look) => void
   unsave: (l: Look) => void
   go: () => void
+  create?: React.ReactNode
 }) {
   return (
     <SavedOutfits
@@ -742,7 +784,9 @@ export function Saved({
           body="Tap the heart on any outfit to find it here."
           label="Discover outfits"
           on={go}
-        />
+        >
+          {create}
+        </Empty>
       }
     />
   )

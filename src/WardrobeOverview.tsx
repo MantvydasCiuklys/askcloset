@@ -1,0 +1,174 @@
+import React, { useMemo } from 'react'
+import { View } from 'react-native'
+import { ChevronRight } from 'lucide-react-native'
+import { basicColors } from './basicColors'
+import { euro } from './journal'
+import { wardrobeOverview } from './overview'
+import { localDate, type Category, type Data, type Piece } from './stylist'
+import { Photo, Sheet, T, Tap, accent, line, lilac, muted, row, tile } from './ui'
+import { restingDays } from './wardrobeFilters'
+
+type Props = {
+  data: Data
+  items: Piece[]
+  close: () => void
+  category: (name: Category) => void
+  color: (name: string) => void
+  select: (item: Piece) => void
+}
+
+const shown = 8
+
+function Fact({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={{ flex: 1, padding: 14, borderRadius: 16, backgroundColor: lilac, gap: 3 }}>
+      <T f="h" size={27} color={accent}>
+        {value}
+      </T>
+      <T size={14} color={muted} style={{ lineHeight: 19 }}>
+        {label}
+      </T>
+    </View>
+  )
+}
+
+function Heading({ children }: { children: string }) {
+  return (
+    <T f="s" size={16} heading>
+      {children}
+    </T>
+  )
+}
+
+export function WardrobeOverviewSheet({ data, items, close, category, color, select }: Props) {
+  const today = localDate()
+  const { kinds, colors, paid, logged, recent, best } = useMemo(
+    () => wardrobeOverview(data, items, today),
+    [data, items, today],
+  )
+  const most = kinds[0]?.count ?? 1
+  return (
+    <Sheet title="Your wardrobe" close={close}>
+      <View style={[row, { gap: 10, alignItems: 'stretch' }]}>
+        <Fact value={String(items.length)} label={items.length === 1 ? 'piece' : 'pieces'} />
+        {logged && <Fact value={String(recent)} label={`worn in the last ${restingDays} days`} />}
+      </View>
+      {paid.count > 0 ? (
+        <T size={15} style={{ lineHeight: 22 }}>
+          You paid {euro(paid.cents)} for{' '}
+          {paid.count === items.length ? 'everything here' : `the ${paid.count} with a price`}.
+        </T>
+      ) : (
+        <T size={14} color={muted} style={{ lineHeight: 21 }}>
+          Open a piece and add what you paid to see its cost per wear here.
+        </T>
+      )}
+      <View style={{ gap: 2 }}>
+        <Heading>By type</Heading>
+        {kinds.map(({ name, count }) => (
+          <Tap
+            key={name}
+            label={`Show ${count} in ${name}`}
+            on={() => category(name)}
+            style={[row, { gap: 12, minHeight: 44, borderRadius: 12 }]}
+            hover={{ backgroundColor: tile }}
+          >
+            <T f="m" size={15} style={{ width: 96 }}>
+              {name}
+            </T>
+            <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: tile }}>
+              <View
+                style={{
+                  height: 8,
+                  borderRadius: 4,
+                  width: `${(count / most) * 100}%`,
+                  backgroundColor: accent,
+                }}
+              />
+            </View>
+            <T f="s" size={15} style={{ minWidth: 26, textAlign: 'right' }}>
+              {count}
+            </T>
+          </Tap>
+        ))}
+      </View>
+      <View style={{ gap: 10 }}>
+        <Heading>By color</Heading>
+        <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+          {colors.slice(0, shown).map(({ name, count }) => (
+            <Tap
+              key={name}
+              label={`Show ${count} in ${name}`}
+              on={() => color(name)}
+              style={[
+                row,
+                {
+                  gap: 8,
+                  minHeight: 44,
+                  paddingHorizontal: 12,
+                  borderRadius: 22,
+                  borderWidth: 1,
+                  borderColor: line,
+                  maxWidth: '100%',
+                },
+              ]}
+              hover={{ backgroundColor: tile }}
+            >
+              {!!basicColors[name] && (
+                <View
+                  style={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: line,
+                    backgroundColor: basicColors[name],
+                  }}
+                />
+              )}
+              <T f="m" size={14} lines={1} style={{ flexShrink: 1 }}>
+                {name}
+              </T>
+              <T size={14} color={muted}>
+                {count}
+              </T>
+            </Tap>
+          ))}
+        </View>
+        {colors.length > shown && (
+          <T size={14} color={muted}>
+            And {colors.length - shown} more in Filters.
+          </T>
+        )}
+      </View>
+      {best.length > 0 && (
+        <View style={{ gap: 4 }}>
+          <Heading>Best value</Heading>
+          {best.map(({ item, days, cents }) => (
+            <Tap
+              key={item.id}
+              label={'View ' + item.name}
+              hint={`${euro(cents)} per wear`}
+              on={() => select(item)}
+              style={[row, { gap: 12, minHeight: 60, borderRadius: 12 }]}
+              hover={{ backgroundColor: tile }}
+            >
+              <View style={{ width: 44, height: 48 }}>
+                <Photo item={item} thumbnail />
+              </View>
+              <View style={{ flex: 1, gap: 3 }}>
+                <T f="s" size={15} lines={2}>
+                  {item.name}
+                </T>
+                <T size={14} color={muted}>
+                  {euro(cents)} per wear · {days} days
+                </T>
+              </View>
+              <ChevronRight size={16} color={muted} />
+            </Tap>
+          ))}
+        </View>
+      )}
+    </Sheet>
+  )
+}

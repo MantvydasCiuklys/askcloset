@@ -80,8 +80,13 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
       {savedPage === 'Outfits' ? (
         <>
           {data.saved.length > 0 && create}
-          <Saved data={data} view={inspectLook} unsave={outfits.toggle} go={() => go('Today')} />
-          {!data.saved.length && create}
+          <Saved
+            data={data}
+            view={inspectLook}
+            unsave={outfits.toggle}
+            go={() => go('Today')}
+            create={create}
+          />
         </>
       ) : savedPage === 'Worn' ? (
         <WearHistory
