@@ -20,7 +20,12 @@ export function RecentChecks({ checks, active, select, compare, clear }: RecentP
   const comparing = checks.length > 1
   const next = checks.length === checkLimit ? checks.find((shot) => checkId(shot) !== active) : undefined
   return (
-    <View style={{ marginBottom: active ? (small ? 13 : 19) : 0, gap: 7 }}>
+    <View style={{ marginTop: active ? 16 : 0, marginBottom: active ? (small ? 13 : 19) : 0, gap: 7 }}>
+      {small && (
+        <T f="s" size={14}>
+          Recent checks
+        </T>
+      )}
       <View
         style={[
           spread,

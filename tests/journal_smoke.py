@@ -89,7 +89,8 @@ def run(browser, width):
         tap(view)
         tap("Check again")
         expect(page.get_by_text("Wishlist item", exact=True).first).to_be_visible()
-        assert commit("I bought it", "bought") == piece
+        tap("I bought it")
+        assert commit("Add to wardrobe", "bought") == piece
         expect(page.get_by_text("Style this item", exact=True)).to_be_visible()
 
         page.reload()

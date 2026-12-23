@@ -48,7 +48,7 @@ def run(browser, size):
         v.text('Added to your wear history')
         assert sorted(w['date'] for w in v.read()['worn']) == ['2026-12-15', today]
         v.tap('Saved', 'Saved worn')
-        v.text('This month you’ve worn everything you own.')
+        expect(v.page.get_by_text('This month you’ve worn', exact=False)).to_have_count(0)
         v.snapshot('month')
 
 

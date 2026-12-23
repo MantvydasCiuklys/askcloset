@@ -126,7 +126,7 @@ export function FindActions({
       : paid.wears
         ? perWear(paid.price, paid.wears) + ' / wear'
         : euro(paid.price)
-  const priceLabel = value && value.length < 17 ? value : tiny ? 'Price check' : 'Cost per wear'
+  const priceLabel = value && value.length < 17 ? value : tiny ? 'Per wear' : 'Cost per wear'
   const history = (
     <Round
       icon={History}

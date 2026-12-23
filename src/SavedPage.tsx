@@ -98,6 +98,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
           filter={historyFilter}
           clear={() => filterHistory(undefined)}
           today={() => go('Today')}
+          basics={() => page.pickBasics()}
           day={(date) => go('Planner', date)}
           rest={() => {
             go('Wardrobe')

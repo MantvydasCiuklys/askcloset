@@ -93,6 +93,8 @@ export function Shopping({
   function openAtTop(next: Session) {
     change(next)
     backToTop()
+    // A closing sheet returns focus to its button, which can scroll back down to it.
+    setTimeout(backToTop, 60)
   }
   function example(n: number) {
     backToTop()
@@ -141,7 +143,7 @@ export function Shopping({
     record,
     onBuy,
   })
-  const { buying, bookmarking, loading } = saving
+  const { bookmarking, loading } = saving
   const compareWith = (samples: boolean) => change({ ...session, samples, page: undefined })
   const addClothes = () => {
     if (guest) pickBasics()
@@ -204,11 +206,11 @@ export function Shopping({
           {error}
         </T>
       )}
-      {buying || bookmarking ? (
+      {bookmarking ? (
         <Dialog
           {...dialogOrientation}
           transparent
-          accessibilityLabel={bookmarking ? 'Saving to wishlist' : 'Adding to wardrobe'}
+          accessibilityLabel="Saving to wishlist"
           onRequestClose={() => {}}
         >
           <View style={[center, { flex: 1, backgroundColor: 'rgba(30,26,38,.36)' }]}>
@@ -217,7 +219,7 @@ export function Shopping({
               accessibilityLiveRegion="polite"
             >
               <ActivityIndicator color={accent} />
-              <T f="m">{bookmarking ? 'Saving to wishlist…' : 'Adding to wardrobe…'}</T>
+              <T f="m">Saving to wishlist…</T>
             </View>
           </View>
         </Dialog>
@@ -266,6 +268,7 @@ export function Shopping({
         />
       ) : (
         <ShoppingResult
+          openAtTop={openAtTop}
           layout={layout}
           find={find}
           panels={panels}

@@ -72,6 +72,11 @@ export function TodayPage(props: Props) {
           label: empty ? 'Pick basics' : 'Add item',
           on: empty ? () => page.pickBasics() : add,
         }
+  // Half an outfit asks for what is missing before anything else.
+  const finish =
+    look && !todaySamples && !away && gap && !gap.laundry && gap.action
+      ? { label: gap.action, on: () => page.pickBasics(gap.category) }
+      : undefined
   return (
     <>
       {picking ? (
@@ -105,7 +110,7 @@ export function TodayPage(props: Props) {
           changeWeather={() => open('weather')}
         />
       )}
-      {look && (todaySamples || gap?.hint) && (
+      {look && (todaySamples || gap?.hint) && !finish && (
         <WardrobeGapHint
           gap={gap}
           away={away ? () => go('Wardrobe') : undefined}
@@ -133,6 +138,7 @@ export function TodayPage(props: Props) {
             inspect(p)
           }}
           rate={outfits.rate}
+          finish={finish}
           wear={todaySamples || picking ? undefined : () => outfits.wear(look)}
           wash={() => page.washOutfit(look)}
           target={picking}

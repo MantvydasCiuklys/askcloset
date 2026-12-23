@@ -39,7 +39,7 @@ def run(browser, url, w, h):
     try:
         page.goto(url + "/?url=https://shop.example/en/red-cardigan")
         tap("Check linked item")
-        estimate = "Price check, cost per wear" if w < 365 else "Cost per wear"
+        estimate = "Per wear, cost per wear" if w < 365 else "Cost per wear"
         button(estimate).scroll_into_view_if_needed()
         shot("before")
         tap(estimate)

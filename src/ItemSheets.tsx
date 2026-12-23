@@ -40,7 +40,7 @@ export function EditorSheet({ mode, recovered, guest, item, personal, page, item
         item={mode === 'edit' ? item : undefined}
         on={items.editItem}
         onBatch={mode === 'replace' || mode === 'edit' ? undefined : items.addBatch}
-        basics={page.pickBasics}
+        basics={() => page.pickBasics(undefined, [], true)}
         video={Platform.OS === 'web' ? () => open('video') : undefined}
         startWith={
           mode === 'scan'

@@ -33,7 +33,7 @@ def run(browser, size):
         assert len(v.read()['shopping']) == 1
 
         check(v, 'brown boots €120')
-        v.tap('I bought it')
+        v.tap('I bought it', 'Add to wardrobe')
         v.button('Style this item').wait_for()
         v.tap('Close', 'Saved', 'Saved shopping')
         if v.button('History').get_attribute('aria-pressed') != 'true':

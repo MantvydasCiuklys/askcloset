@@ -140,7 +140,7 @@ export function ShoppingPanels(props: Props) {
           owned={active}
           close={close}
           inspect={inspect}
-          buy={saving.buy}
+          buy={() => setPanel('bought')}
         />
       )}
       {panel === 'value' && check && (
@@ -157,7 +157,7 @@ export function ShoppingPanels(props: Props) {
           }
         />
       )}
-      {(panel === 'wish' || panel === 'skipped') && (
+      {(panel === 'wish' || panel === 'skipped' || panel === 'bought') && (
         <RecordPanel session={session} find={find} panels={panels} status={panel} saving={saving} />
       )}
       {panel === 'clear' && (

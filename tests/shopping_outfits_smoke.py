@@ -101,7 +101,8 @@ def run(browser, width):
             persist(lambda:tap("Mark clean"))
             tap("Shopping")
             expect(button("View saved shopping outfit")).to_be_visible()
-        state=persist(lambda:tap("I bought it"))
+        tap("I bought it")
+        state=persist(lambda:tap("Add to wardrobe"))
         assert state["saved"][0]["ids"]==entry["look"]["ids"]
         assert state["shopping"][0]["look"]==entry["look"]
         assert len(posts)==6

@@ -544,8 +544,9 @@ export function ShoppingStart(props: Props) {
               }}
             >
               {small || landscape
-                ? 'Find similar pieces and outfits in your closet.'
-                : 'Snap a photo before you buy. See similar pieces you own and outfits you could wear.'}
+                ? 'Before you buy, check it against the clothes you own.'
+                : (guest ? 'Check it before you buy. ' : 'Snap a photo before you buy. ') +
+                  'See similar pieces you own and outfits you could wear.'}
             </T>
             {!small && actions}
           </View>

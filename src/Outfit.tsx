@@ -18,6 +18,7 @@ import {
   Heart,
   Layers3,
   LockKeyhole,
+  Plus,
   Shirt,
   Sparkles,
   ThumbsDown,
@@ -139,6 +140,8 @@ type TodayProps = KeepControls & {
   generating: boolean
   generate: () => void
   rate: (n: number) => void
+  // What a look still needs, when it is not complete.
+  finish?: { label: string; on: () => void }
   save: () => void
   wear?: () => void
   wash: () => void
@@ -474,7 +477,15 @@ export function DailyCard(props: TodayProps) {
         >
           {look.story}
         </T>
-        <View style={[row, { gap: small ? 7 : 12, marginTop: small ? 15 : 20 }]}>
+        {props.finish && (
+          <Action
+            label={props.finish.label}
+            icon={Plus}
+            on={props.finish.on}
+            style={{ height: small ? 47 : 51, marginTop: small ? 15 : 20 }}
+          />
+        )}
+        <View style={[row, { gap: small ? 7 : 12, marginTop: props.finish ? 9 : small ? 15 : 20 }]}>
           {props.target && (
             <Action
               label="Plan outfit"
@@ -489,6 +500,7 @@ export function DailyCard(props: TodayProps) {
               label={worn ? 'Worn today, remove from wear history' : 'Wear today'}
               caption={worn ? 'Worn today' : 'Wear today'}
               icon={worn ? Check : w < 390 ? undefined : Shirt}
+              secondary={!!props.finish && !worn}
               on={props.wear}
               style={{
                 flex: 1.13,
@@ -499,16 +511,28 @@ export function DailyCard(props: TodayProps) {
               }}
             />
           )}
-          <Action
-            disabled={props.generating}
-            label={
-              props.generating ? 'Styling…' : props.wear || props.target ? 'New look' : 'Generate outfit'
-            }
-            icon={w < 375 && (props.wear || props.target) ? undefined : Sparkles}
-            secondary={!!(props.wear || props.target)}
-            on={generate}
-            style={{ flex: 1, gap: 5, height: small ? 47 : 51, borderRadius: 14, paddingHorizontal: 3 }}
-          />
+          {!(props.finish && looks.length === 1) && (
+            <Action
+              disabled={props.generating}
+              label={
+                props.generating
+                  ? 'Styling…'
+                  : props.wear || props.target
+                    ? 'New look'
+                    : 'Generate outfit'
+              }
+              icon={w < 375 && (props.wear || props.target) ? undefined : Sparkles}
+              secondary={!!(props.wear || props.target)}
+              on={generate}
+              style={{
+                flex: 1,
+                gap: 5,
+                height: small ? 47 : 51,
+                borderRadius: 14,
+                paddingHorizontal: 3,
+              }}
+            />
+          )}
           <Round
             icon={Heart}
             active={saved}

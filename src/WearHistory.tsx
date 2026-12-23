@@ -189,6 +189,7 @@ type Props = {
   data: Data
   view: (look: Look) => void
   today: () => void
+  basics: () => void
   day: (date: string) => void
   rest: () => void
   select: (item: Piece) => void
@@ -320,7 +321,18 @@ function WornPieces({
   )
 }
 
-export function WearHistory({ data, view, today, day, rest, select, remove, filter, clear }: Props) {
+export function WearHistory({
+  data,
+  view,
+  today,
+  basics,
+  day,
+  rest,
+  select,
+  remove,
+  filter,
+  clear,
+}: Props) {
   const { width: w } = useWindowDimensions()
   const [limit, more] = useState(12)
   const [detail, show] = useState<string>()
@@ -362,7 +374,8 @@ export function WearHistory({ data, view, today, day, rest, select, remove, filt
     const recent = history.filter(({ date }) => date <= now && date.slice(0, 7) === now.slice(0, 7))
     const ids = new Set(recent.flatMap((entry) => entry.ids))
     const used = own.filter((p) => ids.has(p.id)).length
-    if (!used) return ''
+    // With a handful of pieces the share says little yet.
+    if (!used || own.length < 5) return ''
     return used === own.length
       ? 'This month you’ve worn everything you own.'
       : `This month you’ve worn ${used} of your ${own.length} pieces.`
@@ -466,10 +479,15 @@ export function WearHistory({ data, view, today, day, rest, select, remove, filt
           What you’ve worn
         </T>
         <T color={muted} size={15} style={{ textAlign: 'center', maxWidth: 345, lineHeight: 22 }}>
-          Tap “Wear today” on an outfit. Your history helps us rotate pieces and find matches for your
-          favorites.
+          {own
+            ? 'Tap “Wear today” on an outfit. Your history helps us rotate pieces and find matches for your favorites.'
+            : 'Add a few clothes you own. Then tap “Wear today” on an outfit to start your history.'}
         </T>
-        <Action label="See today’s looks" on={today} icon={Shirt} />
+        {own ? (
+          <Action label="See today’s looks" on={today} icon={Shirt} />
+        ) : (
+          <Action label="Pick basics" on={basics} icon={Shirt} />
+        )}
         {logDay}
         {dayPicker}
       </View>

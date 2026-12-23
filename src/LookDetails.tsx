@@ -189,14 +189,22 @@ export function LookDetails({
         ))}
         {!picking && !past && (
           <View style={[row, { flexWrap: 'wrap', columnGap: 22 }]}>
-            <Tap label="Add or remove pieces" on={edit} style={[row, { minHeight: 44, gap: 8 }]}>
+            <Tap
+              label="Add or remove pieces"
+              on={edit}
+              style={[row, { minHeight: 44, gap: 8, borderRadius: 10 }]}
+            >
               <Plus size={17} color={accent} />
               <T f="s" size={14} color={accent}>
                 Add or remove pieces
               </T>
             </Tap>
             {(saved || (!!existing && !preview)) && (
-              <Tap label="Rename outfit" on={() => name(true)} style={[row, { minHeight: 44, gap: 8 }]}>
+              <Tap
+                label="Rename outfit"
+                on={() => name(true)}
+                style={[row, { minHeight: 44, gap: 8, borderRadius: 10 }]}
+              >
                 <Pencil size={16} color={accent} />
                 <T f="s" size={14} color={accent}>
                   Rename

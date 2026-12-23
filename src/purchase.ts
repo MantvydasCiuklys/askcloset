@@ -456,12 +456,12 @@ export function garment(p: Piece) {
     .replace(/\bt[ ‐‑–—-]?shirt\b/g, 'T-shirt')
     .replace(/\bchelsea\b/g, 'Chelsea')
 }
-// Named after the last word, so a "Green midi skirt" stays "A green skirt".
-function another(color: string, piece: Piece) {
+// Named after the last word, so a "Black midi skirt" becomes "a skirt in black".
+function ownedInColor(piece: Piece) {
   const kind = garment(piece).split(' ').at(-1)!
   const pair = /[^s]s$/.test(kind)
-  if (pair) return color[0].toUpperCase() + color.slice(1) + ' ' + kind
-  return (/^[aeiou]/.test(color) ? 'An ' : 'A ') + color + ' ' + kind
+  const article = pair ? '' : /^[aeiou]/.test(kind) ? 'an ' : 'a '
+  return { pair, kind, text: article + kind + ' in ' + piece.color.trim().toLowerCase() }
 }
 function tipFor(candidate: Piece, rest: Piece[], occasion: Occasion) {
   const part = (category: Category) => rest.find((p) => p.category === category)
@@ -999,16 +999,27 @@ function decide(
       others.length === similar.length &&
       others.every(({ piece, hue }) => !hue && usableColor(piece.color.trim())) &&
       (!pattern || pattern === 'plain')
-    if (fresh && !mismatch && !item.laundry && !item.stored)
-      return answer(
-        'Think twice',
-        // The color itself may be in the wardrobe already, on another kind of piece.
-        another(color, candidate) + ' would be new.',
-        (others.length === 1
-          ? 'The closest match is your ' + garment(item) + '. '
-          : `Your ${others.length} similar pieces come in other colors. `) +
-          `Would you wear ${color} often?`,
-      )
+    if (fresh && !mismatch && !item.laundry && !item.stored) {
+      const { pair, kind, text } = ownedInColor(item)
+      const article = /^[aeiou]/.test(color) ? 'An ' : 'A '
+      const works = ` works in ${count} outfits. `
+      // The headline carries the doubt, and the line below it both sides.
+      return others.length === 1
+        ? answer(
+            'Think twice',
+            'You own ' + text + '.',
+            article +
+              color +
+              (pair ? ' pair' : ' one') +
+              works +
+              `Is a second ${pair ? 'pair' : kind} worth it?`,
+          )
+        : answer(
+            'Think twice',
+            `You own ${others.length} in other colors.`,
+            article + color + (pair ? ' pair' : ' one') + works + 'Do you need another?',
+          )
+    }
     return answer(
       'Think twice',
       similar.length === 1 ? 'Compare the similar piece first.' : 'Compare the similar pieces first.',

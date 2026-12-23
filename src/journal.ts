@@ -302,7 +302,9 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
   const [more, less] = a.coverage.uncovered > b.coverage.uncovered ? [a, b] : [b, a]
   if (more.coverage.uncovered !== less.coverage.uncovered && more.decision.verdict !== 'Probably skip')
     return {
-      title: 'Our pick · ' + label(more),
+      // A doubtful find can still be the better of two, but that is no advice to buy it.
+      title:
+        (more.decision.verdict === 'Think twice' ? 'Better of the two · ' : 'Our pick · ') + label(more),
       reason:
         `It adds ${more.coverage.uncovered} new ${more.coverage.uncovered === 1 ? 'outfit' : 'outfits'}. ` +
         (less.coverage.uncovered

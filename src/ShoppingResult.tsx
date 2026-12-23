@@ -17,6 +17,7 @@ type Props = VerdictProps & {
   setRotation: (next?: Rotation) => void
   turn: (source: Capture, done: (photo: Capture, refreshed: boolean) => void) => void
   change: (next: Session) => void
+  openAtTop: (next: Session) => void
 }
 
 // The body of the screen once there is a find or an example to compare.
@@ -27,6 +28,7 @@ export function ShoppingResult({
   setRotation,
   turn,
   change,
+  openAtTop,
   ...verdict
 }: Props) {
   const { layout, find, panels, session, setSession, source, header, quickSave, pickBasics } = verdict
@@ -55,7 +57,7 @@ export function ShoppingResult({
     <RecentChecks
       checks={recent}
       active={candidate.id}
-      select={(id) => change(switchCheck(session, id))}
+      select={(id) => openAtTop(switchCheck(session, id))}
       clear={() => setPanel('clear')}
       compare={() => setPanel('recentCompare')}
     />

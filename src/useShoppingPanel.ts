@@ -20,6 +20,7 @@ export type Panel =
   | 'wish'
   | 'value'
   | 'skipped'
+  | 'bought'
   | 'link'
   | 'store'
   | 'breakdown'

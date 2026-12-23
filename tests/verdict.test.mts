@@ -191,7 +191,7 @@ test('two words for the same warm layer or sweatshirt count as the same type', (
   }
 })
 
-test('a piece you only own in other colors says what would be new', () => {
+test('a piece you only own in other colors gives both sides', () => {
   const clothes = (
     [
       ['tee', 'White'],
@@ -205,10 +205,10 @@ test('a piece you only own in other colors says what would be new', () => {
   const skirt = { ...basicPiece('satin', 'Black', 'find'), color: 'Green', name: 'Green midi skirt' }
   const { decision } = checkPurchase(skirt, { ...data, items: clothes }, clothes)
   const answer = decision('both')
-  assert.equal(answer.headline, 'A green skirt would be new.')
-  assert.match(answer.explanation, /closest match is your black midi skirt.*wear green often\?$/)
+  assert.equal(answer.headline, 'You own a skirt in black.')
+  assert.match(answer.explanation, /^A green one works in \d+ outfits\. Is a second skirt worth it\?$/)
   // The same color again is nothing new.
   const same = { ...basicPiece('satin', 'Black', 'find') }
   const again = checkPurchase(same, { ...data, items: clothes }, clothes).decision('both')
-  assert.doesNotMatch(again.headline, /new/)
+  assert.doesNotMatch(again.headline, /^You own a/)
 })

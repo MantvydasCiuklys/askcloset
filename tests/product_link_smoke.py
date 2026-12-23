@@ -164,6 +164,7 @@ def run(browser, url, w, h):
         assert len(history) == 1 and history[0]["piece"]["id"] == saved[0]["piece"]["id"]
         assert history[0]["priceCents"] == 6500 and history[0]["url"] == link
         tap("I bought it")
+        tap("Add to wardrobe")
         tap("Close")
         tap("Check a product link")
         product.fill(link)
@@ -177,7 +178,7 @@ def run(browser, url, w, h):
         product.fill(link)
         tap("Start a separate check")
         tap("Check linked item")
-        tap("Cost per wear" if w >= 365 else "Price check, cost per wear")
+        tap("Cost per wear" if w >= 365 else "Per wear, cost per wear")
         field("Price (€)").fill("42")
         tap("Save estimate")
         tap("Back to shopping")
@@ -200,6 +201,8 @@ def run(browser, url, w, h):
         assert page.evaluate("localStorage.getItem('demo:forma-state')") == saved_before
         tap("I bought it")
         tap("Add a separate item")
+        expect(field("Price paid (€)")).to_have_value("42.00")
+        tap("Add to wardrobe")
         tap("Edit purchase details")
         paid = field("Price paid (€)")
         expect(paid).to_have_value("42.00")

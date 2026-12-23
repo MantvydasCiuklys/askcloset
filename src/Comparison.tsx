@@ -107,7 +107,7 @@ function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }
 }
 function Headline({ value, size }: { value: string; size: number }) {
   const [main, last] = value.split(
-    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|(?:very )?close visual match\.|buttons up, too\.|would be new\.|(?:one|a pair) like this\.)$/,
+    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|(?:very )?close visual match\.|buttons up, too\.|would be new\.|in (?:light |other )?\w+\.|(?:one|a pair) like this\.)$/,
   )
   return (
     <Text
@@ -152,7 +152,7 @@ function Card({ label, items, title, kind, on, shade, narrow, leading }: CardPro
       : items[0].template
         ? ([Shirt, 'Reference'] as const)
         : ([ShoppingBag, 'Sample find'] as const),
-    sample: [Check, 'Sample closet'],
+    sample: [Check, 'Sample wardrobe'],
     pair: [Shirt, 'Pairs with'],
     partial: [Shirt, 'Pairing'],
     example: [Shirt, 'Sample outfit'],

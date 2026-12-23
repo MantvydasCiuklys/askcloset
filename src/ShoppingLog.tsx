@@ -244,7 +244,10 @@ export function RecordSheet({
       }}
     >
       <ProtectDetails dirty={!busy && (price.trim() !== startPrice || link.trim() !== startLink)} />
-      <Preview piece={piece} caption={editing ? undefined : verdict} />
+      <Preview
+        piece={piece}
+        caption={editing || verdict === 'Need more information' ? undefined : verdict}
+      />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
         {!!owned && !editing && 'Your wardrobe has a similar ' + garment(owned) + '. '}
         {bought

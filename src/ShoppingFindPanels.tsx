@@ -55,7 +55,7 @@ export function FindIn3D({ session, find, panels }: FindProps) {
   )
 }
 
-type RecordProps = FindProps & { status: 'wish' | 'skipped'; saving: FindSaving }
+type RecordProps = FindProps & { status: 'wish' | 'skipped' | 'bought'; saving: FindSaving }
 export function RecordPanel({ session, find, panels, status, saving }: RecordProps) {
   const { candidate, existing, demo, verdict, focus, canKeepLook, changedFind } = find
   const { idea, close } = panels
@@ -74,6 +74,7 @@ export function RecordPanel({ session, find, panels, status, saving }: RecordPro
       changed={changedFind}
       close={close}
       save={(entry) => {
+        if (status === 'bought') return saving.buy(entry)
         saving.recorded({
           ...entry,
           look:

@@ -134,6 +134,7 @@ function DescriptionForm({
   )
   const [focus, setFocus] = useState<'item' | 'price'>()
   const [more, showMore] = useState(false)
+  const [unclear, askAgain] = useState(false)
   const [allColors, showColors] = useState(false)
   const { basic, approximate, kind, color, material } = describeFind(text)
   // Without the shopper's own word for it, a similar shape is only a guess.
@@ -156,11 +157,13 @@ function DescriptionForm({
           : 'Check my closet'
 
   function check() {
+    if (!basic && !other && text.trim()) return askAgain(true)
     if (!basic || !color || !canCheck) return
     onCheck(describedPiece(basic, color, initial?.id ?? Crypto.randomUUID(), material, kind), cents)
   }
 
   function choose(item: Basic) {
+    askAgain(false)
     setText(phrase(item, color, material))
     followText(false)
     showMore(false)
@@ -181,6 +184,7 @@ function DescriptionForm({
           maxLength={100}
           onChangeText={(value) => {
             setText(value)
+            askAgain(false)
             showMore(false)
             const found = describedPrice(value)
             if (priceInText || (found && price === originalPrice)) {
@@ -192,7 +196,26 @@ function DescriptionForm({
           onSubmitEditing={check}
         />
         {!!text && (
-          <Round icon={X} size={38} glyph={16} plain label="Clear description" on={() => setText('')} />
+          <Round
+            icon={X}
+            size={38}
+            glyph={16}
+            plain
+            label="Clear description"
+            on={() => {
+              setText('')
+              askAgain(false)
+            }}
+          />
+        )}
+      </View>
+      <View accessibilityLiveRegion="polite" style={!unclear && { display: 'none' }}>
+        {unclear && (
+          <T size={14} color="#904530" style={{ lineHeight: 20 }}>
+            {color
+              ? 'What kind of piece is it? Add it above or pick a type below.'
+              : 'We didn’t recognize that. Try a color and type, like “navy blazer”, or pick a type below.'}
+          </T>
         )}
       </View>
       {!!other && (

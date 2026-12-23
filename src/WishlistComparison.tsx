@@ -3,6 +3,7 @@ import { View, useWindowDimensions, TextInput } from 'react-native'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react-native'
 import type { Data } from './stylist'
 import { compareWishes, euro, euroCents, type ShoppingEntry } from './journal'
+import { verdictColors } from './Comparison'
 import { Collage } from './Outfit'
 import {
   Action,
@@ -304,9 +305,24 @@ export function WishlistComparison({
                 </T>
               )}
               {!!count && !demo && (
-                <T f="m" size={small ? 13 : 14} color={accent}>
-                  {decision.verdict}
-                </T>
+                <View style={[row, { gap: 6 }]}>
+                  <View
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: verdictColors[decision.verdict][0],
+                    }}
+                  />
+                  <T
+                    f="s"
+                    size={small ? 13 : 14}
+                    color={verdictColors[decision.verdict][0]}
+                    style={{ flexShrink: 1 }}
+                  >
+                    {decision.verdict}
+                  </T>
+                </View>
               )}
             </View>
           ))}

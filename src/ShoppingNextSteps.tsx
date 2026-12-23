@@ -150,12 +150,12 @@ export function ShoppingNextSteps({
             )}
             {!demo && !count && !!samples.length && (
               <Tap
-                label="Try a sample closet"
+                label="Try a sample wardrobe"
                 on={() => compareWith(true)}
                 style={{ alignSelf: 'flex-start', paddingVertical: 4 }}
               >
                 <T color={accent} size={14} f="s">
-                  Try a sample closet →
+                  Try a sample wardrobe →
                 </T>
               </Tap>
             )}

@@ -49,7 +49,8 @@ type Props = {
   initialChoices?: BasicChoice[]
   owned: Piece[]
   onBatch: (items: Piece[]) => void
-  back: () => void
+  // Only when another sheet opened this one.
+  back?: () => void
 }
 type Filter = Category | 'All'
 const filters: Filter[] = [
@@ -467,13 +468,15 @@ export function Basics({ owned, back, onBatch, candidate, initialCategory, initi
     <>
       <View style={[landscape && row, { gap: short ? 7 : 12 }]}>
         <View style={[row, { gap: 12 }]}>
-          <Tap
-            on={editing ? done : () => confirmDiscard(back)}
-            label={editing ? 'Back to basics' : 'Back to add item'}
-            style={[center, { width: 44, height: 44, borderRadius: 22, backgroundColor: tile }]}
-          >
-            <ArrowLeft size={18} color={ink} />
-          </Tap>
+          {(editing || back) && (
+            <Tap
+              on={editing ? done : () => back && confirmDiscard(back)}
+              label={editing ? 'Back to basics' : 'Back to add item'}
+              style={[center, { width: 44, height: 44, borderRadius: 22, backgroundColor: tile }]}
+            >
+              <ArrowLeft size={18} color={ink} />
+            </Tap>
+          )}
           {!landscape &&
             (candidate ? (
               <>

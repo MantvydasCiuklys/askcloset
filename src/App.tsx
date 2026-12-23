@@ -529,7 +529,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             candidate={tab === 'Shopping' ? session.check?.piece : undefined}
             owned={personal}
             onBatch={items.addBatch}
-            back={add}
+            back={page.basicsFromAdd ? add : undefined}
           />
         </Sheet>
       )}

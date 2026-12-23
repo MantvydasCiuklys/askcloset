@@ -32,7 +32,7 @@ def run(browser, size):
         v.tap('Describe an item')
         v.page.get_by_label('Describe the item').fill('green midi skirt')
         v.button('Check closet' if size[0] < 375 else 'Check my closet').click()
-        v.page.get_by_role('button', name=re.compile('^(Price check|Cost per wear)')).last.click()
+        v.page.get_by_role('button', name=re.compile('^(Per wear|Cost per wear)')).last.click()
         price = v.page.get_by_label('Price (€)')
         price.fill('90')
         v.text('€20.00 over your budget this month')

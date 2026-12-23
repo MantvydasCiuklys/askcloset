@@ -43,9 +43,8 @@ export function useFindSaving({
   const { check } = session
   const { candidate, existing, own, demo, result, recordedLook, focus, verdict } = find
   const { setPanel, select } = panels
-  const [buying, setBuying] = useState(false)
   const [bookmarking, setBookmarking] = useState(false)
-  const loading = checking || buying || bookmarking
+  const loading = checking || bookmarking
   function recorded(entry: ShoppingEntry) {
     record(entry)
     change({
@@ -83,38 +82,30 @@ export function useFindSaving({
   }
   function confirmPurchase() {
     const owned = purchaseMatch(candidate, own)
-    if (!owned) return void buy()
+    if (!owned) return setPanel('bought')
     select(owned)
     setPanel('repeat')
   }
-  async function buy() {
-    const photo = check?.piece.photo
-    if (!check || (!photo && !check.piece.template)) return
-    try {
-      setBuying(true)
-      const piece = await saveScan(check.piece, check.pendingModel)
-      // Browsing sample looks must never erase the shopper's saved outfit or
-      // turn a sample recommendation into their purchase history.
-      const personal = demo ? checkPurchase(candidate, data, own) : result
-      const purchaseVerdict = own.length ? personal.decision(focus).verdict : undefined
-      discard()
-      onBuy(piece, {
-        ...existing,
-        priceCents: checkPrice(session, existing),
-        piece,
-        status: 'bought',
-        date: Date.now(),
-        url: existing ? existing.url : session.url,
-        verdict: purchaseVerdict,
-        helpful: existing?.verdict === purchaseVerdict ? existing?.helpful : undefined,
-        focus,
-        look: recordedLook && personal.restore(recordedLook, 'save') ? recordedLook : undefined,
-      })
-    } catch (error) {
-      warn(saveProblem(error, 'Couldn’t save this item. Your check is still here. Please try again.'))
-    } finally {
-      setBuying(false)
-    }
+  // The sheet has stored the scan and asked for the price by now.
+  function buy({ piece, priceCents, url }: ShoppingEntry) {
+    // Browsing sample looks must never erase the shopper's saved outfit or
+    // turn a sample recommendation into their purchase history.
+    const personal = demo ? checkPurchase(candidate, data, own) : result
+    const purchaseVerdict = own.length ? personal.decision(focus).verdict : undefined
+    panels.close()
+    discard()
+    onBuy(piece, {
+      ...existing,
+      priceCents,
+      piece,
+      status: 'bought',
+      date: Date.now(),
+      url,
+      verdict: purchaseVerdict,
+      helpful: existing?.verdict === purchaseVerdict ? existing?.helpful : undefined,
+      focus,
+      look: recordedLook && personal.restore(recordedLook, 'save') ? recordedLook : undefined,
+    })
   }
-  return { buying, bookmarking, loading, recorded, bookmark, skip, confirmPurchase, buy }
+  return { bookmarking, loading, recorded, bookmark, skip, confirmPurchase, buy }
 }

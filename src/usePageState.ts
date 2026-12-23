@@ -71,7 +71,9 @@ export function usePageState() {
     buildWith(piece)
     open('build')
   }
-  function pickBasics(category?: Category, choices: BasicChoice[] = []) {
+  const [basicsFromAdd, cameFromAdd] = useState(false)
+  function pickBasics(category?: Category, choices: BasicChoice[] = [], fromAdd = false) {
+    cameFromAdd(fromAdd)
     seedBasics(choices)
     suggestCategory(typeof category === 'string' ? category : undefined)
     open('basics')
@@ -114,6 +116,7 @@ export function usePageState() {
     basicsCategory,
     basicChoices,
     pickBasics,
+    basicsFromAdd,
   }
 }
 export type PageState = ReturnType<typeof usePageState>
