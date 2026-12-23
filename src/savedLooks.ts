@@ -1,7 +1,15 @@
-import { isPersonal, keyFor, type Data, type Piece } from './stylist.ts'
+import { weatherFit } from './dailyRanking.ts'
+import { withEnglishName } from './foreignWords.ts'
+import { isPersonal, keyFor, type Data, type Look, type Piece, type Weather } from './stylist.ts'
 import { searchWardrobe } from './wardrobeFilters.ts'
 
-export const collections = ['All outfits', 'Ready to wear', 'In laundry', 'Sample looks'] as const
+export const collections = [
+  'All outfits',
+  'Good for today',
+  'Ready to wear',
+  'In laundry',
+  'Sample looks',
+] as const
 export type Collection = (typeof collections)[number]
 
 function words(text: string) {
@@ -14,8 +22,19 @@ function words(text: string) {
     .filter(Boolean)
 }
 
+// Without an outer layer, a cool day feels a few degrees colder on what is worn.
+function suitsWeather(pieces: Piece[], look: Look, weather: Weather) {
+  const covered = weather.temp >= 15 || pieces.some((p) => p.category === 'Outerwear')
+  const colder = { ...weather, temp: weather.temp - 5 }
+  return pieces.every(
+    (p) =>
+      weatherFit(withEnglishName(p), weather, look.occasion) >= 0 &&
+      (covered || weatherFit(withEnglishName(p), colder, look.occasion) >= 0),
+  )
+}
+
 // Resolve IDs once, so browsing a large closet only revisits the pieces used by favorites.
-export function savedCatalog({ items, saved }: Pick<Data, 'items' | 'saved'>) {
+export function savedCatalog({ items, saved, weather }: Pick<Data, 'items' | 'saved' | 'weather'>) {
   const byId = new Map(items.map((item) => [item.id, item]))
   const used = new Set<Piece>()
   const outfits = saved.map((look, tint) => {
@@ -25,6 +44,7 @@ export function savedCatalog({ items, saved }: Pick<Data, 'items' | 'saved'>) {
     const sample = pieces.some((piece) => !isPersonal(piece))
     const washing = pieces.filter((piece) => piece.laundry)
     const ready = !missing && !sample && !washing.length
+    const suits = ready && suitsWeather(pieces, look, weather)
     const terms = words(
       [
         look.title,
@@ -37,7 +57,7 @@ export function savedCatalog({ items, saved }: Pick<Data, 'items' | 'saved'>) {
         .filter(Boolean)
         .join(' '),
     )
-    return { key: keyFor(look), tint, look, pieces, missing, sample, washing, ready, terms }
+    return { key: keyFor(look), tint, look, pieces, missing, sample, washing, ready, suits, terms }
   })
   return { outfits, items: [...used] }
 }
@@ -48,6 +68,8 @@ export function inCollection(outfit: SavedOutfit, collection: Collection) {
   switch (collection) {
     case 'All outfits':
       return true
+    case 'Good for today':
+      return outfit.suits
     case 'Ready to wear':
       return outfit.ready
     case 'In laundry':

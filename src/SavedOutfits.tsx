@@ -26,6 +26,7 @@ type Props = {
 const step = 12
 const labels = {
   'All outfits': 'All',
+  'Good for today': 'Today',
   'Ready to wear': 'Ready',
   'In laundry': 'Laundry',
   'Sample looks': 'Samples',
@@ -48,8 +49,8 @@ export function SavedOutfits({ data, view, unsave, empty }: Props) {
   const [collection, choose] = useState<Collection>('All outfits')
   const [menu, open] = useState(false)
   const [limit, show] = useState(step)
-  const { saved, items } = data
-  const catalog = useMemo(() => savedCatalog({ saved, items }), [saved, items])
+  const { saved, items, weather } = data
+  const catalog = useMemo(() => savedCatalog({ saved, items, weather }), [saved, items, weather])
   // Keep the remaining looks in place when a heart is removed, including
   // when the collection drops just below the search threshold.
   const [tints] = useState(() => new Map(catalog.outfits.map((o) => [o.key, o.tint])))
@@ -62,10 +63,12 @@ export function SavedOutfits({ data, view, unsave, empty }: Props) {
   const visible = results.slice(0, limit)
   const today = localDate()
   const more = results.length - visible.length
-  const scopes = collections.filter(
-    (scope) => scope === collection || catalog.outfits.some((outfit) => inCollection(outfit, scope)),
-  )
-  const filter = scopes.length > 2 || collection !== 'All outfits'
+  // A filter that would show every outfit or none has nothing to offer.
+  const scopes = collections.filter((scope) => {
+    const count = catalog.outfits.filter((outfit) => inCollection(outfit, scope)).length
+    return scope === 'All outfits' || scope === collection || (count > 0 && count < saved.length)
+  })
+  const filter = scopes.length > 1
   const browse =
     (saved.length > 1 && Math.max(saved.length, tints.size) >= 6) ||
     !!query ||
