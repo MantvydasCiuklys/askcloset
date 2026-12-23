@@ -33,6 +33,7 @@ import {
 type Props = {
   initial?: Piece
   productUrl?: string
+  productWords?: string
   initialPrice?: number
   onCheck: (piece: Piece, priceCents?: number) => void
   close: () => void
@@ -89,14 +90,14 @@ export function DescribeFind(props: Props) {
   )
 }
 
-function DescriptionForm({ initial, productUrl, initialPrice, onCheck }: Props) {
+function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCheck }: Props) {
   const { width } = useWindowDimensions()
   const tiny = width < 375
   const [originalText] = useState(() => {
     const source = basicCatalog.find((b) => b.template === initial?.template)
     if (source) return phrase(source, initial?.color, initial?.material)
     if (productUrl) {
-      const hint = productHint(productUrl)
+      const hint = productHint(productUrl, productWords)
       if (hint?.approximate) return phrase(undefined, hint.color, hint.material)
       return hint?.text ?? ''
     }

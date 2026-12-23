@@ -21,11 +21,12 @@ type DescribeProps = {
 }
 export function DescribePanel({ panels, session, existing, openAtTop }: DescribeProps) {
   const { check } = session
-  const { panel, setPanel, draftUrl, close } = panels
+  const { panel, setPanel, draftUrl, draftWords, close } = panels
   return (
     <DescribeFind
       close={draftUrl && panel === 'describe' ? () => setPanel('link') : close}
       productUrl={panel === 'describe' ? draftUrl : undefined}
+      productWords={draftWords}
       initial={panel === 'describeEdit' ? check?.piece : undefined}
       initialPrice={panel === 'describeEdit' ? checkPrice(session, existing) : undefined}
       onCheck={(piece, priceCents) => {
@@ -67,12 +68,13 @@ export function LinkPanel({
   openWish,
   openJournal,
 }: LinkProps) {
-  const { setPanel, draftUrl, setDraftUrl, close } = panels
+  const { setPanel, draftUrl, setDraftUrl, draftWords, setDraftWords, close } = panels
   return (
     <LinkFind
       guest={guest}
       close={close}
       initial={session.shared ?? draftUrl}
+      words={session.sharedWords ?? draftWords}
       recent={recent}
       entries={data.shopping ?? []}
       onResume={(id) => openAtTop(switchCheck(session, id))}
@@ -86,9 +88,10 @@ export function LinkPanel({
       }}
       onPhoto={(url) => pick(false, url)}
       onCheck={(piece, url) => openAtTop(openCheck(session, { check: { piece, original: '' }, url }))}
-      onDescribe={(url) => {
+      onDescribe={(url, words) => {
         close()
         setDraftUrl(url)
+        setDraftWords(words)
         setPanel('describe')
       }}
     />

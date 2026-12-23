@@ -19,6 +19,7 @@ export type Session = Partial<Check> & {
   index: number
   example?: boolean
   shared?: string
+  sharedWords?: string
   others?: Check[]
   position?: number
 }

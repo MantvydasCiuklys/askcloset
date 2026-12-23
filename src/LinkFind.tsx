@@ -3,7 +3,7 @@ import { TextInput, View, useWindowDimensions } from 'react-native'
 import { ArrowRight, Link2, PencilLine, Plus, Upload, X } from 'lucide-react-native'
 import * as Crypto from 'expo-crypto'
 import type { Check } from './checks'
-import { euro, productLink, type ShoppingEntry } from './journal'
+import { euro, pastedLink, productLink, type ShoppingEntry } from './journal'
 import { linkMatches, type LinkMatch } from './linkMatches'
 import { productHint } from './productHint'
 import { describedPiece } from './describeFind'
@@ -30,13 +30,15 @@ import {
 
 type LinkProps = {
   initial?: string
+  // The text that came with a shared link.
+  words?: string
   guest: boolean
   recent: Check[]
   entries: ShoppingEntry[]
   onResume: (id: string) => void
   onSaved: (entry: ShoppingEntry) => void
   onPhoto: (url: string) => void
-  onDescribe: (url: string) => void
+  onDescribe: (url: string, words?: string) => void
   onCheck: (piece: Piece, url: string) => void
   close: () => void
 }
@@ -87,6 +89,7 @@ function PreviousFind({ match, open }: { match: LinkMatch; open: () => void }) {
 // every outfit or change the current check before the shopper confirms.
 function ProductForm({
   initial = '',
+  words,
   guest,
   recent,
   entries,
@@ -100,12 +103,13 @@ function ProductForm({
   const tiny = width < 365
   const short = height < 510
   const [text, setText] = useState(initial)
+  const [clue, setClue] = useState(words)
   const [focused, focus] = useState(false)
   const [separate, setSeparate] = useState(false)
   const url = productLink(text)
   const matches = useMemo(() => linkMatches(text, recent, entries), [text, recent, entries])
   const showPrevious = !!matches.length && !separate
-  const hint = useMemo(() => url && productHint(url), [url])
+  const hint = useMemo(() => url && productHint(url, clue), [url, clue])
   const ready = !!hint && !!hint.color && !hint.approximate
   const preview =
     hint && describedPiece(hint.basic, hint.color ?? hint.basic.color, 'preview', hint.material)
@@ -113,15 +117,17 @@ function ProductForm({
   useUnsavedSheet(!!url && text !== initial && !matches.length, 'the product link you entered')
 
   function edit(value: string) {
+    const pasted = pastedLink(value)
     setSeparate(false)
-    setText(value)
+    setText(pasted?.words ? pasted.url : value)
+    setClue(pasted?.words)
   }
 
   function next() {
     if (!url) return
     if (hint && hint.color && !hint.approximate) {
       onCheck(describedPiece(hint.basic, hint.color, Crypto.randomUUID(), hint.material), url)
-    } else onDescribe(url)
+    } else onDescribe(url, clue)
   }
 
   return (
@@ -216,7 +222,7 @@ function ProductForm({
                 {ready && (
                   <Tap
                     label="Describe linked item"
-                    on={() => onDescribe(url)}
+                    on={() => onDescribe(url, clue)}
                     style={[row, { gap: 6, minHeight: 38 }]}
                   >
                     <PencilLine color={accent} size={15} />

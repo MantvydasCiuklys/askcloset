@@ -51,14 +51,17 @@ export function useShoppingPanel({ session, setSession, canSwap }: Options) {
   const [alternative, swap] = useState<Piece>()
   const [usingOwned, setOwned] = useState(false)
   const [draftUrl, setDraftUrl] = useState<string>()
+  const [draftWords, setDraftWords] = useState<string>()
   function close() {
     setPanel(undefined)
     setDraft(undefined)
     setDraftUrl(undefined)
+    setDraftWords(undefined)
     select(undefined)
     view(undefined)
     swap(undefined)
-    if (session.shared !== undefined) setSession({ ...session, shared: undefined })
+    if (session.shared !== undefined)
+      setSession({ ...session, shared: undefined, sharedWords: undefined })
   }
   function showPhoto(shot: Capture, url?: string) {
     if (shot.outfit?.length) {
@@ -106,6 +109,8 @@ export function useShoppingPanel({ session, setSession, canSwap }: Options) {
     setDraft,
     draftUrl,
     setDraftUrl,
+    draftWords,
+    setDraftWords,
     active,
     select,
     idea,

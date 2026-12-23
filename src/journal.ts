@@ -120,6 +120,22 @@ export function sharedProductLink(query: string) {
   )
 }
 
+// Store apps often share a short link that says nothing, next to the name of the item.
+// The words serve only as a clue to the kind of piece and its color.
+const address = /https?:\/\/\S+/gi
+export function sharedWords(query: string) {
+  const values = new URLSearchParams(query)
+  const words = [values.get('title'), values.get('text')].join(' ').replace(address, ' ').trim()
+  return words.slice(0, 260) || undefined
+}
+
+// People also paste that whole message into the field for a link.
+export function pastedLink(text: string) {
+  const links = text.match(address) ?? []
+  const url = links.length === 1 ? productLink(links[0]) : undefined
+  return url ? { url, words: text.replace(address, ' ').trim().slice(0, 260) || undefined } : undefined
+}
+
 function evaluate(entry: ShoppingEntry, data: Data, wardrobe: Piece[]) {
   const checked = checkPurchase(entry.piece, data, wardrobe)
   const decision = checked.decision(entry.focus ?? 'color')

@@ -112,6 +112,23 @@ def run(browser, url, w, h):
         assert sorted(p["template"] for p in owned) == ["jeans", "sneakers"]
         capture("result-personal")
 
+        # A whole message can be pasted. Its words describe a link that says nothing.
+        tap("Back to shopping")
+        tap("Check a product link")
+        product.fill("Light blue linen shirt https://sho.example/x7Kq")
+        expect(product).to_have_value("https://sho.example/x7Kq")
+        expect(page.get_by_text("Light blue linen shirt", exact=True)).to_be_visible()
+        tap("Describe linked item")
+        expect(description).to_have_value("Light blue linen shirt")
+        tap("Close")
+        product.fill("https://sho.example/other")
+        expect(page.get_by_text("Light blue linen shirt", exact=True)).to_have_count(0)
+        tap("Close")
+        discard = button("Discard changes")
+        if discard.count():
+            discard.click()
+        tap("Check again, Navy cardigan")
+
         # Exact links offer to reopen the original check. Different sizes stay independent.
         tap("Back to shopping")
         tap("Check a product link")

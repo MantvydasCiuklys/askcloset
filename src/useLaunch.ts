@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Linking, Platform } from 'react-native'
-import { sharedProductLink } from './journal'
+import { sharedProductLink, sharedWords } from './journal'
 import type { PageActions } from './pageActions'
 import { startPage } from './startPage'
 import type { Data } from './stylist'
@@ -16,7 +16,7 @@ export function useLaunch(
     function receive(query: string) {
       const shared = sharedProductLink(query)
       if (!shared) return
-      setSession((prev) => ({ ...prev, shared }))
+      setSession((prev) => ({ ...prev, shared, sharedWords: sharedWords(query) }))
       go('Shopping')
     }
     if (Platform.OS === 'web') {

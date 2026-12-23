@@ -18,7 +18,7 @@ self.addEventListener('fetch', (event) => {
 async function receive(request) {
   const form = await request.formData()
   const words = new URLSearchParams()
-  for (const name of ['url', 'text']) {
+  for (const name of ['url', 'title', 'text']) {
     const value = form.get(name)
     if (typeof value === 'string' && value) words.set(name, value.slice(0, 8192))
   }
