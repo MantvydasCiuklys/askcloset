@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { distinguishingPieces, inCollection, savedCatalog, searchSaved } from '../src/savedLooks.ts'
+import {
+  distinguishingPieces,
+  inCollection,
+  savedCatalog,
+  savedForToday,
+  searchSaved,
+} from '../src/savedLooks.ts'
 import { freshData, type Look, type Piece } from '../src/stylist.ts'
 
 const samples = freshData().items
@@ -85,4 +91,26 @@ test('outfits good for today are ready to wear and suit the weather', () => {
   assert.deepEqual(good(2), [saved[0]])
   assert.deepEqual(good(9), [saved[0]])
   assert.ok(!catalog.outfits[1].suits, 'nothing in the laundry')
+})
+
+test('Today brings back saved outfits that suit the day and were not just worn', () => {
+  const clean = items.map((p) => ({ ...p, laundry: false }))
+  const third: Look = { ...saved[1], occasion: 'Travel', ids: ['my-shirt', 'my-jeans', 'my-sneakers'] }
+  const data = {
+    ...freshData(),
+    items: clean,
+    weather,
+    occasion: 'Everyday' as const,
+    saved: [saved[0], third, saved[1]],
+  }
+  const picks = (changes = {}, shown?: Look) =>
+    savedForToday({ ...data, ...changes }, '2027-04-10', shown).map((o) => o.look)
+  assert.deepEqual(picks(), [saved[1], third, saved[0]], 'the occasion leads')
+  assert.deepEqual(picks({}, saved[1]), [third, saved[0]])
+  assert.deepEqual(picks({ plan: { '2027-04-10': saved[0] } }), [saved[1], third])
+  const worn = [
+    { ...saved[1], date: '2027-04-09' },
+    { ...saved[0], date: '2027-03-20' },
+  ]
+  assert.deepEqual(picks({ worn }), [third, saved[0]], 'yesterday’s outfit rests')
 })

@@ -1,7 +1,17 @@
 import { weatherFit } from './dailyRanking.ts'
 import { withEnglishName } from './foreignWords.ts'
-import { isPersonal, keyFor, type Data, type Look, type Piece, type Weather } from './stylist.ts'
+import { offset } from './planDates.ts'
+import {
+  isPersonal,
+  keyFor,
+  type Data,
+  type Look,
+  type Occasion,
+  type Piece,
+  type Weather,
+} from './stylist.ts'
 import { searchWardrobe } from './wardrobeFilters.ts'
+import { outfitWears } from './wear.ts'
 
 export const collections = [
   'All outfits',
@@ -124,4 +134,28 @@ export function distinguishingPieces(results: SavedOutfit[]) {
     }
   }
   return details
+}
+
+const dressy: Record<Occasion, number> = {
+  Everyday: 0,
+  Weekend: 0,
+  Travel: 0,
+  Work: 1,
+  'Date night': 2,
+  Evening: 2,
+}
+
+// Saved outfits worth a second look today: clean, right for the weather and not
+// worn in the last few days. The chosen occasion leads, then the
+// ones about as dressy, and the longest rested among those.
+export function savedForToday(data: Data, today: string, shown?: Look) {
+  const skip = new Set([shown, data.plan[today]].flatMap((look) => (look ? [keyFor(look)] : [])))
+  const rested = offset(today, -3)
+  const distance = (look: Look) =>
+    look.occasion === data.occasion ? -1 : Math.abs(dressy[look.occasion] - dressy[data.occasion])
+  return savedCatalog(data)
+    .outfits.filter((o) => o.suits && !skip.has(o.key))
+    .map((o) => ({ ...o, latest: outfitWears(data, o.look, today).latest ?? '' }))
+    .filter((o) => o.latest <= rested)
+    .sort((a, b) => distance(a.look) - distance(b.look) || a.latest.localeCompare(b.latest))
 }

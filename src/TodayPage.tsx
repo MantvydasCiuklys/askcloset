@@ -9,6 +9,7 @@ import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
 import { PickSaved } from './PickSaved'
 import { dayLabel as labelForDay } from './planDates'
+import { SavedToday } from './SavedToday'
 import { closetItems, isPersonal, partOf, wardrobeGap, type Data } from './stylist'
 import { TodayHeader } from './TodayHeader'
 import { T, Tap, accent, center, lilac, muted, row, spread } from './ui'
@@ -143,6 +144,15 @@ export function TodayPage(props: Props) {
           }
           label={away ? 'Open wardrobe' : washed ? 'Review laundry' : 'Add item'}
           on={away ? () => go('Wardrobe') : washed ? reviewLaundry : add}
+        />
+      )}
+      {!picking && !todaySamples && (
+        <SavedToday
+          data={data}
+          today={day}
+          shown={look}
+          view={navigate.inspectLook}
+          all={() => go('Saved')}
         />
       )}
       {!picking && !todaySamples && fresh && (
