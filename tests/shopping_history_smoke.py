@@ -1,0 +1,62 @@
+"""Narrow a long shopping history and open a purchase in the wardrobe."""
+import os
+import re
+
+from playwright.sync_api import expect, sync_playwright
+
+from planner_smoke import Visit, wardrobe
+
+day = 24 * 60 * 60 * 1000
+now = 1797580800000  # December 18, 2026
+
+
+def entries():
+    kinds = ['bought', 'skipped', 'wish']
+    colors = ['Black', 'Navy', 'Gray']
+    rows = [{'piece': {'template': 'pants', 'id': f'find-{i}', 'color': colors[i % 3],
+                       'name': f'{kinds[i % 3].title()} find {i}'},
+             'status': kinds[i % 3], 'date': now - i * 5 * day, 'priceCents': 45000}
+            for i in range(15)]
+    # This one is in the wardrobe. The other purchases have since been removed.
+    rows[0]['piece'] = {'template': 'tee', 'id': 'mine-tee', 'color': 'White'}
+    return rows
+
+
+def run(browser, size):
+    closet = {**wardrobe(change=True), 'shopping': entries()}
+    with Visit(browser, f'shopping-history-{size[0]}', size, closet) as v:
+        finds = v.page.get_by_role('button', name=re.compile('^View '))
+        v.tap('Saved', 'Saved shopping', 'History')
+        v.text('€2,250.00')
+        v.text('in 5 skipped items')
+        expect(finds).to_have_count(10)
+        v.snapshot('all')
+        v.tap('Skipped')
+        expect(finds).to_have_count(5)
+        v.tap('Bought')
+        expect(finds).to_have_count(5)
+
+        # The spending belongs to the history, and the open total to the wishlist.
+        v.tap('Wishlist')
+        v.text('on your wishlist')
+        expect(v.page.get_by_text('in 5 skipped items')).to_have_count(0)
+        expect(v.button('Skipped')).to_have_count(0)
+
+        v.tap('History', 'View Bought find 3')
+        v.button('Edit purchase').wait_for()
+        expect(v.button('View in wardrobe')).to_have_count(0)
+        v.tap('Close', 'View White T-shirt')
+        v.snapshot('owned')
+        v.tap('View in wardrobe')
+        expect(v.page.get_by_role('dialog', name='White T-shirt')).to_be_visible()
+        v.tap('Close')
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
+        try:
+            for size in [(320, 568), (390, 844), (1280, 820)]:
+                run(browser, size)
+        finally:
+            browser.close()

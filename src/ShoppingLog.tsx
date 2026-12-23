@@ -7,6 +7,7 @@ import {
   Columns2,
   ExternalLink,
   History,
+  Shirt,
   ShoppingBag,
   Sparkles,
   ThumbsDown,
@@ -277,6 +278,7 @@ type JournalProps = {
   onChange: (entries: ShoppingEntry[]) => void
   onCheck: (entry: ShoppingEntry) => void
   onScan: () => void
+  onItem: (item: Piece) => void
 }
 
 function caption(entry: ShoppingEntry) {
@@ -285,23 +287,32 @@ function caption(entry: ShoppingEntry) {
     !isPersonal(entry.piece) && 'Example',
     status === 'wish' ? '' : status === 'skipped' ? 'Skipped' : 'Bought',
     priceCents === undefined ? '' : euro(priceCents),
-    new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    new Date(date).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: new Date(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    }),
   ]
     .filter(Boolean)
     .join(' · ')
 }
 
-export function Journal({ data, entries, onChange, onCheck, onScan }: JournalProps) {
+export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: JournalProps) {
   const { width } = useWindowDimensions()
   const [tab, setTab] = useState(
     !entries.length || entries[0].status === 'wish' ? 'Wishlist' : 'History',
   )
+  const [kind, setKind] = useState('All')
   const [id, select] = useState<string>()
   const [comparing, compare] = useState(false)
   const [mode, panel] = useState<'view' | 'remove' | Outcome>('view')
   const [failed, setFailed] = useState(false)
   const wish = tab === 'Wishlist'
-  const shown = entries.filter((e) => (e.status === 'wish') === wish)
+  const listed = entries.filter((e) => (e.status === 'wish') === wish)
+  // A short history reads at a glance. A long one can be narrowed to one kind.
+  const kinds = wish || listed.length < 8 ? 1 : new Set(listed.map((e) => e.status)).size
+  const shown =
+    kinds < 2 || kind === 'All' ? listed : listed.filter((e) => e.status === kind.toLowerCase())
   const total = savings(entries)
   const spent = spending(entries, new Date())
   // One price is already on its card. Several are worth adding up.
@@ -315,6 +326,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
   )
   const changed = review && entry?.verdict && review.verdict !== entry.verdict
   const url = entry?.url && productLink(entry.url)
+  const owned = data.items.find((p) => p.id === id)
   const close = () => select(undefined)
 
   function update(next: ShoppingEntry) {
@@ -341,7 +353,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             </Tap>
           )}
         </View>
-        {(!!wanted || total.count > 0 || spent > 0) && (
+        {(!!wanted || (!wish && (total.count > 0 || spent > 0))) && (
           <View style={[row, { gap: 8, flexWrap: 'wrap', flexShrink: 1 }]}>
             {!!wanted && (
               <Total
@@ -351,8 +363,8 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
                 }
               />
             )}
-            {spent > 0 && <Total cents={spent} label="spent this month" />}
-            {total.count > 0 && (
+            {!wish && spent > 0 && <Total cents={spent} label="spent this month" />}
+            {!wish && total.count > 0 && (
               <Total
                 cents={total.cents}
                 label={`in ${total.count} skipped ${total.count === 1 ? 'item' : 'items'}`}
@@ -361,6 +373,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
           </View>
         )}
       </View>
+      {kinds > 1 && <Tags list={['All', 'Bought', 'Skipped']} active={kind} on={setKind} />}
       {!shown.length ? (
         <Empty
           title={wish ? 'Your wishlist is empty' : 'No decisions yet'}
@@ -500,6 +513,16 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
                 {new URL(url).hostname}
               </T>
             </Tap>
+          )}
+          {entry.status === 'bought' && owned && (
+            <Action
+              label="View in wardrobe"
+              icon={Shirt}
+              on={() => {
+                close()
+                onItem(owned)
+              }}
+            />
           )}
           {failed && <T color="#904530">Couldn’t open the store link. Check the saved address.</T>}
           {entry.status !== 'bought' && (

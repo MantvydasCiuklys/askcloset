@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  euro,
   euroCents,
   productLink,
   savings,
@@ -89,4 +90,14 @@ test('spending counts priced purchases from this calendar month only', () => {
     { piece, status: 'bought', priceCents: 900, date: at(30, 10) },
   ]
   assert.equal(spending(entries, new Date(2026, 11, 31)), 12500)
+})
+
+test('large totals are grouped by thousands', () => {
+  assert.deepEqual([0, 45, 99999, 100000, 123456789].map(euro), [
+    '€0.00',
+    '€0.45',
+    '€999.99',
+    '€1,000.00',
+    '€1,234,567.89',
+  ])
 })

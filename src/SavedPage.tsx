@@ -110,6 +110,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
           onChange={items.updateShopping}
           onCheck={items.reopen}
           onScan={() => go('Shopping')}
+          onItem={inspect}
         />
       )}
     </View>

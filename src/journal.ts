@@ -13,7 +13,7 @@ export type ShoppingEntry = {
   look?: { occasion: Occasion; ids: string[] }
 }
 
-export const euro = (cents: number) => '€' + (cents / 100).toFixed(2)
+export const euro = (cents: number) => '€' + (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')
 
 export function productLink(text: string): string | undefined {
   const value = text.trim()
