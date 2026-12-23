@@ -47,6 +47,30 @@ export function TodayPage(props: Props) {
     closet.some((p) => p.stored) &&
     (!todayItems.length || (!!gap && !gap.laundry && !wardrobeGap(closet)))
   const fresh = untried(data, now)
+  // What to say when there is no outfit, and the one thing that helps.
+  const nothing = away
+    ? {
+        icon: Archive,
+        title: 'Your clothes are put away',
+        body: 'Take out what you want to wear this season.',
+        label: 'Open wardrobe',
+        on: () => go('Wardrobe'),
+      }
+    : washed
+      ? {
+          icon: WashingMachine,
+          title: 'Everything’s in the laundry',
+          body: 'Mark the pieces you’ve washed as clean to get a new look.',
+          label: 'Review laundry',
+          on: reviewLaundry,
+        }
+      : {
+          icon: Shirt,
+          title: 'Ready for a new look?',
+          body: 'Add a top, bottoms and shoes or try a dress with shoes.',
+          label: empty ? 'Pick basics' : 'Add item',
+          on: empty ? () => page.pickBasics() : add,
+        }
   return (
     <>
       {picking ? (
@@ -129,27 +153,7 @@ export function TodayPage(props: Props) {
           }}
         />
       ) : (
-        <Empty
-          icon={away ? Archive : washed ? WashingMachine : Shirt}
-          title={
-            away
-              ? 'Your clothes are put away'
-              : washed
-                ? 'Everything’s in the laundry'
-                : 'Ready for a new look?'
-          }
-          body={
-            away
-              ? 'Take out what you want to wear this season.'
-              : washed
-                ? 'Mark the pieces you’ve washed as clean to get a new look.'
-                : 'Add a top, bottoms and shoes or try a dress with shoes.'
-          }
-          label={away ? 'Open wardrobe' : washed ? 'Review laundry' : empty ? 'Pick basics' : 'Add item'}
-          on={
-            away ? () => go('Wardrobe') : washed ? reviewLaundry : empty ? () => page.pickBasics() : add
-          }
-        >
+        <Empty {...nothing}>
           {empty && (
             <Action
               label="Add my own"
