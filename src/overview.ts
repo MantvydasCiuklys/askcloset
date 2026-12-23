@@ -1,6 +1,23 @@
+import { alike } from './purchase.ts'
 import { categories, type Category, type Data, type Piece } from './stylist.ts'
 import { coversResting, isResting, restingDays, wardrobeColors, sameColor } from './wardrobeFilters.ts'
 import { costPerWear, firstWear, paidFor, wearStats } from './wear.ts'
+
+// Pieces that do the same job, the most worn first. Seeing them side by side
+// shows which one gets worn, and whether another is needed.
+function lookalikes(items: Piece[], worn: (p: Piece) => number) {
+  const groups: Piece[][] = []
+  for (const item of items) {
+    const group = groups.find(([first]) => alike(first, item))
+    if (group) group.push(item)
+    else groups.push([item])
+  }
+  return groups
+    .filter((group) => group.length > 1)
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3)
+    .map((group) => group.map((item) => ({ item, days: worn(item) })).sort((a, b) => b.days - a.days))
+}
 
 // What a wardrobe adds up to. Everything here is counted from what the owner
 // entered, so a missing price or an unlogged wear is left out, never guessed.
@@ -28,6 +45,7 @@ export function wardrobeOverview(data: Data, items: Piece[], today: string) {
     ? items.filter((p) => isResting(p, wears)).length
     : 0
   return {
+    alike: lookalikes(items, (p) => wears.get(p.id)?.days ?? 0),
     resting,
     kinds: kinds.sort((a, b) => b.count - a.count),
     colors,

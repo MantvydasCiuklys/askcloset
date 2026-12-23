@@ -206,6 +206,13 @@ function detailDifference(a: Piece, b: Piece) {
   if (cuts.some(conflict)) return 'cut'
 }
 
+// Clothes that could stand in for each other, as far as their labels tell.
+export function alike(a: Piece, b: Piece) {
+  const first = knownFabric(a)
+  const second = knownFabric(b)
+  return sameTypeAndColor(a, b) && !detailDifference(a, b) && !(first && second && !equal(first, second))
+}
+
 export function similarTo(candidate: Piece, wardrobe: Piece[]): Comparison[] {
   const candidateKind = kind(candidate)
   const pattern = namedPattern(candidate)

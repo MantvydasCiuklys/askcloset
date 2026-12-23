@@ -66,6 +66,18 @@ def run(browser, size):
         v.tap('Undo')
         assert not next(p for p in v.read()['items'] if p['template'] == 'jeans').get('paidCents')
 
+    # Two pieces that do the same job sit side by side, with how often each is worn.
+    state = closet()
+    state['items'].append({'id': 'tee2', 'template': 'tee', 'color': 'White', 'name': 'Old white tee'})
+    with Visit(browser, 'alike-' + str(size[0]), size, state) as v:
+        v.tap('Wardrobe', 'Wardrobe overview, 6 items')
+        v.page.get_by_text('Much alike').scroll_into_view_if_needed()
+        expect(v.button('View White T-shirt, worn 2 days')).to_be_visible()
+        v.button('View Old white tee, not worn').scroll_into_view_if_needed()
+        v.snapshot('pair')
+        v.tap('View Old white tee, not worn')
+        expect(v.page.get_by_role('dialog', name='Old white tee')).to_be_visible()
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

@@ -58,6 +58,7 @@ export function WardrobeOverviewSheet({
     logged,
     recent,
     best,
+    alike,
     resting: unworn,
   } = useMemo(() => wardrobeOverview(data, items, today), [data, items, today])
   // Hiding one or two colors would take as much room as showing them.
@@ -212,6 +213,45 @@ export function WardrobeOverviewSheet({
               </View>
               <ChevronRight size={16} color={muted} />
             </Tap>
+          ))}
+        </View>
+      )}
+      {alike.length > 0 && (
+        <View style={{ gap: 14 }}>
+          <View style={{ gap: 4 }}>
+            <Heading>Much alike</Heading>
+            <T size={14} color={muted} style={{ lineHeight: 20 }}>
+              Same type and color. Good to know before you buy another.
+            </T>
+          </View>
+          {alike.map((group) => (
+            <View key={group[0].item.id} style={{ gap: 8 }}>
+              <T f="m" size={15}>
+                {group[0].item.name} · {group.length}
+              </T>
+              <View style={[row, { gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }]}>
+                {group.slice(0, 8).map(({ item, days }) => {
+                  const worn = !days ? 'Not worn' : days === 1 ? 'Worn once' : `Worn ${days} days`
+                  return (
+                    <Tap
+                      key={item.id}
+                      label={'View ' + item.name + (logged ? ', ' + worn.toLowerCase() : '')}
+                      on={() => select(item)}
+                      style={{ width: 84, gap: 5 }}
+                    >
+                      <View style={{ height: 88, borderRadius: 12, backgroundColor: tile, padding: 8 }}>
+                        <Photo item={item} thumbnail />
+                      </View>
+                      {logged && (
+                        <T size={13} color={muted} style={{ textAlign: 'center' }}>
+                          {worn}
+                        </T>
+                      )}
+                    </Tap>
+                  )
+                })}
+              </View>
+            </View>
           ))}
         </View>
       )}

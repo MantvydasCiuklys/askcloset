@@ -62,3 +62,25 @@ test('clothes only count as unworn once the log covers a month, and never in sto
   const stored = items.map((p) => (p === shirt ? { ...p, stored: true as const } : p))
   assert.equal(wardrobeOverview(data, stored, today).resting, 0)
 })
+
+test('clothes that do the same job are shown together, the most worn first', () => {
+  const named = (id: string, name: string, color = 'White') => ({ ...tee, id, name, color })
+  const pieces = [
+    named('spare', 'White T-shirt'),
+    named('tee', 'White tee'),
+    named('long', 'White long sleeve T-shirt'),
+    named('black', 'Black T-shirt', 'Black'),
+    jeans,
+  ]
+  assert.deepEqual(
+    wardrobeOverview(data, pieces, today).alike.map((g) => g.map(({ item, days }) => [item.id, days])),
+    [
+      [
+        ['tee', 2],
+        ['spare', 0],
+        ['long', 0],
+      ],
+    ],
+  )
+  assert.deepEqual(wardrobeOverview(data, items, today).alike, [])
+})
