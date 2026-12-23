@@ -201,3 +201,9 @@ test('multi-color quantities and nested URLs never split off another automatic c
   assert.equal(rows[2].color, undefined)
   assert.equal(rows[3].piece?.name, 'Red jacket')
 })
+
+test('two words for the same shape name one garment', () => {
+  const [row] = closetList('black turtleneck sweater').rows
+  assert.equal(row.basic?.template, 'knit')
+  assert.ok(!row.reasons.includes('ambiguous'))
+})

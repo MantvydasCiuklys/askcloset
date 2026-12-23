@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describedPrice } from '../src/describeFind.ts'
+import { describedPrice, describeFind } from '../src/describeFind.ts'
 
 test('a price needs a euro sign or word, and is never cut out of a longer number', () => {
   for (const [text, price] of [
@@ -15,4 +15,27 @@ test('a price needs a euro sign or word, and is never cut out of a longer number
     ['50 europe tee', undefined],
   ] as const)
     assert.equal(describedPrice(text), price, text)
+})
+
+test('everyday words for shapes and shades are understood', () => {
+  for (const [text, template, color, approximate] of [
+    ['mustard turtleneck', 'knit', 'Yellow', false],
+    ['black polo neck', 'knit', 'Black', false],
+    ['black polo shirt', 'tee', 'Black', true],
+    ['taupe overshirt', 'utility', 'Beige', true],
+    ['navy puffer vest', 'utility', 'Navy', true],
+    ['gray sweater vest', 'knit', 'Gray', false],
+    ['nude mules', 'loafers', 'Beige', true],
+    ['wine red dress', 'dress', 'Burgundy', false],
+    ['red dress', 'dress', 'Red', false],
+    ['turquoise blouse', 'shirt', 'Teal', true],
+  ] as const) {
+    const found = describeFind(text)
+    assert.deepEqual(
+      [found.basic?.template, found.color, found.approximate],
+      [template, color, approximate],
+      text,
+    )
+  }
+  assert.equal(describeFind('khaki scarf').basic, undefined)
 })

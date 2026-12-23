@@ -124,7 +124,9 @@ function suggest(source: string): Suggestion {
   if (basic && !/^[a-z]+$/.test(shape) && !compound.test(shape)) {
     // describeFind intentionally picks one shape from a longer description.
     // A list entry with two plausible garments needs an explicit choice.
-    if (shape.split(/[^a-z]+/).filter((word) => describeFind(word).basic).length > 1) {
+    // Two words for one shape, such as “turtleneck sweater”, still name one garment.
+    const shapes = shape.split(/[^a-z]+/).flatMap((word) => describeFind(word).basic?.template ?? [])
+    if (new Set(shapes).size > 1) {
       basic = undefined
       reasons.push('ambiguous')
     } else if (!reasons.length) reasons.push('extra')
