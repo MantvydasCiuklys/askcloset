@@ -1,5 +1,6 @@
 """Verify skip links, destination names and keyboard focus across the main app."""
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 from planner_smoke import Visit, wardrobe
@@ -43,7 +44,7 @@ def visit(browser, width, height, state):
         nav.get_by_role('button', name='Saved').click()
         expect(content).to_have_accessible_name('Saved')
         expect(content).not_to_be_focused()
-        assert p.url.endswith('#saved'), p.url
+        expect(p).to_have_url(re.compile('#saved$'))
 
 
 if __name__ == '__main__':
