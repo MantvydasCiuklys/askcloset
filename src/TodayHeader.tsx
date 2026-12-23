@@ -276,7 +276,9 @@ export function TodayHeader({
       ? 36
       : 43
   const hour = now.getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  // Someone still up after midnight has not started the morning.
+  const greeting =
+    hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening'
   const day = localDate(now)
   const planned = data.plan[day]
   const parts = planned ? partOf(data.items, planned) : []

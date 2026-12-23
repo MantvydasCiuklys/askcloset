@@ -1,6 +1,6 @@
 import React from 'react'
 import { Platform, View } from 'react-native'
-import { ArrowRight, Check, Shirt, Trash2 } from 'lucide-react-native'
+import { ArrowUpRight, Check, Shirt, Trash2 } from 'lucide-react-native'
 import type { WardrobeCheck } from './useWardrobeCheck'
 import { Action, Sheet, T, Tap, accent, center, font, lilac, muted, row, spread, tile } from './ui'
 
@@ -65,7 +65,7 @@ export function ShoppingGuide({ close, tryExample, pickBasics }: GuideProps) {
           }}
         >
           Interactive shopping guide
-          <ArrowRight size={17} color={accent} style={{ transform: [{ rotate: '-45deg' }] }} />
+          <ArrowUpRight size={17} color={accent} />
         </a>
       )}
       {tryExample && <Action label="Try the cardigan" on={tryExample} />}
