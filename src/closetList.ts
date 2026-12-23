@@ -25,7 +25,6 @@ const messages = {
   unknown: 'Choose an item type.',
   approximate: 'Closest shape. Check the type.',
   color: 'Choose a color.',
-  denim: 'Assumed blue. Check the color.',
   ambiguous: 'Check the details for one item.',
   quantity: 'Only one piece can be added from this entry.',
   link: 'Check the details suggested by the link.',
@@ -46,6 +45,7 @@ type Suggestion = ClosetEdit & {
   mixedFabric?: boolean
   kind?: string
   paidCents?: number
+  assumed?: boolean
 }
 
 // Keep URLs intact through list splitting. Commas and ampersands in tracking
@@ -138,10 +138,8 @@ function suggest(source: string): Suggestion {
   let color = shades.length === 1 ? hint.color : undefined
   let { basic, material } = hint
   // People write "jeans" or "denim jacket" for blue ones, and name the color of any other.
-  if (!shades.length && (basic?.template === 'jeans' || (basic && material === 'Denim'))) {
-    color = 'Blue'
-    reasons.push('denim')
-  }
+  const assumed = !shades.length && !!basic && (basic.template === 'jeans' || material === 'Denim')
+  if (assumed) color = 'Blue'
   if (hint.approximate && !hint.kind) reasons.push('approximate')
   if (shades.length > 1) reasons.push('ambiguous')
   let shape = setFindColor(text, '').trim()
@@ -165,7 +163,7 @@ function suggest(source: string): Suggestion {
       reasons.push('ambiguous')
     } else if (!reasons.length) reasons.push('extra')
   }
-  return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind, paidCents }
+  return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind, paidCents, assumed }
 }
 
 function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
@@ -179,14 +177,22 @@ function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   const reasons = row.reasons.filter(
     (r) =>
       !(r === 'approximate' && edit.basic) &&
-      !(r === 'denim' && edit.color !== undefined) &&
       !(r === 'ambiguous' && basic && color && (!row.mixedFabric || edit.material !== undefined)),
   )
   if (!color) reasons.unshift('color')
   if (!basic) reasons.unshift('unknown')
   // Another type picked by hand replaces the word from the list.
   const kind = basic === row.basic ? row.kind : undefined
-  return { basic, color, material, kind, paidCents: row.paidCents, reasons: [...new Set(reasons)] }
+  const assumed = row.assumed && edit.color === undefined
+  return {
+    basic,
+    color,
+    material,
+    kind,
+    assumed,
+    paidCents: row.paidCents,
+    reasons: [...new Set(reasons)],
+  }
 }
 
 export function closetList(
@@ -221,7 +227,7 @@ export function closetList(
     const n = (occurrences.get(group) ?? 0) + 1
     occurrences.set(group, n)
     const key = 'list-' + group + '-' + n
-    const { basic, color, material, kind, paidCents, reasons } = edited(original, edits[key])
+    const { basic, color, material, kind, paidCents, assumed, reasons } = edited(original, edits[key])
     const described = basic && color && describedPiece(basic, color, key, material ?? '', kind)
     const piece = described ? { ...described, paidCents } : undefined
     const missing = basic ? undefined : withoutPicture(source)
@@ -249,9 +255,11 @@ export function closetList(
             : `No illustration of ${missing} yet. Add a photo ${missing.startsWith('a ') || missing.startsWith('an ') ? 'of it ' : ''}later.`
           : reasons.length
             ? messages[reasons[0]]
-            : looksDifferent(kind)
-              ? 'Shown as the closest shape.'
-              : '',
+            : assumed
+              ? 'Assumed blue. Tap the pencil to change it.'
+              : looksDifferent(kind)
+                ? 'Shown as the closest shape.'
+                : '',
     }
   })
   return { rows }
