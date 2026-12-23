@@ -78,6 +78,8 @@ def run(browser, width):
         page.reload()
         tap("Saved")
         tap("Saved shopping")
+        visible("€178.50")
+        visible("on your wishlist")
         tap("Compare finds")
         visible("Sample wardrobe · 23 items")
         visible("€79.00")
@@ -104,6 +106,7 @@ def run(browser, width):
 
         entries = save(bag)
         tap("Shopping history and wishlist")
+        visible("for 2 with a price")
         tap("Compare finds")
         tap("Choose " + boots)
         tap("Choose " + bag)

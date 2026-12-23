@@ -304,6 +304,10 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
   const shown = entries.filter((e) => (e.status === 'wish') === wish)
   const total = savings(entries)
   const spent = spending(entries, new Date())
+  // One price is already on its card. Several are worth adding up.
+  const priced = shown.filter((e) => e.priceCents)
+  const wanted =
+    wish && priced.length > 1 ? priced.reduce((sum, e) => sum + e.priceCents!, 0) : undefined
   const entry = entries.find((e) => e.piece.id === id)
   const review = useMemo(
     () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
@@ -337,8 +341,16 @@ export function Journal({ data, entries, onChange, onCheck, onScan }: JournalPro
             </Tap>
           )}
         </View>
-        {(total.count > 0 || spent > 0) && (
+        {(!!wanted || total.count > 0 || spent > 0) && (
           <View style={[row, { gap: 8, flexWrap: 'wrap', flexShrink: 1 }]}>
+            {!!wanted && (
+              <Total
+                cents={wanted}
+                label={
+                  priced.length < shown.length ? `for ${priced.length} with a price` : 'on your wishlist'
+                }
+              />
+            )}
             {spent > 0 && <Total cents={spent} label="spent this month" />}
             {total.count > 0 && (
               <Total
