@@ -229,7 +229,7 @@ function MostWorn({
           </View>
         </Tap>
       ) : (
-        <T f="s" size={17} heading>
+        <T f="s" size={17} heading={3}>
           Most worn
         </T>
       )}
@@ -375,7 +375,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
       <View key={key}>
         {start && (
           <View style={[row, { gap: 9, paddingTop: i ? 11 : 0, paddingBottom: 3 }]}>
-            <T f="s" size={15} color={accent} heading>
+            <T f="s" size={15} color={accent} heading={3}>
               {date}
             </T>
             {relative && (
@@ -438,7 +438,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
         <View style={[center, { height: 66, width: 66, borderRadius: 33, backgroundColor: lilac }]}>
           <History size={29} color={accent} />
         </View>
-        <T f="h" size={25} heading>
+        <T f="h" size={25} heading={2}>
           What you’ve worn
         </T>
         <T color={muted} size={15} style={{ textAlign: 'center', maxWidth: 345, lineHeight: 22 }}>
@@ -453,7 +453,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
     <View style={{ gap: 20 }}>
       <View style={[spread, { gap: 12 }]}>
         <View style={{ gap: 5, flex: 1 }}>
-          <T size={compact ? 24 : 30} f="h" heading>
+          <T size={compact ? 24 : 30} f="h" heading={2}>
             {focus?.name ?? 'Wear history'}
           </T>
           <T color={muted} size={14} style={{ lineHeight: 20 }}>

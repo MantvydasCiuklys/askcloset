@@ -506,7 +506,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
             <Tap
               key={e.piece.id}
               label={'View ' + e.piece.name}
-              hint={wish ? advice(e) : undefined}
+              hint={[describe(e), wish && advice(e)].filter(Boolean).join('. ')}
               on={() => {
                 select(e.piece.id)
                 panel('view')

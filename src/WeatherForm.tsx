@@ -333,7 +333,7 @@ export function WeatherForm({
           </T>
         ) : (
           <View style={{ gap: 3 }}>
-            <T heading f="h" size={21}>
+            <T heading={2} f="h" size={21}>
               Set manually
             </T>
             {!!weather.city && (

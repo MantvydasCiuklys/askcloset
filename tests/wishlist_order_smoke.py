@@ -31,6 +31,8 @@ def run(browser, size):
         v.tap('Best match')
         v.snapshot('best')
         expect(cards.first).to_contain_text('Great addition')
+        # Screen readers hear the button's name alone, so the rest is its description.
+        assert cards.first.get_attribute('aria-description').endswith('Great addition')
         assert {'Black ankle boots', 'Red midi skirt'} == set(names()[:2]), names()
         v.tap('Price')
         assert names() == ['White T-shirt', 'Red midi skirt', 'Black ankle boots',

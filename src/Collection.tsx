@@ -67,7 +67,7 @@ export function Empty({
       <View style={[center, { width: 64, height: 64, borderRadius: 42, backgroundColor: lilac }]}>
         <I color={accent} size={28} strokeWidth={1.6} />
       </View>
-      <T f="h" size={29}>
+      <T f="h" size={29} heading={2}>
         {title}
       </T>
       <T color={muted} style={{ textAlign: 'center', maxWidth: 360, lineHeight: 22 }}>
@@ -157,6 +157,7 @@ function CategoryStrip({
   const laundryButton = (
     <Tap
       label="Laundry"
+      hint={dirtyCount ? dirtyCount + ' in laundry' : undefined}
       on={toggleLaundry}
       selected={laundry}
       style={[
@@ -549,7 +550,7 @@ export function Clothes({
         >
           <View style={[{ flexShrink: 1 }, !stacked && row, { gap: stacked ? 0 : small ? 8 : 13 }]}>
             <T
-              heading={heading}
+              heading={heading || (!!onAll && 2)}
               size={onAll ? (small ? 23 : 28) : small ? (w < 365 ? 24 : 30) : 41}
               f="h"
               style={{ flexShrink: 1 }}

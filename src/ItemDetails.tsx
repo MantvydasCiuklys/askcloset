@@ -67,7 +67,7 @@ function OutfitStrip({ data, item, open }: { data: Data; item: Piece; open: Prop
   return (
     <View style={{ gap: 9, paddingTop: 4 }}>
       <View style={[spread, { gap: 8 }]}>
-        <T f="s" size={15} heading>
+        <T f="s" size={15} heading={2}>
           In your outfits
         </T>
         {rest > 0 && (

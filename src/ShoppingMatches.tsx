@@ -137,7 +137,7 @@ function Heading({
   return (
     <View style={spread}>
       <View style={[row, { gap: 9 }]}>
-        <T f="s" size={17}>
+        <T f="s" size={17} heading={2}>
           {title}
         </T>
         {count !== undefined && (

@@ -26,7 +26,7 @@ export function ComingUp({ data, today, date, select }: Props) {
   return (
     <View style={{ gap: 6 }}>
       <View style={[spread, { minHeight: 32, gap: 8 }]}>
-        <T f="s" size={16} heading>
+        <T f="s" size={16} heading={2}>
           Coming up
         </T>
         {rest > 0 && (

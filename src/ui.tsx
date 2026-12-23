@@ -2,6 +2,7 @@ import { Dialog } from './Dialog'
 import { ProductImage as Image } from './ProductImage'
 import React, {
   ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useState,
@@ -80,11 +81,13 @@ export function T({
   f?: keyof typeof font
   style?: StyleProp<TextStyle>
   lines?: number
-  heading?: boolean
+  // Page and sheet titles are true. Sections below them pass their level.
+  heading?: boolean | 2 | 3
 }) {
   return (
     <Text
       accessibilityRole={heading ? 'header' : undefined}
+      {...(Platform.OS === 'web' && typeof heading === 'number' && { 'aria-level': heading })}
       numberOfLines={lines}
       style={[
         {
@@ -128,9 +131,27 @@ export function Tap({
   ref,
 }: Control) {
   const [over, set] = useState(false)
+  // The web renderer drops accessibility hints, so give screen readers the text directly.
+  const describe = useCallback(
+    (node: React.ElementRef<typeof Pressable> | null) => {
+      if (Platform.OS !== 'web' || !node) return
+      const button = node as unknown as HTMLElement
+      if (hint) button.setAttribute('aria-description', hint)
+      else button.removeAttribute('aria-description')
+    },
+    [hint],
+  )
+  const attach = useCallback(
+    (node: React.ElementRef<typeof Pressable> | null) => {
+      describe(node)
+      if (typeof ref === 'function') return ref(node)
+      if (ref) ref.current = node
+    },
+    [describe, ref],
+  )
   return (
     <Pressable
-      ref={ref}
+      ref={attach}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}

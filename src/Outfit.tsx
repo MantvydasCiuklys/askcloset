@@ -449,6 +449,7 @@ export function DailyCard(props: TodayProps) {
         <View style={[spread, { gap: 6 }]}>
           <T
             f="h"
+            heading={2}
             size={small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
             style={{ flexShrink: 1, lineHeight: small ? 36 : 49 }}
           >

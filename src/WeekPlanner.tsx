@@ -524,7 +524,7 @@ export function WeekPlanner({
           {(!short || look) && (
             <View style={[spread, { gap: 8 }]}>
               <View style={{ flexShrink: 1 }}>
-                <T f="h" size={small || sideways ? 22 : 27}>
+                <T f="h" size={small || sideways ? 22 : 27} heading={2}>
                   {sideways && width < 560
                     ? shortDate(date)
                     : width < 370 || sideways || (earlyAction && width < 530 && addLook)
@@ -583,7 +583,7 @@ export function WeekPlanner({
               </Tap>
               <View style={[spread, { gap: 12 }]}>
                 <View style={{ flex: 1, gap: 3 }}>
-                  <T f="h" size={small ? 23 : 26}>
+                  <T f="h" size={small ? 23 : 26} heading={3}>
                     {look.title}
                   </T>
                   <T color={muted} size={14}>

@@ -32,7 +32,7 @@ function Fact({ value, label }: { value: string; label: string }) {
 
 function Heading({ children }: { children: string }) {
   return (
-    <T f="s" size={16} heading>
+    <T f="s" size={16} heading={2}>
       {children}
     </T>
   )

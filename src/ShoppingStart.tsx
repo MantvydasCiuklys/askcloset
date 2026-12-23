@@ -175,7 +175,7 @@ function ExampleRack({ example, own }: Pick<Props, 'example' | 'own'>) {
   return (
     <View style={{ gap: small ? 13 : 18 }}>
       <View style={[spread, { gap: 10 }]}>
-        <T size={small ? 24 : 31} f="h">
+        <T size={small ? 24 : 31} f="h" heading={2}>
           Sample finds
         </T>
         {!small && (
@@ -543,7 +543,7 @@ export function ShoppingStart(props: Props) {
       {!!wishlist.length && (
         <View style={{ gap: 12 }}>
           <View style={spread}>
-            <T f="h" size={small ? 24 : 31}>
+            <T f="h" size={small ? 24 : 31} heading={2}>
               Wishlist
             </T>
             <Tap
@@ -563,6 +563,7 @@ export function ShoppingStart(props: Props) {
               <Tap
                 key={p.id}
                 label={'Check again, ' + p.name}
+                hint={priceCents === undefined ? undefined : euro(priceCents)}
                 on={() => openWish(wishlist[i])}
                 style={[
                   row,
