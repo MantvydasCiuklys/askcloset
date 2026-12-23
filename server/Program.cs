@@ -50,7 +50,7 @@ if (config["CLERK_ENVIRONMENT"] == "production") {
     });
 }
 app.UseSecurityHeaders(clerk);
-app.UsePublicAssets(webRoot);
+app.UsePublicAssets(webRoot, clerk?.Origins.Single());
 app.MapWardrobes(db, clerk, container);
 // After the ownership check above, which identifies the account to count against.
 app.UseRateLimiter();

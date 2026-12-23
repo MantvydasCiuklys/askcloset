@@ -37,10 +37,11 @@ static class PublicAssets
         services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
     }
 
-    public static void UsePublicAssets(this WebApplication app, string root)
+    public static void UsePublicAssets(this WebApplication app, string root, string? origin = null)
     {
-        var files = new PhysicalFileProvider(root);
-        app.Lifetime.ApplicationStopped.Register(files.Dispose);
+        var disk = new PhysicalFileProvider(root);
+        app.Lifetime.ApplicationStopped.Register(disk.Dispose);
+        IFileProvider files = origin is null ? disk : new SharedPages(disk, origin);
         var types = new FileExtensionContentTypeProvider();
         types.Mappings[".glb"] = "model/gltf-binary";
         types.Mappings[".woff2"] = "font/woff2";

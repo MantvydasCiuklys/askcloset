@@ -29,7 +29,7 @@ static class PublicAssetsTests
                 return next(ctx);
             });
             app.UseSecurityHeaders(null);
-            app.UsePublicAssets(root.FullName);
+            app.UsePublicAssets(root.FullName, "https://closet.example");
             app.MapWardrobes(db, null, null);
             await app.StartAsync();
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
@@ -113,6 +113,18 @@ static class PublicAssetsTests
                       !response.Content.Headers.ContentEncoding.Any(), $"API response compressed or cached at {path}.");
             }
             Console.WriteLine("Passed Expo static compression, caching, security headers, default pages and API isolation.");
+            client.DefaultRequestHeaders.AcceptEncoding.Clear();
+            // Chat apps show the preview picture only when it has a full address.
+            const string preview = "<meta property=\"og:image\" content=\"{0}/about/share.jpg\" />";
+            foreach (var page in new[] { "index.html", "about/index.html" })
+                await File.WriteAllTextAsync(Path.Combine(root.FullName, page), string.Format(preview, ""));
+            foreach (var page in new[] { "", "about/", "wardrobe" })
+                Check(await client.GetStringAsync(page) == string.Format(preview, "https://closet.example"),
+                      $"No full picture address on /{page}.");
+            // A share that misses the app's own worker returns to the app without its photo.
+            using var share = await client.PostAsync("share", new MultipartFormDataContent { { new ByteArrayContent([1]), "photo", "a.jpg" } });
+            Check(share.RequestMessage!.Method == HttpMethod.Get && share.RequestMessage.RequestUri!.Query == "?share=missed",
+                  "A missed share did not return to the app.");
         } finally {
             root.Delete(recursive: true);
         }
