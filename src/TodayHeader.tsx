@@ -10,7 +10,8 @@ import {
 } from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { type Data, type Look, type Weather, keyFor, isPersonal, localDate, partOf } from './stylist'
-import { wearOf, wasWorn } from './wear'
+import { laundryNote, wearOf, wasWorn } from './wear'
+import { offset } from './planDates'
 import { weatherAt } from './service'
 import { assumedWeather, cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
 import { Sky, Stars, T, Tap, accent, lilac, muted, row, spread, tile } from './ui'
@@ -241,6 +242,38 @@ function WeatherNotice({
   )
 }
 
+// In the evening there is still time to wash or swap something for the morning.
+function Tomorrow({ data, look, note, on }: { data: Data; look: Look; note?: string; on: () => void }) {
+  const pieces = partOf(data.items, look)
+  const wash = laundryNote(pieces)
+  return (
+    <Tap
+      label={['View tomorrow’s plan', look.title, note, wash].filter(Boolean).join(', ')}
+      on={on}
+      style={[row, { gap: 12, backgroundColor: tile, padding: 10, borderRadius: 17, marginBottom: 15 }]}
+    >
+      <Collage items={pieces} style={{ width: 66, height: 53, borderRadius: 11 }} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <T f="s" color={accent} size={13} lines={1}>
+          {note ? 'Tomorrow · ' + note : 'Tomorrow'}
+        </T>
+        <T f="s" size={15} lines={1}>
+          {look.title}
+        </T>
+        {!!wash && (
+          <View style={[row, { gap: 5 }]}>
+            <WashingMachine size={14} color={accent} />
+            <T f="m" size={13} color={accent} lines={1} style={{ flexShrink: 1 }}>
+              {wash}
+            </T>
+          </View>
+        )}
+      </View>
+      <ChevronRight size={17} color={muted} />
+    </Tap>
+  )
+}
+
 type Props = {
   data: Data
   shown?: Look
@@ -248,7 +281,7 @@ type Props = {
   weatherUpdate?: WeatherUpdate
   changeWeather: () => void
   samples: boolean
-  view: (look: Look) => void
+  view: (look: Look, day: string) => void
   wear: (look: Look) => void
 }
 export function TodayHeader({
@@ -297,6 +330,8 @@ export function TodayHeader({
     parts.every((p) => isPersonal(p) !== samples)
   const laundry = parts.some((p) => p.laundry)
   const logged = planned && wasWorn(data, wearOf(planned, day))
+  const next = offset(day, 1)
+  const ahead = hour >= 17 && !samples ? data.plan[next] : undefined
   return (
     <>
       <View
@@ -346,7 +381,11 @@ export function TodayHeader({
             },
           ]}
         >
-          <Tap label="View today’s plan" on={() => view(planned)} style={[row, { flex: 1, gap: 12 }]}>
+          <Tap
+            label="View today’s plan"
+            on={() => view(planned, day)}
+            style={[row, { flex: 1, gap: 12 }]}
+          >
             <Collage
               items={parts}
               style={{ width: small ? 50 : 76, height: small ? 53 : 66, borderRadius: 11 }}
@@ -386,6 +425,9 @@ export function TodayHeader({
             </Tap>
           )}
         </View>
+      )}
+      {ahead && partOf(data.items, ahead).length === ahead.ids.length && (
+        <Tomorrow data={data} look={ahead} note={data.notes?.[next]} on={() => view(ahead, next)} />
       )}
     </>
   )

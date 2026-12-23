@@ -143,3 +143,10 @@ export function costPerWear(data: Data, id: string, days: number) {
   const amount = paidFor(data, id)
   return amount !== undefined && days > 0 ? Math.round(amount / days) : undefined
 }
+
+// What still has to be washed before an outfit can be worn.
+export function laundryNote(pieces: readonly Piece[]) {
+  const dirty = pieces.filter((p) => p.laundry)
+  if (!dirty.length) return
+  return (dirty.length > 1 ? dirty.length + ' pieces' : dirty[0].name) + ' in laundry'
+}

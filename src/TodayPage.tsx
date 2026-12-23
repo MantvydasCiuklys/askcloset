@@ -50,7 +50,7 @@ export function TodayPage(props: Props) {
           now={now}
           weatherUpdate={weatherUpdate}
           samples={todaySamples}
-          view={(look) => inspectPlan(look, day)}
+          view={inspectPlan}
           wear={outfits.wear}
           changeWeather={() => open('weather')}
         />

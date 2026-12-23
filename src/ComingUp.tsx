@@ -5,6 +5,7 @@ import { Collage } from './Outfit'
 import { dayLabel, offset, upcoming } from './planDates'
 import { partOf, type Data } from './stylist'
 import { T, Tap, accent, center, lilac, muted, row, spread, tile } from './ui'
+import { laundryNote } from './wear'
 
 type Props = {
   data: Data
@@ -42,12 +43,8 @@ export function ComingUp({ data, today, date, select }: Props) {
       </View>
       {(all ? days : days.slice(0, shown)).map(({ date: day, look, note }, i) => {
         const pieces = look ? partOf(data.items, look) : []
-        const washing = pieces.filter((p) => p.laundry)
         const when = day === today ? 'Today' : day === offset(today, 1) ? 'Tomorrow' : dayLabel(day)
-        const wash =
-          washing.length > 1
-            ? washing.length + ' pieces in laundry'
-            : washing.length && washing[0].name + ' in laundry'
+        const wash = laundryNote(pieces)
         const active = day === date
         return (
           <Tap
