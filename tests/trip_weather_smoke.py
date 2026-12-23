@@ -30,8 +30,18 @@ def run(browser, size):
         expect(v.page.get_by_text('Hot, 32°C')).to_have_count(0)
         expect(v.page.get_by_text(re.compile('°C setting$'))).to_be_visible()
 
+        # Two weeks fit in one plan, and the packing list tells the two Fridays apart.
+        v.tap('Dec 18 – 24, change dates', '14 days', 'Apply dates')
+        expect(v.page.get_by_role('heading', name='Plan my trip')).to_be_visible()
+        v.tap('Packing list')
+        expect(v.page.get_by_text(re.compile('Fri.25')).first).to_be_visible()
+        v.snapshot('pack')
+        v.tap('Back to trip', 'Save 14 days')
+        assert len(v.read()['plan']) == 14
+        v.tap('Undo')
+        assert not v.read()['plan']
+
         # A day in another season gets clothes for that season, also when picked on Today.
-        v.tap('Close')
         if size[0] < 900:
             return
         for _ in range(7):

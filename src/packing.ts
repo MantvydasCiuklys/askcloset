@@ -1,4 +1,4 @@
-import { dateOf, daysFrom, offset } from './planDates.ts'
+import { dateOf, daysFrom, longestTrip, offset } from './planDates.ts'
 import { warmCoat } from './dailyRanking.ts'
 import { openShoes } from './footwear.ts'
 import { isPersonal, localDate, type Data, type Piece, type Weather } from './stylist.ts'
@@ -12,7 +12,12 @@ export function validDay(date: string) {
 }
 
 function validRange(range: DateRange) {
-  return Number.isInteger(range?.count) && range.count >= 1 && range.count <= 7 && validDay(range.start)
+  return (
+    Number.isInteger(range?.count) &&
+    range.count >= 1 &&
+    range.count <= longestTrip &&
+    validDay(range.start)
+  )
 }
 
 export function includesDay(range: DateRange, date: string) {

@@ -10,6 +10,8 @@ export const longDate = (date: string) =>
 export const shortDate = (date: string) => format(date, { month: 'short', day: 'numeric' })
 export const weekday = (date: string) => format(date, { weekday: 'short' })
 export const dayLabel = (date: string) => weekday(date) + ', ' + shortDate(date)
+// Two weeks cover most holidays, and reach as far as the forecast.
+export const longestTrip = 14
 export const daysFrom = (start: string, count: number) =>
   Array.from({ length: count }, (_, i) => offset(start, i))
 

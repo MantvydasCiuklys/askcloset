@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { basicCatalog, basicPiece } from '../src/basics.ts'
+import { closetList } from '../src/closetList.ts'
 import { weatherFit } from '../src/dailyRanking.ts'
+import { daysFrom, longestTrip } from '../src/planDates.ts'
 import { planWeek } from '../src/weekPlan.ts'
 import {
   freshData,
@@ -555,5 +557,20 @@ test('on a warm day light clothes and shoes go before a hoodie and boots', () =>
   assert.deepEqual(
     new Set(recommend({ ...warm, items: only })[0].ids),
     new Set(['hoodie', 'jeans', 'boots']),
+  )
+})
+
+test('a two-week trip gets a different outfit each day from an ordinary wardrobe', () => {
+  const { rows } = closetList(
+    'white t-shirt, black t-shirt, white shirt, light blue shirt, beige sweater, blue jeans, ' +
+      'black jeans, beige chinos, black trousers, black midi skirt, camel coat, white sneakers, black ankle boots',
+  )
+  const items = rows.flatMap((row, i) => (row.piece ? { ...row.piece, id: 'mine-' + i } : []))
+  const days = daysFrom('2027-01-04', longestTrip).map((date) => ({ date, occasion: 'Travel' as const }))
+  const plan = planWeek({ ...freshData(), items }, days)
+  assert.equal(new Set(plan.days.map((d) => d.look?.ids.join())).size, 14)
+  assert.equal(
+    planWeek({ ...freshData(), items }, [...days, { ...days[0], date: '2027-02-01' }]).days.length,
+    0,
   )
 })

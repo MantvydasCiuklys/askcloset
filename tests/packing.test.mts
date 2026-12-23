@@ -48,7 +48,7 @@ test('calendar ranges include both endpoints through DST and year changes', () =
   assert.equal(includesDay({ start: '2026-12-31', count: 2 }, '2027-01-01'), true)
   assert.equal(includesDay({ start: '2027-02-27', count: 7 }, '2027-02-29'), false)
   assert.equal(includesDay({ start: '2028-02-27', count: 7 }, '2028-02-29'), true)
-  for (const count of [0, -1, 1.5, 8, Infinity, NaN]) {
+  for (const count of [0, -1, 1.5, 15, Infinity, NaN]) {
     assert.equal(validTrip({ ...trip, count }), false)
     assert.equal(includesDay({ ...weekend, count }, saturday), false)
     assert.equal(rememberTrip(data, { ...weekend, count }, false), data)

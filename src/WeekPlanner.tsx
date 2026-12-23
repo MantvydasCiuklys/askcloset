@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { View, useWindowDimensions, type ViewStyle } from 'react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { ScrollView, View, useWindowDimensions, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   CalendarDays,
@@ -20,7 +20,7 @@ import {
   Undo2,
   WashingMachine,
 } from 'lucide-react-native'
-import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom } from './planDates'
+import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom, longestTrip } from './planDates'
 import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges'
 import { includesDay, packingText, validTrip, type Trip, type DateRange } from './packing'
 import { PackingExtras } from './PackingExtras'
@@ -862,7 +862,7 @@ function WeekEditor({
             on={() => changeDay(day.date)}
           />
         )}
-        <Action label="Back to week" on={back} />
+        <Action label={range.count > 7 ? 'Back to trip' : 'Back to week'} on={back} />
       </Sheet>
     )
   if (page === 'packing')
@@ -914,7 +914,11 @@ function WeekEditor({
     </View>
   )
   return (
-    <Sheet title="Plan my week" close={close} width={columns === 1 ? 480 : columns === 2 ? 590 : 940}>
+    <Sheet
+      title={range.count > 7 ? 'Plan my trip' : 'Plan my week'}
+      close={close}
+      width={columns === 1 ? 480 : columns === 2 ? 590 : 940}
+    >
       <SheetStep page={page} restore />
       <View style={{ gap: 6 }}>
         <View style={horizontal ? [row, { gap: 28 }] : { gap: 3 }}>
@@ -1173,6 +1177,7 @@ function Dates({
 }) {
   const [date, select] = useState(start)
   const [length, setLength] = useState(count)
+  const days = useRef<ScrollView>(null)
   const [month, browse] = useState(start.slice(0, 7))
   const { width, height } = useWindowDimensions()
   const safe = useSafeAreaInsets()
@@ -1182,8 +1187,11 @@ function Dates({
   // Budget for the sheet heading and padding, plus the fixed duration and
   // apply controls in portrait. On very short phones, open the full month
   // through the week strip instead of shrinking the dates into tiny buttons.
-  const room =
+  const space =
     Math.floor(height * 0.91) - (sideways ? (mobile ? 116 : 102) : 252 + (mobile ? safe.bottom : 0))
+  // On a short phone, one row of days that scrolls leaves the month its space.
+  const oneRow = !sideways && space < 245 + 47
+  const room = sideways || oneRow ? space : space - 47
   const strip = split || room < (sideways ? 214 : 245)
   const hidden = !strip && month !== date.slice(0, 7)
   const calendar = strip ? (
@@ -1198,6 +1206,27 @@ function Dates({
       maxHeight={room}
     />
   )
+  const dayCount = (n: number) => (
+    <Tap
+      key={n}
+      label={countLabel(n, 'day')}
+      selected={n === length}
+      on={() => setLength(n)}
+      style={[
+        center,
+        {
+          ...(oneRow ? { width: 42 } : { flex: 1 }),
+          height: split ? 40 : 42,
+          borderRadius: 12,
+          backgroundColor: n === length ? ink : tile,
+        },
+      ]}
+    >
+      <T f="s" color={n === length ? paper : ink}>
+        {n}
+      </T>
+    </Tap>
+  )
   const controls = (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 8 }}>
@@ -1207,39 +1236,35 @@ function Dates({
             {rangeLabel(date, length)}
           </T>
         </View>
-        <View style={{ gap: 5 }}>
-          {(split
-            ? [
-                [1, 2, 3, 4],
-                [5, 6, 7],
-              ]
-            : [[1, 2, 3, 4, 5, 6, 7]]
-          ).map((choices) => (
-            <View key={choices[0]} style={[row, { gap: 5 }]}>
-              {choices.map((n) => (
-                <Tap
-                  key={n}
-                  label={countLabel(n, 'day')}
-                  selected={n === length}
-                  on={() => setLength(n)}
-                  style={[
-                    center,
-                    {
-                      flex: 1,
-                      height: split ? 40 : 42,
-                      borderRadius: 12,
-                      backgroundColor: n === length ? ink : tile,
-                    },
-                  ]}
-                >
-                  <T f="s" color={n === length ? paper : ink}>
-                    {n}
-                  </T>
-                </Tap>
-              ))}
-            </View>
-          ))}
-        </View>
+        {oneRow ? (
+          <ScrollView
+            ref={days}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            onLayout={() => days.current?.scrollTo({ x: (count - 4) * 47, animated: false })}
+            contentContainerStyle={{ gap: 5 }}
+          >
+            {Array.from({ length: longestTrip }, (_, i) => dayCount(i + 1))}
+          </ScrollView>
+        ) : (
+          <View style={{ gap: 5 }}>
+            {(split
+              ? [
+                  [1, 2, 3, 4, 5],
+                  [6, 7, 8, 9, 10],
+                  [11, 12, 13, 14],
+                ]
+              : [
+                  [1, 2, 3, 4, 5, 6, 7],
+                  [8, 9, 10, 11, 12, 13, 14],
+                ]
+            ).map((choices) => (
+              <View key={choices[0]} style={[row, { gap: 5 }]}>
+                {choices.map(dayCount)}
+              </View>
+            ))}
+          </View>
+        )}
       </View>
       <Action
         label={hidden ? 'Choose a start date' : 'Apply dates'}
@@ -1311,7 +1336,7 @@ function WeatherPicker({
   }
   return (
     <Sheet
-      title="Weather for your week"
+      title={range.count > 7 ? 'Weather for your trip' : 'Weather for your week'}
       close={() => {
         cancel()
         close()
@@ -1433,6 +1458,9 @@ function Packing({
     styles < days.length
       ? countLabel(styles, 'look') + ' for ' + countLabel(days.length, 'day')
       : countLabel(days.length, 'outfit')
+  // Beyond a week, a weekday alone could be either of two days.
+  const dayName = (date: string) =>
+    weekday(date) + (range.count > 7 ? '\u00a0' + dateOf(date).getDate() : '')
   const matches = (t: Trip) =>
     t.sample === plan.sample && t.start === range.start && t.count === range.count
   const prior = packing.find(matches)
@@ -1569,7 +1597,7 @@ function Packing({
                       {item.name}
                     </T>
                     <T size={13} color={muted}>
-                      {worn.map((d) => weekday(d.date)).join(' · ')}
+                      {worn.map((d) => dayName(d.date)).join(' · ')}
                     </T>
                   </View>
                   {item.laundry ? (
@@ -1657,7 +1685,7 @@ function Packing({
             </Tap>
           )}
           <Action
-            label={dates ? 'Done' : 'Back to week'}
+            label={dates ? 'Done' : range.count > 7 ? 'Back to trip' : 'Back to week'}
             on={done}
             style={{ flex: 1.15, paddingHorizontal: 6 }}
           />

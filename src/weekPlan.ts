@@ -1,5 +1,6 @@
 import { bundledTop as bundled } from './outfitBase.ts'
 import { outfitSignature, weatherFit } from './dailyRanking.ts'
+import { longestTrip } from './planDates.ts'
 import {
   isPersonal,
   recommend,
@@ -215,7 +216,7 @@ function schedule(
   const dates = new Set(requests.map((r) => r.date))
   if (
     !dates.size ||
-    dates.size > 7 ||
+    dates.size > longestTrip ||
     dates.size !== requests.length ||
     [...dates].some(
       (d) =>
@@ -223,7 +224,7 @@ function schedule(
         new Date(dayNumber(d) * 86400000).toISOString().slice(0, 10) !== d,
     )
   ) {
-    return { ...plan, hint: 'Choose between one and seven different dates.' }
+    return { ...plan, hint: 'Choose between one and 14 different dates.' }
   }
 
   const clean = new Map(closet.filter((p) => !p.laundry).map((p) => [p.id, p]))
@@ -267,14 +268,14 @@ function schedule(
       const context = { ...data, occasion, weather }
       looks = recommend(context, style, undefined, 0, date)
       // One shared deck per occasion and forecast. A second page gives a
-      // full week enough different outfits without re-ranking each day.
-      if (
-        looks.length === 5 &&
-        ordered.some(
-          (r) => r.date !== date && profile(r.occasion, r.weather ?? data.weather) === poolKey,
-        )
-      ) {
-        looks = looks.concat(recommend(context, style, undefined, 1, date))
+      // full week enough different outfits without re-ranking each day, and
+      // a longer trip needs a few more.
+      const alike = ordered.filter(
+        (r) => profile(r.occasion, r.weather ?? data.weather) === poolKey,
+      ).length
+      const pages = alike > 7 ? 4 : alike > 1 ? 2 : 1
+      for (let page = 1; page < pages && looks.length === page * 5; page++) {
+        looks = looks.concat(recommend(context, style, undefined, page, date))
       }
       pools.set(poolKey, looks)
     }
