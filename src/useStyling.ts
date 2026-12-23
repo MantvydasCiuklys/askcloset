@@ -1,6 +1,7 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ScrollView } from 'react-native'
 import { outfitSignature } from './dailyRanking'
+import { dateOf } from './planDates'
 import { refine } from './service'
 import {
   isPersonal,
@@ -13,17 +14,18 @@ import {
   type Style,
 } from './stylist'
 import type { PageState } from './usePageState'
+import { weatherFor } from './weatherStatus'
 
 type Options = {
   data: Data
-  page: Pick<PageState, 'close' | 'setDetail'>
+  page: Pick<PageState, 'close' | 'setDetail' | 'picking'>
   mobile: boolean
   scroller: RefObject<ScrollView | null>
   notify: (text: string) => void
 }
 
 export function useStyling({ data, page, mobile, scroller, notify }: Options) {
-  const { close, setDetail } = page
+  const { close, setDetail, picking } = page
   const [style, setStyle] = useState<Style>(data.preference)
   const [pin, setPin] = useState<string>()
   const [kept, setKept] = useState<string[]>([])
@@ -35,6 +37,23 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
   const look = looks[index]
   const todayItems = stylingItems(data.items, pin ?? look?.ids[0])
   const todaySamples = !!todayItems.length && !isPersonal(todayItems[0])
+  // An outfit picked for a day in another season has to suit that season.
+  function dressed(d: Data): Data {
+    return picking ? { ...d, weather: weatherFor(dateOf(picking), d.weather) } : d
+  }
+  const { weather } = dressed(data)
+  const season = weather === data.weather ? undefined : weather.temp
+  const styled = useRef(season)
+  useEffect(() => {
+    if (styled.current === season) return
+    styled.current = season
+    const choices = recommend(dressed(data), style, pin, 0, undefined, kept)
+    if (!choices.length) return
+    cancelStyling()
+    round.current = 0
+    setLooks(choices)
+    setIndex(0)
+  })
   // A slow response may refer to a different outfit, a previous selection
   // or a wardrobe the shopper has since edited.
   function cancelStyling() {
@@ -46,11 +65,11 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
     round.current = 0
     const available = stylingItems(d.items, id ?? keep[0])
     let valid = keep.filter((key) => available.some((p) => p.id === key && !p.laundry))
-    let choices = recommend(d, sty, id, 0, undefined, valid)
+    let choices = recommend(dressed(d), sty, id, 0, undefined, valid)
     // An edit can change a garment's category, making a pair impossible.
     if (!choices.length && valid.length) {
       valid = []
-      choices = recommend(d, sty, id, 0)
+      choices = recommend(dressed(d), sty, id, 0)
     }
     setKept(valid)
     setLooks(choices)
@@ -69,7 +88,7 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
   function choosePieces(next: string[], fixed: string | undefined) {
     if (!look) return
     cancelStyling()
-    const choices = recommend(data, style, fixed, 0, undefined, next)
+    const choices = recommend(dressed(data), style, fixed, 0, undefined, next)
     if (!choices.length) return notify('Try a different combination of pieces.')
     round.current = 0
     setKept(next)
@@ -90,7 +109,7 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
   async function generate() {
     if (!look || generating) return
     const request = ++stylingRequest.current
-    const options = recommend(data, style, pin, ++round.current, undefined, kept)
+    const options = recommend(dressed(data), style, pin, ++round.current, undefined, kept)
     const choices = alternatives(options, pin, kept)
     if (!choices.length)
       return notify(
@@ -99,7 +118,7 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
           : 'Add more pieces to unlock new combinations',
       )
     setGenerating(true)
-    const picks = await refine(data, style, choices).catch(() => choices)
+    const picks = await refine(dressed(data), style, choices).catch(() => choices)
     if (stylingRequest.current !== request) return
     setGenerating(false)
     setLooks(data.ratings[keyFor(look)] < 0 ? picks : [...picks.slice(0, 4), look])

@@ -9,6 +9,7 @@ from planner_smoke import Visit, wardrobe
 
 def run(browser, size):
     closet = wardrobe(change=True)
+    closet['items'].append({'template': 'trench', 'id': 'mine-coat', 'color': 'Black', 'name': 'Black coat'})
     closet['items'].append({'template': 'dress', 'id': 'mine-dress', 'color': 'Red', 'stored': True})
     with Visit(browser, f'trip-weather-{size[0]}', size, closet) as v:
         v.tap('Planner', 'Plan my week')
@@ -28,6 +29,23 @@ def run(browser, size):
         v.tap('Use my weather setting')
         expect(v.page.get_by_text('Hot, 32°C')).to_have_count(0)
         expect(v.page.get_by_text(re.compile('°C setting$'))).to_be_visible()
+
+        # A day in another season gets clothes for that season, also when picked on Today.
+        v.tap('Close')
+        if size[0] < 900:
+            return
+        for _ in range(7):
+            v.tap('Next month')
+        v.tap('Friday, July 9, 2027', 'Plan my week')
+        v.text('About 23°C')
+        v.tap('Close', 'Pick an outfit')
+        v.text('Styled for 23°C, usual for the season')
+        coats = v.button('Keep Black coat')
+        expect(coats).to_have_count(0)
+        v.snapshot('july')
+        v.tap('Cancel picking outfit', 'Today')
+        v.page.wait_for_timeout(300)
+        expect(coats).not_to_have_count(0)
 
 
 if __name__ == '__main__':

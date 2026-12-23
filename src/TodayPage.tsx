@@ -8,15 +8,15 @@ import { untried } from './journal'
 import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
 import { PickSaved } from './PickSaved'
-import { dayLabel as labelForDay } from './planDates'
+import { dateOf, dayLabel as labelForDay } from './planDates'
 import { SavedToday } from './SavedToday'
-import { closetItems, isPersonal, partOf, wardrobeGap, type Data } from './stylist'
+import { closetItems, isPersonal, partOf, wardrobeGap, type Data, type Weather } from './stylist'
 import { TodayHeader } from './TodayHeader'
 import { Action, T, Tap, accent, center, lilac, muted, row, spread } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
 import { Untried } from './Untried'
-import type { WeatherUpdate } from './weatherStatus'
+import { weatherFor, type WeatherUpdate } from './weatherStatus'
 import { Yesterday } from './Yesterday'
 
 type Props = {
@@ -74,7 +74,12 @@ export function TodayPage(props: Props) {
   return (
     <>
       {picking ? (
-        <PickingHeader day={picking} small={small} cancel={() => go('Planner', picking)}>
+        <PickingHeader
+          day={picking}
+          weather={data.weather}
+          small={small}
+          cancel={() => go('Planner', picking)}
+        >
           <PickSaved
             data={data}
             day={picking}
@@ -198,12 +203,14 @@ export function TodayPage(props: Props) {
 
 type PickingProps = {
   day: string
+  weather: Weather
   small: boolean
   cancel: () => void
   children: React.ReactNode
 }
 
-function PickingHeader({ day, small, cancel, children }: PickingProps) {
+function PickingHeader({ day, weather, small, cancel, children }: PickingProps) {
+  const expected = weatherFor(dateOf(day), weather)
   return (
     <View style={[spread, { marginBottom: small ? 12 : 18, gap: 10 }]}>
       <View style={{ flex: 1, gap: 5 }}>
@@ -211,7 +218,9 @@ function PickingHeader({ day, small, cancel, children }: PickingProps) {
           Pick for {labelForDay(day)}
         </T>
         <T color={muted} size={14}>
-          Using your current weather setting
+          {expected === weather
+            ? 'Using your current weather setting'
+            : `Styled for ${expected.temp}°C, usual for the season`}
         </T>
         {children}
       </View>

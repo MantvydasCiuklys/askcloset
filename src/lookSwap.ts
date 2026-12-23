@@ -1,5 +1,5 @@
 import { byFit, outfitSignature } from './dailyRanking.ts'
-import { swapLocks } from './planDates.ts'
+import { dateOf, swapLocks } from './planDates.ts'
 import {
   isPersonal,
   makeLook,
@@ -12,6 +12,7 @@ import {
   type Style,
   type Weather,
 } from './stylist.ts'
+import { weatherFor } from './weatherStatus.ts'
 
 // The pieces that suit the rest of the outfit come first.
 export function replacements(items: Piece[], look: Look, piece: Piece, weather?: Weather) {
@@ -40,12 +41,13 @@ export function swapPiece(
 ) {
   const { day, planned, picking, style, pin, kept } = options
   const pieces = partOf(data.items, current).map((p) => (p.id === old.id ? replacement : p))
-  const next = makeLook(pieces, current.occasion, planned && planned !== day ? undefined : data.weather)
+  const weather = picking ? weatherFor(dateOf(picking), data.weather) : data.weather
+  const next = makeLook(pieces, current.occasion, planned && planned !== day ? undefined : weather)
   if (planned || pieces.some((p) => p.laundry)) return { preview: next } as const
 
   const locks = swapLocks(current, old.id, replacement.id, pin, kept)
   const context = data.occasion === current.occasion ? data : { ...data, occasion: current.occasion }
-  const deck = recommend(context, style, locks.fixed, 0, picking ?? day, locks.kept)
+  const deck = recommend({ ...context, weather }, style, locks.fixed, 0, picking ?? day, locks.kept)
   const required = new Set(locks.fixed ? [locks.fixed, ...locks.kept] : locks.kept)
   const first = outfitSignature(pieces, required)
   const others = deck.filter((l) => {
