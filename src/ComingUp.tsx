@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
-import { StickyNote } from 'lucide-react-native'
+import { StickyNote, WashingMachine } from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { dayLabel, offset, upcoming } from './planDates'
 import { partOf, type Data } from './stylist'
@@ -76,9 +76,18 @@ export function ComingUp({ data, today, date, select }: Props) {
                 {look?.title ?? note}
               </T>
               {!!(wash || (look && note)) && (
-                <T size={13} color={wash ? '#904530' : muted} lines={1}>
-                  {wash || note}
-                </T>
+                <View style={[row, { gap: 5 }]}>
+                  {!!wash && <WashingMachine size={13} color={accent} />}
+                  <T
+                    f={wash ? 'm' : 'r'}
+                    size={13}
+                    color={wash ? accent : muted}
+                    lines={1}
+                    style={{ flexShrink: 1 }}
+                  >
+                    {wash || note}
+                  </T>
+                </View>
               )}
             </View>
           </Tap>
