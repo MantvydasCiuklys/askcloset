@@ -12,6 +12,7 @@ import {
   type Style,
   type Weather,
 } from './stylist.ts'
+import { tripWeather } from './packing.ts'
 import { weatherFor } from './weatherStatus.ts'
 
 // The pieces that suit the rest of the outfit come first.
@@ -41,7 +42,9 @@ export function swapPiece(
 ) {
   const { day, planned, picking, style, pin, kept } = options
   const pieces = partOf(data.items, current).map((p) => (p.id === old.id ? replacement : p))
-  const weather = picking ? weatherFor(dateOf(picking), data.weather) : data.weather
+  const weather = picking
+    ? (tripWeather(data, picking) ?? weatherFor(dateOf(picking), data.weather))
+    : data.weather
   const next = makeLook(pieces, current.occasion, planned && planned !== day ? undefined : weather)
   if (planned || pieces.some((p) => p.laundry)) return { preview: next } as const
 

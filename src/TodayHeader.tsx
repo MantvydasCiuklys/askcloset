@@ -10,7 +10,7 @@ import {
 } from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { type Data, type Look, type Weather, keyFor, isPersonal, localDate, partOf } from './stylist'
-import { laundryNote, wearOf, wasWorn } from './wear'
+import { compactWears, laundryNote, wornLook } from './wear'
 import { offset } from './planDates'
 import { weatherAt } from './service'
 import { assumedWeather, cityWeather, staleWeather, type WeatherUpdate } from './weatherStatus'
@@ -282,6 +282,7 @@ type Props = {
   changeWeather: () => void
   samples: boolean
   view: (look: Look, day: string) => void
+  viewWorn: (look: Look) => void
   wear: (look: Look) => void
 }
 export function TodayHeader({
@@ -292,6 +293,7 @@ export function TodayHeader({
   changeWeather,
   samples,
   view,
+  viewWorn,
   wear,
 }: Props) {
   const { width: w, height, fontScale } = useWindowDimensions()
@@ -320,7 +322,17 @@ export function TodayHeader({
   const greeting =
     hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 18 ? 'Good afternoon' : 'Good evening'
   const day = localDate(now)
-  const planned = data.plan[day]
+  const plan = data.plan[day]
+  // Once dressed, what was worn matters more than what was planned.
+  const entry = samples
+    ? undefined
+    : compactWears(
+        data.worn?.filter((row) => row.date === day),
+        (id) => data.items.some((p) => p.id === id),
+      )[0]
+  const worn = entry && wornLook(data, entry)
+  const unplanned = !!worn && (!plan || keyFor(plan) !== keyFor(worn))
+  const planned = worn ?? plan
   const parts = planned ? partOf(data.items, planned) : []
   const relevant =
     planned &&
@@ -329,7 +341,7 @@ export function TodayHeader({
     parts.length === planned.ids.length &&
     parts.every((p) => isPersonal(p) !== samples)
   const laundry = parts.some((p) => p.laundry)
-  const logged = planned && wasWorn(data, wearOf(planned, day))
+  const logged = !!worn
   const next = offset(day, 1)
   const ahead = hour >= 17 && !samples ? data.plan[next] : undefined
   return (
@@ -382,8 +394,8 @@ export function TodayHeader({
           ]}
         >
           <Tap
-            label="View today’s plan"
-            on={() => view(planned, day)}
+            label={unplanned ? 'View what you wore today' : 'View today’s plan'}
+            on={() => (unplanned ? viewWorn(planned) : view(planned, day))}
             style={[row, { flex: 1, gap: 12 }]}
           >
             <Collage

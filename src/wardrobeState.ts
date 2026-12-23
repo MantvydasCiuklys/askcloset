@@ -124,6 +124,12 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
           (Array.isArray(trip.extras) &&
             trip.extras.every((e: any) => record(e) && text(e.name) && typeof e.packed === 'boolean')),
       )
+      requireValid(
+        trip.expected == null ||
+          (record(trip.expected) &&
+            Number.isFinite(trip.expected.temp) &&
+            oneOf(trip.expected.condition, conditions)),
+      )
     }
   }
   return data as Data

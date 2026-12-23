@@ -22,7 +22,7 @@ import {
 } from 'lucide-react-native'
 import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom, longestTrip } from './planDates'
 import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges'
-import { includesDay, packingText, validTrip, type Trip, type DateRange } from './packing'
+import { includesDay, packingText, tripWeather, validTrip, type Trip, type DateRange } from './packing'
 import { PackingExtras } from './PackingExtras'
 import { PastDay } from './PastDay'
 import { shareText } from './shareText'
@@ -411,6 +411,7 @@ export function WeekPlanner({
     focus({ date: includesDay(range, date) ? date : range.start, trip: range })
   }
   const [mode, show] = useState<'week' | 'saved'>()
+  const draft = useRef<Draft>(undefined)
   const [moving, setMoving] = useState<string>()
   // Follow the user's clock only for an implicit default. Leave a date
   // chosen on purpose and any open week preview untouched at midnight.
@@ -420,17 +421,22 @@ export function WeekPlanner({
   const range = trip ?? { start: date, count: 7 }
   const view = useMemo(() => previewWardrobe(data, [date]), [data, date])
   const replacing = !!view.replaceSamples.length
+  const expected = tripWeather(current, date)
   const preview = useMemo(() => {
-    const weather = weatherFor(dateOf(date), view.data.weather)
-    return planWeek(view.data, [{ date, occasion: defaultOccasion(date), weather }])
-  }, [view, date])
+    const weather = expected ?? weatherFor(dateOf(date), view.data.weather)
+    // Today's suggestion follows the occasion chosen on Today.
+    const occasion = date === today ? view.data.occasion : defaultOccasion(date)
+    return planWeek(view.data, [{ date, occasion, weather }])
+  }, [view, date, today, expected])
   const day = preview.days[0]
   const kept = date < today ? view.data.plan[date] : undefined
   const keptPieces = kept ? partOf(data.items, kept) : []
   // What was planned for a past day stays as it was, even with pieces in the wash.
   const past = !!kept && keptPieces.length === kept.ids.length
   // There is nothing left to plan for a day that has passed without a plan.
-  const gone = date < today && !data.plan[date] && !sample
+  // The same goes for today once an outfit has been worn.
+  const dressed = !!data.worn?.some((entry) => entry.date === today)
+  const gone = (date < today || (date === today && dressed)) && !data.plan[date] && !sample
   const look = past ? kept : gone ? undefined : day?.look
   const lookPieces = past ? keptPieces : (day?.pieces ?? [])
   const short = shortPlanner(width, height)
@@ -454,7 +460,10 @@ export function WeekPlanner({
       style={{ height: 44, paddingHorizontal: sideways ? 9 : 13 }}
     />
   )
-  const words = !short && width >= 380
+  // A plan for the week starts tomorrow when today is already settled.
+  const settled = dressed && !data.plan[today] ? offset(today, 1) : today
+  const editorStart = mode === 'week' && !trip && range.start < settled ? settled : range.start
+  const words = width < 370 || width >= 380
   const removeLook = data.plan[date] && (
     <View style={[row, { gap: words ? 16 : 6 }]}>
       {existing &&
@@ -671,8 +680,9 @@ export function WeekPlanner({
       )}
       {mode && (
         <WeekEditor
+          draft={draft}
           data={data}
-          start={mode === 'week' && !trip && range.start < today ? today : range.start}
+          start={editorStart}
           count={range.count}
           packing={trips}
           markClean={markClean}
@@ -688,6 +698,7 @@ export function WeekPlanner({
           wardrobe={wardrobe}
           close={() => show(undefined)}
           save={(change) => {
+            draft.current = undefined
             if (change.trip) selectRange(change.trip)
             show(undefined)
             save(change)
@@ -699,6 +710,7 @@ export function WeekPlanner({
 }
 
 type EditorProps = Pick<Props, 'data' | 'markClean' | 'add' | 'basics' | 'wardrobe' | 'forecast'> & {
+  draft: React.RefObject<Draft | undefined>
   start: string
   count: number
   packing: Trip[]
@@ -726,9 +738,37 @@ type Settings = {
   defaults?: Occasion
   byDate: Record<string, Occasion>
 }
+// One day's change only fits the wardrobe and settings it was made with.
+type Adjusted = { data: Data; settings: Settings; plan: WeekPlan }
+// Closing the sheet by accident should not undo the choices made in it.
+type Draft = { start: string; count: number; settings: Settings; adjusted?: Adjusted }
 type Page = 'week' | 'dates' | 'occasions' | 'weather' | 'look' | 'packing'
 
+const tripLabel = ({ temp }: Weather) => {
+  const known = expectations.find((e) => e.temp === temp)
+  return (known ? known.name + ', ' : '') + temp + '°C'
+}
+
+// A saved trip opens with the weather and occasion it was planned with.
+function startWith(data: Data, trips: Trip[], range: DateRange): Settings {
+  const sample = !data.items.some(isPersonal)
+  const trip = trips.find(
+    (t) => t.start === range.start && t.count === range.count && t.sample === sample,
+  )
+  const kinds = daysFrom(range.start, range.count).flatMap((d) => data.plan[d]?.occasion ?? [])
+  const same = trip && kinds.length > 1 && kinds.every((kind) => kind === kinds[0])
+  const { expected } = trip ?? {}
+  return {
+    range,
+    reuse: false,
+    byDate: {},
+    defaults: same ? kinds[0] : undefined,
+    destination: expected && { city: tripLabel(expected), days: {}, expected },
+  }
+}
+
 function WeekEditor({
+  draft,
   data,
   markClean,
   packing,
@@ -746,11 +786,18 @@ function WeekEditor({
 }: EditorProps) {
   const { width } = useWindowDimensions()
   const small = width < 600
-  const [settings, configure] = useState<Settings>({ range: { start, count }, reuse: false, byDate: {} })
+  const kept = draft.current
+  const resumed = !savedOnly && kept?.start === start && kept.count === count ? kept : undefined
+  const [settings, configure] = useState(
+    () => resumed?.settings ?? startWith(data, packing, { start, count }),
+  )
   const { range, reuse, destination, defaults, byDate } = settings
   const [page, show] = useState<Page>(savedOnly ? 'packing' : 'week')
   const [chosen, setChosen] = useState<string>()
-  const [adjusted, adjust] = useState<{ source: WeekPlan; plan: WeekPlan }>()
+  const [adjusted, adjust] = useState(resumed?.adjusted)
+  useEffect(() => {
+    if (!savedOnly) draft.current = { start, count, settings, adjusted }
+  }, [draft, savedOnly, start, count, settings, adjusted])
 
   const view = useMemo(() => previewWardrobe(data, daysFrom(range.start, range.count)), [data, range])
   // One usual day stands in for a whole trip in another season.
@@ -775,7 +822,7 @@ function WeekEditor({
 
   // An individual edit preserves the other six looks. A new range, wardrobe or
   // forecast requires a fresh plan, including any dates already on the calendar.
-  const plan = adjusted?.source === source ? adjusted.plan : source
+  const plan = adjusted?.data === data && adjusted.settings === settings ? adjusted.plan : source
   function update(changes: Partial<Settings>) {
     // Keep individual occasion choices across a trip or forecast change.
     const choices = { ...byDate }
@@ -794,7 +841,7 @@ function WeekEditor({
   const highs = plan.days.filter((d) => destination?.days[d.date]).length
   const back = () => show(savedOnly ? 'packing' : 'week')
   const changeDay = (date: string, occasion?: Occasion) =>
-    adjust({ source, plan: refreshDay(view.data, plan, date, occasion) })
+    adjust({ data, settings, plan: refreshDay(view.data, plan, date, occasion) })
   const openDay = (date: string | undefined, target: 'look' | 'occasions') => {
     setChosen(date)
     show(target)
@@ -898,6 +945,7 @@ function WeekEditor({
           markClean={markClean}
           plan={plan}
           range={range}
+          expected={destination?.expected}
           packing={packing}
           onPacking={onPacking}
           dates={savedOnly ? dates : undefined}
@@ -1089,7 +1137,7 @@ function WeekEditor({
                           save({
                             additions: toSave,
                             replaceSamples: replacing,
-                            trip: { ...range, sample: plan.sample },
+                            trip: { ...range, sample: plan.sample, expected: destination?.expected },
                           })
                       : close
                   }
@@ -1405,7 +1453,7 @@ function WeatherPicker({
               selected={chosen}
               on={() => {
                 cancel()
-                const expected = { temp, condition, updated: Date.now() }
+                const expected = { temp, condition }
                 apply({ city: `${name}, ${temp}°C`, days: {}, expected })
               }}
               style={{
@@ -1448,6 +1496,7 @@ function WeatherPicker({
 
 function Packing({
   data,
+  expected,
   markClean,
   plan,
   range,
@@ -1458,6 +1507,7 @@ function Packing({
 }: Pick<EditorProps, 'packing' | 'onPacking' | 'data' | 'markClean'> & {
   plan: WeekPlan
   range: Settings['range']
+  expected?: Weather
   dates?: React.ReactNode
   done: () => void
 }) {
@@ -1504,6 +1554,7 @@ function Packing({
         days: looks,
         checked: next,
         ...(things.length && { extras: things }),
+        ...(expected && { expected }),
       })
     }
     remember(undefined)

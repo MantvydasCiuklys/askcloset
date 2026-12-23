@@ -1,10 +1,10 @@
-import { isPersonal, keyFor, type Data, type Look } from './stylist.ts'
+import { isPersonal, keyFor, type Data, type Look, type Weather } from './stylist.ts'
 
 export type PlanChange = {
   additions: Data['plan']
   // Only these dates have been displayed as sample replacements in the preview.
   replaceSamples: string[]
-  trip?: { start: string; count: number; sample: boolean }
+  trip?: { start: string; count: number; sample: boolean; expected?: Weather }
 }
 
 function entirely(look: Look, ids: Set<string>) {

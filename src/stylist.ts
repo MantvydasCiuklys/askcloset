@@ -92,6 +92,8 @@ export type Data = {
     checked: string[]
     // Things that are not in the wardrobe, such as a charger.
     extras?: { name: string; packed: boolean }[]
+    // The weather chosen for all its days, when it differs from home.
+    expected?: Weather
   }[]
   shopping?: import('./journal').ShoppingEntry[]
   items: Piece[]

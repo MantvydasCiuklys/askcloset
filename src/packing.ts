@@ -1,7 +1,7 @@
 import { dateOf, daysFrom, longestTrip, offset } from './planDates.ts'
 import { warmCoat } from './dailyRanking.ts'
 import { openShoes } from './footwear.ts'
-import { isPersonal, localDate, type Data, type Piece, type Weather } from './stylist.ts'
+import { conditions, isPersonal, localDate, type Data, type Piece, type Weather } from './stylist.ts'
 
 export type Trip = NonNullable<Data['packing']>[number]
 export type Extra = NonNullable<Trip['extras']>[number]
@@ -82,17 +82,29 @@ export function packingText(title: string, clothes: Extra[], extras: Extra[]) {
   ].join('\n')
 }
 
+const validExpected = (value: Trip['expected']) =>
+  value === undefined || (Number.isFinite(value?.temp) && conditions.includes(value.condition))
+
 export function validTrip(trip: Trip) {
   return (
     validRange(trip) &&
     typeof trip.sample === 'boolean' &&
     idList(trip.checked) &&
     extraList(trip.extras) &&
+    validExpected(trip.expected) &&
     !!trip.days &&
     typeof trip.days === 'object' &&
     !Array.isArray(trip.days) &&
     Object.values(trip.days).every(idList)
   )
+}
+
+// The weather chosen for a trip also counts when one of its days is picked again.
+export function tripWeather({ packing, items }: Pick<Data, 'packing' | 'items'>, date: string) {
+  if (!Array.isArray(packing)) return
+  const sample = !items.some(isPersonal)
+  return packing.find((t) => t.expected && t.sample === sample && validTrip(t) && includesDay(t, date))
+    ?.expected
 }
 
 // Keep the dates of a saved trip even before packing begins. A piece can
@@ -118,7 +130,7 @@ export function prunePacking(next: Data, previous: Data): Data {
   const seen = new Set<string>()
   for (const trip of next.packing) {
     if (!validTrip(trip)) continue
-    const { start, count, sample, extras } = trip
+    const { start, count, sample, extras, expected } = trip
     // The first valid copy is the most recently edited. Combining duplicate
     // copies could undo an explicit reset of the newer list.
     const key = [start, count, sample].join(':')
@@ -138,19 +150,38 @@ export function prunePacking(next: Data, previous: Data): Data {
     if (!Object.keys(days).length) continue
     seen.add(key)
     const checked = [...new Set(trip.checked.filter((id) => clean.has(id)))]
-    packing.push({ start, count, sample, days, checked, ...(extras?.length && { extras }) })
+    packing.push({
+      start,
+      count,
+      sample,
+      days,
+      checked,
+      ...(extras?.length && { extras }),
+      ...(expected && { expected }),
+    })
   }
   return { ...next, packing: packing.length ? packing : undefined }
 }
 
 // A two-day weekend and a seven-day trip starting on that same Saturday
 // have independent packing lists. Only the exact saved range moves to front.
-export function rememberTrip(next: Data, range: DateRange, sample: boolean): Data {
+export function rememberTrip(
+  next: Data,
+  range: DateRange & Pick<Trip, 'expected'>,
+  sample: boolean,
+): Data {
   if (!validRange(range) || typeof sample !== 'boolean') return next
-  const { start, count } = range
+  const { start, count, expected } = range
   const matches = (t: Trip) => t.start === start && t.count === count && t.sample === sample
   const trips = Array.isArray(next.packing) ? next.packing.filter(validTrip) : []
-  const selected = trips.find(matches) ?? { start, count, sample, days: {}, checked: [] }
+  const { expected: _, ...known } = trips.find(matches) ?? {
+    start,
+    count,
+    sample,
+    days: {},
+    checked: [],
+  }
+  const selected: Trip = { ...known, ...(expected && { expected }) }
   const packing = [selected, ...trips.filter((trip) => !matches(trip))]
   return prunePacking({ ...next, packing }, next)
 }

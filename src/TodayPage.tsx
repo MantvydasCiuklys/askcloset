@@ -16,6 +16,7 @@ import { Action, T, Tap, accent, center, lilac, muted, row, spread } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
 import { Untried } from './Untried'
+import { tripWeather } from './packing'
 import { weatherFor, type WeatherUpdate } from './weatherStatus'
 import { Yesterday } from './Yesterday'
 
@@ -76,6 +77,7 @@ export function TodayPage(props: Props) {
       {picking ? (
         <PickingHeader
           day={picking}
+          trip={tripWeather(data, picking)}
           weather={data.weather}
           small={small}
           cancel={() => go('Planner', picking)}
@@ -98,6 +100,7 @@ export function TodayPage(props: Props) {
           weatherUpdate={weatherUpdate}
           samples={todaySamples}
           view={inspectPlan}
+          viewWorn={navigate.inspectLook}
           wear={outfits.wear}
           changeWeather={() => open('weather')}
         />
@@ -204,13 +207,15 @@ export function TodayPage(props: Props) {
 type PickingProps = {
   day: string
   weather: Weather
+  // Chosen for the trip this day belongs to.
+  trip?: Weather
   small: boolean
   cancel: () => void
   children: React.ReactNode
 }
 
-function PickingHeader({ day, weather, small, cancel, children }: PickingProps) {
-  const expected = weatherFor(dateOf(day), weather)
+function PickingHeader({ day, weather, trip, small, cancel, children }: PickingProps) {
+  const expected = trip ?? weatherFor(dateOf(day), weather)
   return (
     <View style={[spread, { marginBottom: small ? 12 : 18, gap: 10 }]}>
       <View style={{ flex: 1, gap: 5 }}>
@@ -220,7 +225,7 @@ function PickingHeader({ day, weather, small, cancel, children }: PickingProps) 
         <T color={muted} size={14}>
           {expected === weather
             ? 'Using your current weather setting'
-            : `Styled for ${expected.temp}°C, usual for the season`}
+            : `Styled for ${expected.temp}°C, ${trip ? 'as set for your trip' : 'usual for the season'}`}
         </T>
         {children}
       </View>

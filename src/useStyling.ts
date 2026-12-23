@@ -3,6 +3,7 @@ import type { ScrollView } from 'react-native'
 import { outfitSignature } from './dailyRanking'
 import { completeOutfit } from './outfitBase'
 import { dateOf } from './planDates'
+import { tripWeather } from './packing'
 import { refine } from './service'
 import {
   isPersonal,
@@ -63,10 +64,13 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
     ? data.occasion
     : chosen?.day === picking
       ? chosen.occasion
-      : (data.plan[picking]?.occasion ?? defaultOccasion(picking))
+      : (data.plan[picking]?.occasion ??
+        (picking === localDate() ? data.occasion : defaultOccasion(picking)))
   // An outfit picked for a day in another season has to suit that season.
   function dressed(d: Data): Data {
-    return picking ? { ...d, occasion, weather: weatherFor(dateOf(picking), d.weather) } : d
+    return picking
+      ? { ...d, occasion, weather: tripWeather(d, picking) ?? weatherFor(dateOf(picking), d.weather) }
+      : d
   }
   const { weather } = dressed(data)
   const season =
