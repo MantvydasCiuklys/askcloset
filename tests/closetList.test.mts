@@ -207,3 +207,22 @@ test('two words for the same shape name one garment', () => {
   assert.equal(row.basic?.template, 'knit')
   assert.ok(!row.reasons.includes('ambiguous'))
 })
+
+test('a note in brackets or a brand with an ampersand stays with its piece', () => {
+  const names = (text: string) => closetList(text).rows.map((r) => r.piece?.name)
+  assert.deepEqual(names('Navy blazer (Zara, size M)\nCream trousers - H&M'), [
+    'Navy blazer',
+    'Cream trousers',
+  ])
+  assert.deepEqual(names('white tee & blue jeans'), ['White T-shirt', 'Blue jeans'])
+  assert.deepEqual(names('balti marškinėliai ir mėlyni džinsai'), ['White T-shirt', 'Blue jeans'])
+  // Fully understood words need no review. Anything else still does.
+  const states = (text: string) => closetList(text).rows.map((r) => r.status)
+  assert.deepEqual(states('juodos vilnonės kelnės, rotes Kleid'), ['ready', 'ready'])
+  assert.deepEqual(states('juodos kelnės darbui, juoda balta suknelė'), ['review', 'review'])
+})
+
+test('a piece without an illustration says what to do instead', () => {
+  const [row] = closetList('brown belt').rows
+  assert.equal(row.message, 'No illustration of a belt yet. Add a photo of it later.')
+})

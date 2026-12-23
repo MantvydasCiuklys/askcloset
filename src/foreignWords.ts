@@ -133,9 +133,18 @@ function translate(text: string, list: [string, RegExp][]) {
       found.push({ at: groups.find((g): g is number => typeof g === 'number')!, word })
       return ' '.repeat(match.length)
     })
-  return found.sort((a, b) => a.at - b.at).map((f) => f.word)
+  return { words: found.sort((a, b) => a.at - b.at).map((f) => f.word), rest: rest.trim() }
 }
 
-export const garmentsInEnglish = (text: string) => translate(text, garments).join(' ')
-export const fabricsInEnglish = (text: string) => translate(text, fabrics).join(' ')
-export const shadesInEnglish = (text: string) => translate(text, shades).join(' ')
+export const garmentsInEnglish = (text: string) => translate(text, garments).words.join(' ')
+export const fabricsInEnglish = (text: string) => translate(text, fabrics).words.join(' ')
+export const shadesInEnglish = (text: string) => translate(text, shades).words.join(' ')
+
+// The whole phrase, but only if no word of it is left unexplained.
+export function inEnglish(text: string) {
+  const color = translate(text, shades)
+  const fabric = translate(color.rest, fabrics)
+  const garment = translate(fabric.rest, garments)
+  if (garment.rest || garment.words.length !== 1) return
+  return [...color.words, ...fabric.words, ...garment.words].join(' ')
+}

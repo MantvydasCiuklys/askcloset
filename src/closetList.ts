@@ -1,6 +1,13 @@
 import { basicCatalog, basicKey, ownedBasicKeys, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
-import { describeFind, describedPiece, findShades, setFindColor } from './describeFind.ts'
+import {
+  describeFind,
+  describedPiece,
+  findShades,
+  setFindColor,
+  withoutPicture,
+} from './describeFind.ts'
+import { inEnglish } from './foreignWords.ts'
 import { productHint } from './productHint.ts'
 import { isPersonal, type Piece } from './stylist.ts'
 
@@ -44,10 +51,14 @@ function entries(text: string) {
     return prefix + '\0' + links.length + '\0' + end
   })
   const rows: string[] = []
-  for (const block of masked.split(/[\r\n\u2028\u2029,;•●▪◦‣]+/)) {
+  // "Blazer (Zara, size M)" and "trousers - H&M" are one piece each.
+  const whole = masked
+    .replace(/\([^()\n]{1,80}\)/g, (note) => note.replace(/[,;&+]|\band\b/gi, ' '))
+    .replace(/\b(?:[a-z] ?& ?[a-z]|pull ?& ?bear|marks ?& ?spencer)\b/gi, ' ')
+  for (const block of whole.split(/[\r\n\u2028\u2029,;•●▪◦‣]+/)) {
     const line = block.trim().replace(/^(?:[-*–—]+\s*|\d+[.)]\s+)(?:\[[ xX]\]\s*)?/, '')
     const parts = line
-      .split(/\band\b|[&+]/i)
+      .split(/\b(?:and|ir|und)\b|[&+]/i)
       .map((s) => s.trim())
       .filter(Boolean)
     // Bare color words belong with the next garment in “black and white tee”
@@ -104,6 +115,7 @@ function suggest(source: string): Suggestion {
     if (!['1', 'one'].includes(count[1] ?? count[2] ?? count[3])) reasons.push('quantity')
     text = text.replace(quantity, '').trim()
   }
+  text = inEnglish(text) ?? text
   const hint = describeFind(text)
   const shades = findShades(text)
   const color = shades.length === 1 ? hint.color : undefined
@@ -184,6 +196,7 @@ export function closetList(
     const key = 'list-' + group + '-' + n
     const { basic, color, material, reasons } = edited(original, edits[key])
     const piece = basic && color ? describedPiece(basic, color, key, material ?? '') : undefined
+    const missing = basic ? undefined : withoutPicture(source)
     let status: ClosetRow['status'] = reasons.length ? 'review' : 'ready'
     if (basic && color) {
       const identity = basicKey(basic.template, color)
@@ -201,7 +214,12 @@ export function closetList(
       piece,
       status,
       reasons,
-      message: reasons.length ? messages[reasons[0]] : '',
+      message:
+        reasons[0] === 'unknown' && missing
+          ? 'No illustration of ' + missing + ' yet. Add a photo of it later.'
+          : reasons.length
+            ? messages[reasons[0]]
+            : '',
     }
   })
   return { rows }
