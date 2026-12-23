@@ -1,6 +1,6 @@
 import React from 'react'
 import { View } from 'react-native'
-import { Archive, Shirt, WashingMachine } from 'lucide-react-native'
+import { Archive, Plus, Shirt, WashingMachine } from 'lucide-react-native'
 import { Clothes, Empty } from './Collection'
 import { DailyCard } from './Outfit'
 import { completeOutfit } from './outfitBase'
@@ -12,7 +12,7 @@ import { dayLabel as labelForDay } from './planDates'
 import { SavedToday } from './SavedToday'
 import { closetItems, isPersonal, partOf, wardrobeGap, type Data } from './stylist'
 import { TodayHeader } from './TodayHeader'
-import { T, Tap, accent, center, lilac, muted, row, spread } from './ui'
+import { Action, T, Tap, accent, center, lilac, muted, row, spread } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
 import { Untried } from './Untried'
@@ -38,6 +38,8 @@ export function TodayPage(props: Props) {
   const { cancelStyling, choosePieces, refresh } = styling
   const { go, inspect, inspectPlan } = navigate
   const gap = todaySamples ? undefined : wardrobeGap(todayItems, pin ? [pin, ...kept] : kept)
+  // The quickest start needs no photos and no typing.
+  const empty = !data.items.length
   const washed = todayItems.some((p) => p.laundry)
   // Everything for a full look is owned, but some of it is out of season.
   const closet = closetItems(data.items)
@@ -143,9 +145,21 @@ export function TodayPage(props: Props) {
                 ? 'Mark the pieces you’ve washed as clean to get a new look.'
                 : 'Add a top, bottoms and shoes or try a dress with shoes.'
           }
-          label={away ? 'Open wardrobe' : washed ? 'Review laundry' : 'Add item'}
-          on={away ? () => go('Wardrobe') : washed ? reviewLaundry : add}
-        />
+          label={away ? 'Open wardrobe' : washed ? 'Review laundry' : empty ? 'Pick basics' : 'Add item'}
+          on={
+            away ? () => go('Wardrobe') : washed ? reviewLaundry : empty ? () => page.pickBasics() : add
+          }
+        >
+          {empty && (
+            <Action
+              label="Add my own"
+              icon={Plus}
+              secondary
+              on={add}
+              style={{ height: 44, paddingHorizontal: 18 }}
+            />
+          )}
+        </Empty>
       )}
       {!picking && !todaySamples && (
         <Yesterday data={data} today={day} small={small} wear={outfits.wear} />

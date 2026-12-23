@@ -25,6 +25,7 @@ type Props = {
     | 'setBrowseSamples'
     | 'setShowResting'
     | 'buildOutfit'
+    | 'pickBasics'
   >
   navigate: PageActions
   items: Pick<ItemActions, 'updateShopping' | 'reopen' | 'buy' | 'giveBack'>
@@ -85,6 +86,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
             view={inspectLook}
             unsave={outfits.toggle}
             go={() => go('Today')}
+            basics={() => page.pickBasics()}
             create={create}
           />
         </>

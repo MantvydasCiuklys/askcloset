@@ -797,14 +797,18 @@ export function Saved({
   view,
   unsave,
   go,
+  basics,
   create,
 }: {
   data: Data
   view: (l: Look) => void
   unsave: (l: Look) => void
   go: () => void
+  basics: () => void
   create?: React.ReactNode
 }) {
+  // Without clothes there is no outfit to discover or create yet.
+  const start = !data.items.length
   return (
     <SavedOutfits
       data={data}
@@ -814,11 +818,15 @@ export function Saved({
         <Empty
           icon={Heart}
           title="Keep your best looks"
-          body="Tap the heart on any outfit to find it here."
-          label="Discover outfits"
-          on={go}
+          body={
+            start
+              ? 'Add a few clothes, then tap the heart on any outfit to find it here.'
+              : 'Tap the heart on any outfit to find it here.'
+          }
+          label={start ? 'Pick basics' : 'Discover outfits'}
+          on={start ? basics : go}
         >
-          {create}
+          {!start && create}
         </Empty>
       }
     />
