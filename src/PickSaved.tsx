@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { ChevronRight, Heart } from 'lucide-react-native'
 import { Collage } from './Outfit'
-import { dayLabel, upcoming } from './planDates'
+import { dateOf, dayLabel, upcoming } from './planDates'
 import { savedCatalog, searchSaved } from './savedLooks'
 import { keyFor, type Data, type Look } from './stylist'
 import { Sheet, T, Tap, accent, muted, row, tile } from './ui'
 import { WardrobeSearch } from './WardrobeGrid'
 import { lastWorn, laundryNote } from './wear'
+import { weatherFor } from './weatherStatus'
 
 type Props = {
   data: Data
@@ -22,14 +23,18 @@ type Props = {
 export function PickSaved({ data, day, today, without, pick }: Props) {
   const [open, show] = useState(false)
   const [query, search] = useState('')
-  const { saved, items, weather } = data
+  const past = day < today
+  const { saved, items } = data
+  const weather = useMemo(() => weatherFor(dateOf(day), data.weather), [day, data.weather])
   const catalog = useMemo(() => {
     const all = savedCatalog({ saved, items, weather })
-    return { ...all, outfits: all.outfits.filter((o) => !o.missing && !o.sample) }
-  }, [saved, items, weather])
+    const outfits = all.outfits.filter((o) => !o.missing && !o.sample)
+    // Summer dresses would only be in the way when planning a cold day.
+    if (!past) outfits.sort((a, b) => Number(b.suits) - Number(a.suits))
+    return { ...all, outfits }
+  }, [saved, items, weather, past])
   const results = useMemo(() => searchSaved(catalog, query), [catalog, query])
   if (!catalog.outfits.some((o) => !without?.includes(o.key))) return null
-  const past = day < today
   const shown = results.filter((o) => !without?.includes(o.key))
   const planned = new Map(
     upcoming(data, today).flatMap(({ date, look }) =>

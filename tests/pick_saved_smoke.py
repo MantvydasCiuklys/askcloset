@@ -1,5 +1,6 @@
 """Plan a day with an outfit that was saved before."""
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -42,6 +43,17 @@ def run(browser, size):
         assert v.read()['plan']['2026-12-19']['ids'] == other['ids']
         v.tap('Pick another outfit', 'Choose a saved outfit', 'With shirt')
         assert v.read()['plan']['2026-12-19']['ids'] == look['ids']
+
+    # On a cold day, the warm outfit comes before one for summer.
+    closet['items'] += [{'template': t, 'id': 'warm-' + t, 'color': 'Black'} for t in ('knit', 'trench', 'boots')]
+    closet['items'].append({'template': 'dress', 'id': 'sun-dress', 'color': 'Red', 'name': 'Red sundress'})
+    summer = {**look, 'title': 'For the beach', 'ids': ['sun-dress', 'mine-sneakers']}
+    warm = {**look, 'title': 'For the cold', 'ids': ['warm-knit', 'mine-jeans', 'warm-trench', 'warm-boots']}
+    closet.update(saved=[summer, warm], plan={}, weather={'temp': 2, 'condition': 'Cloudy', 'updated': 1797580800000})
+    with Visit(browser, f'pick-cold-{size[0]}', size, closet) as v:
+        v.tap('Planner', 'Pick an outfit', 'Choose a saved outfit')
+        titles = v.page.get_by_role('dialog').get_by_text(re.compile('^For the '))
+        expect(titles).to_have_text(['For the cold', 'For the beach'])
 
 
 if __name__ == '__main__':
