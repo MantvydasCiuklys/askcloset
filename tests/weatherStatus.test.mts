@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assumedWeather, cityWeather, nearbyCity, staleWeather } from '../src/weatherStatus.ts'
+import {
+  assumedWeather,
+  cityWeather,
+  nearbyCity,
+  seasonalWeather,
+  staleWeather,
+} from '../src/weatherStatus.ts'
 import type { Weather } from '../src/stylist.ts'
 
 const clock = Date.parse('2026-03-29T08:30:00+03:00')
@@ -13,6 +19,30 @@ test('only the mild start of a new wardrobe counts as a guess', () => {
   assert.equal(assumedWeather({ ...mild, updated: clock }), false)
   assert.equal(assumedWeather({ ...mild, city: 'Vilnius' }), false)
   assert.equal(assumedWeather({ ...mild, temp: 17 }), false)
+})
+
+test('the guess follows the season only where the clocks tell the hemisphere', () => {
+  const zone = process.env.TZ
+  const mild: Weather = { temp: 18, condition: 'Partly cloudy' }
+  const at = (place: string, date: string, weather = mild) => {
+    process.env.TZ = place
+    return seasonalWeather(weather, new Date(date + 'T12:00:00Z'))
+  }
+  try {
+    assert.equal(at('Europe/Vilnius', '2026-12-23').temp, 8)
+    assert.equal(at('Europe/Vilnius', '2026-07-23').temp, 23)
+    assert.equal(at('Australia/Sydney', '2026-12-23').temp, 21)
+    assert.equal(at('Asia/Singapore', '2026-12-23').temp, 18)
+    // A guess saved in winter moves on by summer. A choice never does.
+    const winter = at('Europe/Vilnius', '2026-12-23')
+    assert.equal(assumedWeather(winter), true)
+    assert.equal(at('Europe/Vilnius', '2027-07-01', winter).temp, 23)
+    const chosen = { ...mild, updated: clock }
+    assert.equal(at('Europe/Vilnius', '2026-12-23', chosen), chosen)
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
 
 test('a time zone suggests its city, and nothing when it names no place', () => {

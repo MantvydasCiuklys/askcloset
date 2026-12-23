@@ -33,6 +33,7 @@ import { TabReviewSheet } from './TabReviewSheet'
 import { AccountCopy } from './SaveRecovery'
 import { useFieldVisibility } from './useFieldVisibility'
 import { Transfer } from './Transfer'
+import { seasonalWeather } from './weatherStatus'
 import { usePageState } from './usePageState'
 import { useSaving } from './useSaving'
 import { useStyling } from './useStyling'
@@ -78,7 +79,7 @@ export default function App() {
           return
         }
         const data = await load()
-        if (active) setInitial(data)
+        if (active) setInitial({ ...data, weather: seasonalWeather(data.weather) })
       })
       .catch(() => {
         if (active) setUnavailable(true)

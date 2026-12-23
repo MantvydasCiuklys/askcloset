@@ -14,7 +14,21 @@ export function cityName(name = '') {
 // A new wardrobe starts with mild weather so that it can suggest outfits.
 // Never show that guess as the weather outside.
 export const assumedWeather = ({ city, updated, temp, condition }: Weather) =>
-  !city?.trim() && !updated && temp === 18 && condition === 'Partly cloudy'
+  !city?.trim() && !updated && condition === 'Partly cloudy' && mildTemperatures.includes(temp)
+
+// A mild day for each month in the north, January first. Kept above the point
+// where advice insists on a winter coat, since this is only a guess.
+const mildTemperatures = [8, 9, 11, 14, 18, 21, 23, 23, 19, 15, 11, 8]
+
+// Places that change their clocks do so in summer, which tells the hemisphere
+// without asking for a location. Anywhere else keeps the usual mild day.
+export function seasonalWeather(weather: Weather, now = new Date()): Weather {
+  if (!assumedWeather(weather)) return weather
+  const ahead = (month: number) => -new Date(now.getFullYear(), month, 1).getTimezoneOffset()
+  const north = ahead(6) - ahead(0)
+  const temp = north ? mildTemperatures[(now.getMonth() + (north > 0 ? 0 : 6)) % 12] : 18
+  return temp === weather.temp ? weather : { ...weather, temp }
+}
 
 // Time zones are named after a large city nearby. It is only a first guess for
 // the city field, and nothing is looked up until the person asks.
