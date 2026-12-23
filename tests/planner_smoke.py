@@ -159,7 +159,7 @@ def sample_week(browser):
 
 def trip(browser, size):
     with Visit(browser, 'trip-' + str(size[0]), size, wardrobe()) as v:
-        v.tap('Planner', 'Plan my week', 'Change dates', '2 days', 'Apply dates', 'Save 2 days')
+        v.tap('Planner', 'Plan my week', 'Dec 18 – 24, change dates', '2 days', 'Apply dates', 'Save 2 days')
         v.text('2 days planned')
         v.tap('Saved', 'Planner', 'Packing list')
         v.text('Dec 18 – 19')
@@ -226,7 +226,7 @@ def transitions(browser, size):
         focus('Set all occasions')
         # Activate the last row in the same frame that focus scrolls it into view.
         # The opener must be visible on return even before a scroll event fires.
-        last_occasion = 'Change occasion for Thursday, December 24'
+        last_occasion = 'Evening, change occasion for Thursday, December 24'
         v.button(last_occasion).evaluate('b => { b.focus(); b.click() }')
         focus('Close')
         page.keyboard.press('Escape')
@@ -251,6 +251,11 @@ def transitions(browser, size):
             page.set_viewport_size({'width': 844, 'height': 390})
             page.keyboard.press('Escape')
             focus(last_occasion)
+        else:
+            # The button is still the way back when its own words have changed.
+            step(last_occasion)
+            v.button('Work').press('Enter')
+            focus(last_occasion.replace('Evening', 'Work'))
         page.keyboard.press('Escape')
         expect(v.button('Plan my week')).to_be_focused()
 

@@ -734,7 +734,11 @@ function WeekEditor({
     show(target)
   }
   const dates = (
-    <Tap label="Change dates" on={() => show('dates')} style={link}>
+    <Tap
+      label={rangeLabel(range.start, range.count) + ', change dates'}
+      on={() => show('dates')}
+      style={link}
+    >
       <CalendarDays size={17} color={ink} />
       <T f="s" size={small ? 14 : 15}>
         {rangeLabel(range.start, range.count)}
@@ -1080,7 +1084,7 @@ function DayCard({
       ) : (
         <View style={[spread, { gap: 2 }]}>
           <Tap
-            label={'Change occasion for ' + longDate(date)}
+            label={day.occasion + ', change occasion for ' + longDate(date)}
             on={change}
             style={[link, { flexShrink: 1, gap: 3 }]}
           >
@@ -1511,7 +1515,7 @@ function Packing({
             }}
           />
           <View style={[row, { gap: 12, flexWrap: 'wrap' }]}>
-            <Tap label="Share packing list" on={share} style={[link, { minHeight: 44 }]}>
+            <Tap label="Share list" on={share} style={[link, { minHeight: 44 }]}>
               <Share2 size={16} color={accent} />
               <T size={14} f="s" color={accent}>
                 Share list

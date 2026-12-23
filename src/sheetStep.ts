@@ -1,6 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { Platform, type ScrollView } from 'react-native'
 
+// “Work, change occasion for Friday” starts with a value that the step may have changed.
+const action = (label: string) => label.slice(label.indexOf(', ') + 1)
+
 // The web dialog remains mounted while a step replaces the page inside it.
 // Its built-in focus trap handles mount/unmount, but not these transitions.
 export function useStepFocus(
@@ -33,7 +36,11 @@ export function useStepFocus(
         : requestAnimationFrame(() => {
             if (!panel.closest('[role="dialog"]')) return
             const buttons = Array.from(panel.querySelectorAll<HTMLElement>('[role="button"],button'))
-            const opener = label && buttons.find((b) => b.getAttribute('aria-label') === label)
+            const named = (test: (name: string) => boolean) =>
+              buttons.find((b) => test(b.getAttribute('aria-label') ?? ''))
+            const opener =
+              label &&
+              (named((name) => name === label) ?? named((name) => action(name) === action(label)))
             // If the grid reflowed during a phone rotation, the previous
             // offset can hide the opener. Move only the sheet's scroller.
             if (opener && node.contains(opener)) {

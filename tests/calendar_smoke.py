@@ -104,7 +104,7 @@ def run(browser, width, height, zone, date):
             )
             activate(day(date))
             activate(button("Plan my week"))
-            activate(button("Change dates"))
+            activate(page.get_by_role("button", name="change dates"))
             check_grid("range")
             expect(day("2027-05-17")).to_have_accessible_name("Monday, May 17, 2027, in selected range")
             activate(day("2027-05-31"))
