@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { freshData, hasButtons, type Piece } from '../src/stylist.ts'
+import { basicPiece } from '../src/basics.ts'
 import { checkPurchase, examples } from '../src/purchase.ts'
 import { references } from '../src/references.ts'
 
@@ -149,4 +150,22 @@ test('a shared type or label alone never establishes a duplicate', () => {
   const sparse = checkPurchase(unknown, data, pieces).decision('color')
   assert.equal(sparse.verdict, 'Need more information')
   assert.deepEqual(sparse.options, [])
+})
+
+test('a similar piece that cannot be worn now explains why no swap was found', () => {
+  const closet = [
+    basicPiece('tee', 'White', 'tee'),
+    basicPiece('shirt', 'Light blue', 'shirt'),
+    basicPiece('jeans', 'Blue', 'jeans'),
+    basicPiece('pants', 'Black', 'pants'),
+    basicPiece('sneakers', 'White', 'shoes'),
+  ]
+  const find = basicPiece('tee', 'Navy', 'find')
+  const advice = (change: Partial<Piece>) => {
+    const items = closet.map((p) => (p.id === 'tee' ? { ...p, ...change } : p))
+    return checkPurchase(find, freshData(), items).decision('both').explanation
+  }
+  assert.match(advice({ laundry: true }), /your white T-shirt\. It’s in the laundry, so/)
+  assert.match(advice({ stored: true }), /your white T-shirt\. It’s put away, so/)
+  assert.doesNotMatch(advice({}), /laundry|put away/)
 })

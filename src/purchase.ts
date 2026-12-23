@@ -965,7 +965,12 @@ function decide(
       similar.length === 1 ? 'Compare the similar piece first.' : 'Compare the similar pieces first.',
       mismatch
         ? 'Compare the ' + mismatch + ' with your ' + garment(item) + '. Try both with the same outfit.'
-        : 'Start with your ' + garment(item) + '. We didn’t find an easy swap in these outfits.',
+        : item.laundry || item.stored
+          ? 'The closest match is your ' +
+            garment(item) +
+            (item.laundry ? '. It’s in the laundry' : '. It’s put away') +
+            ', so these outfits leave it out.'
+          : 'Start with your ' + garment(item) + '. We didn’t find an easy swap in these outfits.',
     )
   }
 
