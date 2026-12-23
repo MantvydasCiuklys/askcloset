@@ -133,7 +133,7 @@ function suggest(source: string): Suggestion {
     }
   }
   shape = shape.replace(/\s+/g, ' ').replace(article, '')
-  if (basic && !/^[a-z]+$/.test(shape) && !compound.test(shape) && shape !== hint.kind) {
+  if (basic && !/^[a-z]+$/.test(shape) && !compound.test(shape) && shape !== hint.kind?.toLowerCase()) {
     // describeFind intentionally picks one shape from a longer description.
     // A list entry with two plausible garments needs an explicit choice.
     // Two words for one shape, such as “turtleneck sweater”, still name one garment.

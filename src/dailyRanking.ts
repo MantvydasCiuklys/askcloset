@@ -55,7 +55,8 @@ function taste(data: Data, available: Map<string, Piece>) {
 }
 
 const rainLayer = /\b(?:rain ?coats?|rain ?jackets?|trench|shells?|waterproof|water[ -]resistant)\b/i
-const winterLayer = /\b(?:puffers?|parkas?|(?:down|winter|ski|insulated)[ -](?:coats?|jackets?))\b/i
+const winterLayer =
+  /\b(?:puffers?(?! vest)|parkas?|(?:down|winter|ski|insulated|teddy)[ -](?:coats?|jackets?))\b/i
 const tee = /\b(?:tee|t[ ‐‑-]?shirt)\b/i
 export const warmCoat = (p: Piece) =>
   p.category === 'Outerwear' &&

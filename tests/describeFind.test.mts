@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describedPrice, describeFind, withoutPicture } from '../src/describeFind.ts'
+import { closetList } from '../src/closetList.ts'
+import { describedPiece, describedPrice, describeFind, withoutPicture } from '../src/describeFind.ts'
 
 test('a price needs a euro sign or word, and is never cut out of a longer number', () => {
   for (const [text, price] of [
@@ -55,4 +56,21 @@ test('things without an illustration are named, so a photo can be suggested', ()
     ['something blue', undefined],
   ] as const)
     assert.equal(withoutPicture(text), name, text)
+})
+
+test('the name keeps the words that tell similar pieces apart', () => {
+  for (const [text, name] of [
+    ['black leather jacket', 'Black leather jacket'],
+    ['brown chelsea boots', 'Brown Chelsea boots'],
+    ['black puffer vest', 'Black puffer vest'],
+    ['satin slip dress green', 'Green slip dress'],
+    ['blue denim skirt', 'Blue denim skirt'],
+    ['new balance 550 white', 'White sneakers'],
+    ['oversized grey hoodie zara', 'Gray hoodie'],
+    ['navy pinstripe blazer', 'Navy blazer'],
+  ]) {
+    const { basic, color, material, kind } = describeFind(text)
+    assert.equal(describedPiece(basic!, color!, 'x', material, kind).name, name)
+  }
+  assert.equal(closetList('brown chelsea boots').rows[0].status, 'ready')
 })

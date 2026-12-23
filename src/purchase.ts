@@ -104,7 +104,7 @@ const kindNames: Record<Category, RegExp[]> = {
     /\b(hoodies?|sweatshirts?)\b/,
   ],
   Outerwear: [
-    /puffer|parka|\b(winter|down|ski|insulated) (coat|jacket)/,
+    /puffer(?! vest)|parka|\b(winter|down|ski|insulated|teddy) (coat|jacket)/,
     /blazer|suit jacket|sport coat/,
     /trench|coat/,
     /jacket|bomber|windbreaker|anorak/,

@@ -48,9 +48,10 @@ const names: [string, RegExp, RegExp?][] = [
   // Well-known models say what they are, unless the text names another piece, as in "Converse tee".
   [
     'sneakers',
-    /\b(air (?:force|max)(?: ones?)?|jordans?|stan smiths?|sambas?|gazelles?|superstars|converse|chuck taylors?|old skools?)\b/,
+    /\b(air (?:force|max)(?: ones?)?|jordans?|stan smiths?|sambas?|gazelles?|superstars|new balances?|converse|chuck taylors?|old skools?)\b/,
   ],
   ['boots', /\b(?:doc|dr\.?) martens\b/],
+  ['heels', /(?!)/, /\bbirkenstocks?\b/],
   ['jeans', /\blevi'?s 5\d\d\b/],
   // These say little about the shape unless nothing more specific was named.
   ['utility', /(?!)/, /\b(vests?|gilets?|waistcoats?|overshirts?|shackets?|fleeces?|coveralls?)\b/],
