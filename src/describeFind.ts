@@ -2,6 +2,7 @@ import { basicCatalog, basicName, basicPiece, type Basic } from './basics.ts'
 import { aliases, basicColors } from './basicColors.ts'
 import { fabricsInEnglish, garmentsInEnglish, shadesInEnglish } from './foreignWords.ts'
 import { namedKind } from './kinds.ts'
+import { fixTypos } from './typos.ts'
 import type { Category, Piece } from './stylist.ts'
 
 // Match whole words, resolving compound names before individual words.
@@ -158,6 +159,22 @@ const unpictured: [string, RegExp][] = [
 export function withoutPicture(text: string) {
   const words = (text + ' ' + garmentsInEnglish(text)).toLowerCase()
   return unpictured.find(([, pattern]) => pattern.test(words))?.[0]
+}
+
+// For text someone types themselves. A corrected word is a guess, so ask about the shape.
+export function describeTyped(text: string, category?: Category) {
+  const hint = describeFind(text, category)
+  if ((hint.basic && hint.color) || withoutPicture(text)) return { ...hint, corrected: false }
+  const fixed = fixTypos(text)
+  if (fixed === text) return { ...hint, corrected: false }
+  const { basic, approximate, kind, color, material } = describeFind(fixed, category)
+  const shape = hint.basic ? hint : { basic, kind, approximate }
+  return {
+    ...shape,
+    color: hint.color ?? color,
+    material: hint.material ?? material,
+    corrected: shape.basic !== hint.basic || (!hint.color && !!color),
+  }
 }
 
 // A text description can specify more colors than the starter palette.

@@ -2,6 +2,7 @@ import { basicCatalog, pieceKey, ownedBasicKeys, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
 import {
   describeFind,
+  describeTyped,
   describedPiece,
   describedPrice,
   findShades,
@@ -10,6 +11,7 @@ import {
   withoutPrice,
   withoutPicture,
 } from './describeFind.ts'
+import { fixTypos } from './typos.ts'
 import { euroCents } from './journal.ts'
 import { looksDifferent } from './kinds.ts'
 import { inEnglish } from './foreignWords.ts'
@@ -28,6 +30,7 @@ const messages = {
   ambiguous: 'Check the details for one item.',
   quantity: 'Only one piece can be added from this entry.',
   link: 'Check the details suggested by the link.',
+  spelling: 'Check that this is the right piece.',
   extra: 'Check the suggested details.',
 }
 export type ClosetReason = keyof typeof messages
@@ -133,6 +136,11 @@ function suggest(source: string): Suggestion {
     text = text.replace(quantity, '').trim()
   }
   text = inEnglish(text) ?? text
+  // Read a misspelled entry as the piece it probably means, and leave it for the person to check.
+  if (describeTyped(text).corrected) {
+    text = fixTypos(text)
+    reasons.push('spelling')
+  }
   const hint = describeFind(text)
   const shades = findShades(text)
   let color = shades.length === 1 ? hint.color : undefined
@@ -183,6 +191,7 @@ function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   const reasons = row.reasons.filter(
     (r) =>
       !(r === 'approximate' && edit.basic) &&
+      !(r === 'spelling' && (edit.basic || edit.color)) &&
       !(r === 'ambiguous' && basic && color && (!row.mixedFabric || edit.material !== undefined)),
   )
   if (!color) reasons.unshift('color')

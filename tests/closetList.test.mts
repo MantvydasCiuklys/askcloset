@@ -316,3 +316,13 @@ test('what was typed is shown beside its match, except links and private-looking
   assert.deepEqual(typed, ['kimno', 'navy wool blazer', undefined, undefined])
   assert.doesNotMatch(JSON.stringify(rows), /kimno/)
 })
+
+test('a misspelled entry becomes a suggestion to check, never an automatic pick', () => {
+  const { rows } = closetList('navy blazr, balck jeans, grey hodie, my plants')
+  assert.deepEqual(
+    rows.map((r) => r.piece?.name),
+    ['Navy blazer', 'Black jeans', 'Gray hoodie', undefined],
+  )
+  assert.ok(rows.every((r) => r.status === 'review'))
+  assert.equal(closetList('navy blazer').rows[0].status, 'ready')
+})

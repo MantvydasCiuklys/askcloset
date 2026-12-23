@@ -6,6 +6,7 @@ import { basicCatalog, type Basic } from './basics.ts'
 import { ColorSwatches, shownColors } from './ColorSwatches'
 import {
   describeFind,
+  describeTyped,
   describedPiece,
   describedPrice,
   setFindColor,
@@ -136,7 +137,7 @@ function DescriptionForm({
   const [more, showMore] = useState(false)
   const [unclear, askAgain] = useState(false)
   const [allColors, showColors] = useState(false)
-  const { basic, approximate, kind, color, material } = describeFind(text)
+  const { basic, approximate, kind, color, material } = describeTyped(text)
   // Without the shopper's own word for it, a similar shape is only a guess.
   const guess = approximate && !kind
   const other = basic ? undefined : withoutPicture(text)

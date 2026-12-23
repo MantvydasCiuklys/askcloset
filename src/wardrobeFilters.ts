@@ -1,4 +1,5 @@
 import { searchInEnglish } from './foreignWords.ts'
+import { near } from './typos.ts'
 import type { Category, Piece, Style } from './stylist.ts'
 import type { WearStats } from './wear.ts'
 
@@ -98,22 +99,6 @@ function searchTerms(p: Piece) {
   const terms = [...tokens].flatMap((token) => equivalents.get(token) ?? [token])
   index.set(p, { key, terms })
   return terms
-}
-
-// Permit one transposed, missing or mistyped letter, only if there are no direct results.
-function near(term: string, word: string) {
-  // Four letters say less, so the first one and the length have to be right.
-  if (term.length === 4 && (term[0] !== word[0] || word.length !== 4)) return false
-  if (term.length < 4 || term.length > 32 || Math.abs(term.length - word.length) > 1) return false
-  let i = 0
-  while (term[i] === word[i] && i < term.length) i++
-  if (term.length !== word.length) {
-    return term.length > word.length
-      ? term.slice(i + 1) === word.slice(i)
-      : word.slice(i + 1) === term.slice(i)
-  }
-  if (term.slice(i + 1) === word.slice(i + 1)) return true
-  return term[i] === word[i + 1] && term[i + 1] === word[i] && term.slice(i + 2) === word.slice(i + 2)
 }
 
 export function searchWardrobe(

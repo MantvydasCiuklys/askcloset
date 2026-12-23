@@ -1,10 +1,10 @@
 import { basicCatalog } from './basics.ts'
-import { describeFind, describedPiece } from './describeFind.ts'
+import { describeTyped, describedPiece } from './describeFind.ts'
 import type { Piece } from './stylist.ts'
 
 // Recompute suggestions while typing, but explicit edits always win.
 export function describeItem(id: string, name: string, edits: Partial<Piece>): Piece {
-  const hints = describeFind(name, edits.category)
+  const hints = describeTyped(name, edits.category)
   const basic = edits.template
     ? basicCatalog.find((item) => item.template === edits.template)
     : hints.basic
