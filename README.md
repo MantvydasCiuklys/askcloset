@@ -74,7 +74,16 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - Open **Today** for daily suggestions. The starting weather is 18°C and partly cloudy. Tap the weather to enter a city for current conditions or specify your own. The city setting refreshes on launch after an hour.
 - Change **Occasion** or **Style**, browse with the arrows and tap **Generate outfit** for more suggestions. Under **Choose pieces to keep**, tap one or several pieces to keep them in the next suggestions, even when changing occasion, style or weather. Tap a selected piece again to unlock it. These choices last for the current session. Tap the piece count to swap garments. Hearts save looks, thumbs change future rankings and the calendar button schedules a look.
 - Open **Wardrobe** to search by name, fabric, category, color or style. Combine keywords with a category and narrow the results by color, style or laundry status. Sort alphabetically or bring the newest pieces to the top. Tap an item for **Style this item**, editing, laundry or removal. After you add personal pieces, both **Wardrobe** and **Today** default to personal items. Choose **Samples** and style a sample item to explore the demo separately.
-- Tap the profile icon to enter an optional name or change your preferred style. **Clear sample wardrobe** removes only samples and looks that depend on them.
+- Tap the item count in **Wardrobe** for an overview by type and color, with what you paid and your best value per wear. **Put away** leaves seasonal clothes out of new outfits without deleting them. The **Laundry** sheet lists pieces you have planned soon first.
+- Tap the profile icon to enter an optional name, your preferred style and the sizes you wear. Your size appears beside an item when you check it. **Download as a spreadsheet** saves your clothes with prices and wear as a CSV file. **Clear sample wardrobe** removes only samples and looks that depend on them.
+
+### Outfits, planner and wear history
+
+- Choose **Create an outfit** in **Saved**, or **Create an outfit with this** on a piece, to put a look together yourself. Open any outfit to add or remove pieces, swap one or give it a name. The name follows the outfit into the planner and the wear history.
+- **Planner** suggests an outfit for each day and keeps the ones you add. Move a planned outfit to another day, add a note such as “Dinner at 7”, or see the next days under **Coming up**. A day that has passed shows what you wore, or lets you log it. From 5 PM, **Today** also shows the outfit planned for tomorrow.
+- **Plan my week** fills several days at once for your occasions and forecast. Its packing list takes extras such as a charger and can be shared as text.
+- Tap **Wear today** or log an earlier day to build a history in **Saved → Worn**. It shows what you wear most, what has rested for 30 days and the cost per wear of priced pieces.
+- **Saved → Shopping** adds up the prices on your wishlist and shares it as text. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
 
 ## Run locally
 
