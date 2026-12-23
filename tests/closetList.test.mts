@@ -269,3 +269,21 @@ test('a suit is listed as two pieces, and a linen shirt is not a second plain on
     ],
   )
 })
+
+test('a price in the list is kept with its piece', () => {
+  const read = (text: string) =>
+    closetList(text).rows.map(({ piece, status }) => [piece?.name, piece?.paidCents, status])
+  assert.deepEqual(read('white tee €20, blue jeans 39,99, red dress (35€), 2025 navy blazer'), [
+    ['White T-shirt', 2000, 'ready'],
+    ['Blue jeans', 3999, 'ready'],
+    ['Red dress', 3500, 'ready'],
+    ['Navy blazer', undefined, 'review'],
+  ])
+  // Sizes and other currencies are not euros.
+  assert.deepEqual(
+    closetList('white sneakers 42.5; black coat $50.00; blue jeans size 38.40').rows.map(
+      (row) => row.piece?.paidCents,
+    ),
+    [undefined, undefined, undefined],
+  )
+})

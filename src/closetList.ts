@@ -3,11 +3,14 @@ import { basicColors } from './basicColors.ts'
 import {
   describeFind,
   describedPiece,
+  describedPrice,
   findShades,
   setFindColor,
   wholeSuit,
+  withoutPrice,
   withoutPicture,
 } from './describeFind.ts'
+import { euroCents } from './journal.ts'
 import { looksDifferent } from './kinds.ts'
 import { inEnglish } from './foreignWords.ts'
 import { productHint } from './productHint.ts'
@@ -37,7 +40,12 @@ export type ClosetRow = ClosetEdit & {
   reasons: ClosetReason[]
   message: string
 }
-type Suggestion = ClosetEdit & { reasons: ClosetReason[]; mixedFabric?: boolean; kind?: string }
+type Suggestion = ClosetEdit & {
+  reasons: ClosetReason[]
+  mixedFabric?: boolean
+  kind?: string
+  paidCents?: number
+}
 
 // Keep URLs intact through list splitting. Commas and ampersands in tracking
 // data must never produce wardrobe entries. Only productHint sees the URL.
@@ -55,6 +63,8 @@ function entries(text: string) {
   const rows: string[] = []
   // "Blazer (Zara, size M)" and "trousers - H&M" are one piece each.
   const whole = masked
+    // A decimal comma belongs to its price.
+    .replace(/(?<!\b(?:sizes?|eu|uk|us) \d*)(\d),(\d{2})(?!\d)/gi, '$1.$2')
     .replace(/\([^()\n]{1,80}\)/g, (note) => note.replace(/[,;&+]|\band\b/gi, ' '))
     .replace(/\b(?:[a-z] ?& ?[a-z]|pull ?& ?bear|marks ?& ?spencer)\b/gi, ' ')
   for (const block of whole.split(/[\r\n\u2028\u2029,;•●▪◦‣]+/)) {
@@ -107,7 +117,8 @@ function suggest(source: string): Suggestion {
   )
     return { reasons }
 
-  let text = source
+  const paidCents = euroCents(describedPrice(source) ?? '')
+  let text = withoutPrice(source)
     .toLowerCase()
     .replace(/[-‐‑–—\s]+/g, ' ')
     .trim()
@@ -145,7 +156,7 @@ function suggest(source: string): Suggestion {
       reasons.push('ambiguous')
     } else if (!reasons.length) reasons.push('extra')
   }
-  return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind }
+  return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind, paidCents }
 }
 
 function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
@@ -165,7 +176,7 @@ function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   if (!basic) reasons.unshift('unknown')
   // Another type picked by hand replaces the word from the list.
   const kind = basic === row.basic ? row.kind : undefined
-  return { basic, color, material, kind, reasons: [...new Set(reasons)] }
+  return { basic, color, material, kind, paidCents: row.paidCents, reasons: [...new Set(reasons)] }
 }
 
 export function closetList(
@@ -200,8 +211,9 @@ export function closetList(
     const n = (occurrences.get(group) ?? 0) + 1
     occurrences.set(group, n)
     const key = 'list-' + group + '-' + n
-    const { basic, color, material, kind, reasons } = edited(original, edits[key])
-    const piece = basic && color ? describedPiece(basic, color, key, material ?? '', kind) : undefined
+    const { basic, color, material, kind, paidCents, reasons } = edited(original, edits[key])
+    const described = basic && color && describedPiece(basic, color, key, material ?? '', kind)
+    const piece = described ? { ...described, paidCents } : undefined
     const missing = basic ? undefined : withoutPicture(source)
     let status: ClosetRow['status'] = reasons.length ? 'review' : 'ready'
     if (basic && color && piece) {

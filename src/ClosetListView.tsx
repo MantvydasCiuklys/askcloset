@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronRight, Palette, Pencil, Shirt, ShieldCheck } f
 import { basicColors } from './basicColors'
 import { basicCatalog } from './basics'
 import { type ClosetEdit, type ClosetRow, closetList, closetListLimit } from './closetList'
+import { euro } from './journal'
 import { wardrobeGap, type Piece } from './stylist'
 import { ChoiceField } from './ChoiceField'
 import {
@@ -31,7 +32,7 @@ import {
 
 const types = ['Choose type', ...basicCatalog.map((b) => b.label).sort()]
 const colors = ['Choose color', ...Object.keys(basicColors).sort()]
-const example = 'White tee, blue jeans and white sneakers'
+const example = 'White tee, blue jeans €40 and white sneakers'
 type Corrections = Record<string, ClosetEdit>
 type Picks = Record<string, boolean>
 type Draft = { text: string; edits: Corrections; picks: Picks }
@@ -160,7 +161,13 @@ function Entry({
 }) {
   const name =
     item.piece?.name || [item.color, item.basic?.label].filter(Boolean).join(' ') || 'Unrecognized item'
-  const detail = item.message || item.piece?.material || item.basic?.category
+  const price = item.piece?.paidCents
+  const detail = [
+    item.message || item.piece?.material || item.basic?.category,
+    price === undefined ? '' : euro(price),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const disabled = blocked(item)
   return (
     <View

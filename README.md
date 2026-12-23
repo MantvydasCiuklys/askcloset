@@ -68,6 +68,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - On Android, add AskCloset to the home screen to share a photo, screenshot or product link to it from a store's app. The photo stays on the phone (`public/sw.js`) until AskCloset opens and checks it. The worker does nothing else.
 - For online shopping, use the link icon, paste a retailer URL and select a screenshot of the exact item and color. The screenshot supplies the image. AskCloset does not fetch the retailer page.
 - You can also paste a whole message with one link, such as the text a store's app shares. Its words help when the link says little.
+- A price in a typed list, such as “blue jeans €40”, is kept with the piece.
 - A link, description, typed list or wardrobe search can use the common words for clothes, colors and fabrics in English, Lithuanian, German, French, Spanish, Italian or Polish. Add words in `src/foreignWords.ts`.
 - Open the store version of an outfit and choose **Save find and outfit**. Your choice of details and exact combination stay with the wishlist entry. Use **Check again** to revisit it. Opening a wishlist item checks your current wardrobe, including laundry. If the recommendation has changed, you can also see the original verdict.
 - On a new check, tap **Compare with wishlist** to see how this item compares with a saved find. The current photo can stay unsaved. **Back to my check** returns you to the same photo and choices.

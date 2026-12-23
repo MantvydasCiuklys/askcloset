@@ -25,9 +25,10 @@ def run(browser, size):
         expect(field).to_be_visible()
         expect(v.button('Review list')).to_be_disabled()
         v.snapshot('blank')
-        field.fill('white tee, blue jeans and white sneakers')
+        field.fill('white tee, blue jeans €39,95 and white sneakers')
         v.snapshot('text')
         v.tap('Review list')
+        expect(v.page.get_by_text('· €39.95')).to_be_visible()
         expect(v.button('Add 3 items')).to_be_enabled()
         v.text('You have the pieces for an outfit. Check the shapes and colors.')
         v.snapshot('first')
@@ -42,6 +43,7 @@ def run(browser, size):
         items = v.read()['items']
         assert {i['template'] for i in items} == {'tee','jeans','sneakers'}
         assert len({UUID(i['id']) for i in items}) == 3
+        assert [i.get('paidCents') for i in items if i['template'] == 'jeans'] == [3995]
         v.snapshot('wardrobe')
         v.tap('Add item', 'Add a list')
         if size[0]==320:

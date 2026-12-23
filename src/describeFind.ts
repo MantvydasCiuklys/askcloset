@@ -94,14 +94,27 @@ const shades = new RegExp(
   'i',
 )
 
+const amount = String.raw`(\d{1,6}(?:[.,]\d{1,2})?)(?![\d.,]*\d)`
+const euros = new RegExp(`€\\s*${amount}|(?<![\\d.,])${amount}\\s*(?:€(?!\\s*\\d)|eur(?:os?)?\\b)`, 'i')
+// Two decimals read as a price even without a sign. Sizes such as 42.5 have one.
+const cents =
+  /(?<![\d.,£$][ ]?)(?<!\b(?:sizes?|eu|uk|us) )(\d{1,4}[.,]\d{2})(?![\d.,]*\d)(?!\s*(?:[£$%]|[a-z]{1,3}\b))/i
+const written = (text: string) => euros.exec(text) ?? cents.exec(text)
+
 // A price written into the description, such as "navy blazer €89".
 export function describedPrice(text: string) {
-  const amount = String.raw`(\d{1,6}(?:[.,]\d{1,2})?)(?![\d.,]*\d)`
-  const match = new RegExp(
-    `€\\s*${amount}|(?<![\\d.,])${amount}\\s*(?:€(?!\\s*\\d)|eur(?:os?)?\\b)`,
-    'i',
-  ).exec(text)
+  const match = written(text)
   return match?.[1] ?? match?.[2]
+}
+
+export function withoutPrice(text: string) {
+  const match = written(text)
+  return match
+    ? text
+        .replace(match[0], ' ')
+        .replace(/\(\s*\)|[-–—:]\s*$/, '')
+        .trim()
+    : text
 }
 
 // Preserve extra details and unconfirmed shapes when changing a swatch.
