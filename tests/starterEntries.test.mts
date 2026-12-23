@@ -84,7 +84,8 @@ test('a single listed garment surfaces immediately, without borrowing reference 
   const result = checkPurchase(store, freshData(), [stale])
   assert.equal(result.similar[0].visual, 0)
   const sparse = result.decision('color')
-  assert.equal(sparse.verdict, 'Need more information')
+  // The shopper owns the same type in the same color, which needs no outfits to matter.
+  assert.equal(sparse.verdict, 'Think twice')
   assert.match(sparse.explanation, /red cardigan/)
   assert.equal(sparse.covered, 0)
 

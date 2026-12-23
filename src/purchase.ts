@@ -872,7 +872,9 @@ function decide(
     if (listed) {
       const difference = detailDifference(candidate, listed.piece)
       return answer(
-        missing,
+        // Owning the same thing already is reason enough, even in a wardrobe
+        // too small to show the looks it repeats.
+        difference ? missing : 'Think twice',
         difference
           ? 'Same color, different ' + difference + '.'
           : 'Same type and color as a piece you own.',
@@ -960,10 +962,10 @@ function decide(
     const mismatch = detailDifference(candidate, item)
     return answer(
       'Think twice',
-      'Compare the similar pieces first.',
+      similar.length === 1 ? 'Compare the similar piece first.' : 'Compare the similar pieces first.',
       mismatch
         ? 'Compare the ' + mismatch + ' with your ' + garment(item) + '. Try both with the same outfit.'
-        : 'Check your ' + garment(item) + ' first. We couldn’t verify a swap in these outfits.',
+        : 'Start with your ' + garment(item) + '. We didn’t find an easy swap in these outfits.',
     )
   }
 

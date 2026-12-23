@@ -98,7 +98,7 @@ export function SideBySide({
               : 'Try both with the same pieces. Add shoes to complete the look.'
             : comparison.reason +
               (result.coverage.complete
-                ? '. We couldn’t verify a swap in these outfits.'
+                ? '. We didn’t find an easy swap in these outfits.'
                 : '. Compare the cut and fabric before deciding.')}
       </T>
       {Platform.OS === 'web' && (active.modelId || scannedFind) && (
