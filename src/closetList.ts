@@ -64,7 +64,9 @@ function entries(text: string) {
   // "Blazer (Zara, size M)" and "trousers - H&M" are one piece each.
   const whole = masked
     // A decimal comma belongs to its price.
-    .replace(/(?<!\b(?:sizes?|eu|uk|us) \d*)(\d),(\d{2})(?!\d)/gi, '$1.$2')
+    .replace(/\b((?:sizes?|eu|uk|us) \d*)?(\d+),(\d{2})(?!\d)/gi, (all, size, whole, part) =>
+      size ? all : whole + '.' + part,
+    )
     .replace(/\([^()\n]{1,80}\)/g, (note) => note.replace(/[,;&+]|\band\b/gi, ' '))
     .replace(/\b(?:[a-z] ?& ?[a-z]|pull ?& ?bear|marks ?& ?spencer)\b/gi, ' ')
   for (const block of whole.split(/[\r\n\u2028\u2029,;•●▪◦‣]+/)) {

@@ -95,26 +95,34 @@ const shades = new RegExp(
 )
 
 const amount = String.raw`(\d{1,6}(?:[.,]\d{1,2})?)(?![\d.,]*\d)`
-const euros = new RegExp(`€\\s*${amount}|(?<![\\d.,])${amount}\\s*(?:€(?!\\s*\\d)|eur(?:os?)?\\b)`, 'i')
+const signed = new RegExp(`€\\s*${amount}`)
+const euros = new RegExp(`(^|[^\\d.,])${amount}\\s*(?:€(?!\\s*\\d)|eur(?:os?)?\\b)`, 'i')
 // Two decimals read as a price even without a sign. Sizes such as 42.5 have one.
-const cents =
-  /(?<![\d.,£$][ ]?)(?<!\b(?:sizes?|eu|uk|us) )(\d{1,4}[.,]\d{2})(?![\d.,]*\d)(?!\s*(?:[£$%]|[a-z]{1,3}\b))/i
-const written = (text: string) => euros.exec(text) ?? cents.exec(text)
+const cents = /(^|[^\d.,])(\d{1,4}[.,]\d{2})(?![\d.,]*\d)(?!\s*(?:[£$%]|[a-z]{1,3}\b))/i
+const notEuros = /(?:[£$] ?|\b(?:sizes?|eu|uk|us) )$/i
 
-// A price written into the description, such as "navy blazer €89".
-export function describedPrice(text: string) {
-  const match = written(text)
-  return match?.[1] ?? match?.[2]
+// Older Safari versions can't read a pattern that looks behind. One of those anywhere
+// in the app stops all of it from loading, so the text before a price is checked here.
+function writtenPrice(text: string) {
+  const first = signed.exec(text)
+  if (first) return { value: first[1], start: first.index, end: first.index + first[0].length }
+  for (const pattern of [euros, cents]) {
+    const match = pattern.exec(text)
+    if (!match) continue
+    const start = match.index + match[1].length
+    if (pattern === cents && notEuros.test(text.slice(0, start))) continue
+    return { value: match[2], start, end: match.index + match[0].length }
+  }
 }
 
+// A price written into the description, such as "navy blazer €89".
+export const describedPrice = (text: string) => writtenPrice(text)?.value
+
 export function withoutPrice(text: string) {
-  const match = written(text)
-  return match
-    ? text
-        .replace(match[0], ' ')
-        .replace(/\(\s*\)|[-–—:]\s*$/, '')
-        .trim()
-    : text
+  const price = writtenPrice(text)
+  if (!price) return text
+  const rest = text.slice(0, price.start) + ' ' + text.slice(price.end)
+  return rest.replace(/\(\s*\)|[-–—:]\s*$/, '').trim()
 }
 
 // Preserve extra details and unconfirmed shapes when changing a swatch.

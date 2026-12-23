@@ -21,7 +21,7 @@ export const kinds: [string, string, RegExp][] = [
   ['trench', 'raincoat', /\brain ?coats?\b/],
   ['trench', 'peacoat', /\bpea ?coats?\b/],
   ['trench', 'overcoat', /\bovercoats?\b/],
-  ['trench', 'coat', /(?<!trench )\bcoats?\b/],
+  ['trench', 'coat', /^(?!.*\btrench coats?\b).*\bcoats?\b/],
   ['dress', 'jumpsuit', /\bjumpsuits?\b/],
   ['dress', 'slip dress', /\bslip dress(es)?\b/],
   ['dress', 'shirt dress', /\bshirt ?dress(es)?\b/],
@@ -67,7 +67,7 @@ export const kinds: [string, string, RegExp][] = [
   ['shirt', 'denim shirt', /\bdenim shirts?\b/],
   ['shirt', 'flannel shirt', /\bflannel shirts?\b/],
   ['shirt', 'blouse', /\bblouses?\b/],
-  ['hoops', 'earrings', /(?<!hoop )\bearrings?\b/],
+  ['hoops', 'earrings', /^(?!.*\bhoop earrings?\b).*\bearrings?\b/],
 ]
 
 // The illustration shows these well, so there is nothing to explain about it.

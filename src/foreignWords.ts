@@ -21,7 +21,10 @@ const garments: [string, RegExp][] = [
   ['jeans', /\b(dzins\w*|jeans(?:hosen?|y)|dzinsy|vaqueros?)\b/],
   ['shorts', /\b(sortai|sortu|bermudas?|szort\w*|pantaloncini)\b/],
   ['leggings', /\b(tampres|legginsy|mallas)\b/],
-  ['trousers', /\b(kelnes?|kelniu|\w{3,}(?<!strumpf|unter)hosen?|pantalon(?:es|i|s)?|spodn\w*)\b/],
+  [
+    'trousers',
+    /\b(kelnes?|kelniu|(?!\w*(?:strumpf|unter)hose)\w{3,}hosen?|pantalon(?:es|i|s)?|spodn\w*)\b/,
+  ],
   ['skirt', /\b(sijon\w*|\w+rock|jupes?|faldas?|gonn[ae]|spodnic\w*)\b/],
   // Outfit advice depends on these, so name them before a plain coat or jacket.
   ['winter jacket', /\b(ziemin\w* striuk\w*|winterjacken?|kurtk\w* zimow\w*)\b/],
@@ -33,7 +36,7 @@ const garments: [string, RegExp][] = [
   ['puffer', /\b(pukin\w*|daunenjacken?|doudounes?|piumin[oi]|plumiferos?)\b/],
   [
     'coat',
-    /\b(palt(?:as|ai|o|u)|apsiaust\w*|\w*(?<!bade)mantel|manteaux?|abrigos?|cappott[oi]|plaszcz\w*)\b/,
+    /\b(palt(?:as|ai|o|u)|apsiaust\w*|(?!\w*bademantel)\w*mantel|manteaux?|abrigos?|cappott[oi]|plaszcz\w*)\b/,
   ],
   ['vest', /\b(liemene(?!l)\w*|\w*westen?|chalecos?|kamizelk\w*)\b/],
   [
@@ -53,7 +56,7 @@ const garments: [string, RegExp][] = [
   ['loafers', /\b(mokas\w*|mocas\w*|mocassin\w*)\b/],
   ['flats', /\b(balerin\w*|ballerin\w*|bailarinas?)\b/],
   ['slippers', /\b(hausschuhe?|pantoufles?|chaussons?|pantofole|kapcie)\b/],
-  ['shoes', /\b(bat(?:ai|u|eliai)|\w*(?<!hand)schuhe?|chaussures?|zapatos?|scarp[ae]|buty)\b/],
+  ['shoes', /\b(bat(?:ai|u|eliai)|(?!\w*handschuh)\w*schuhe?|chaussures?|zapatos?|scarp[ae]|buty)\b/],
   ['backpack', /\b(kuprin\w*|sac a dos|mochilas?|zain[oi]|plecak\w*)\b/],
   ['bag', /\b(rankin\w*|kreps(?:ys|iai)|\w*taschen?|sacs?|bolsos?|bors[ae]|toreb\w*)\b/],
   [
