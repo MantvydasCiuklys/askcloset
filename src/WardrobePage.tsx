@@ -23,7 +23,7 @@ type Props = {
   page: PageState
   inspect: (item: Piece) => void
   showOutfits: () => void
-  items: Pick<ItemActions, 'bringGuest' | 'changeLaundry' | 'putAway' | 'remove'>
+  items: Pick<ItemActions, 'addPrices' | 'bringGuest' | 'changeLaundry' | 'putAway' | 'remove'>
 }
 
 const tool: ViewStyle = { ...row, minHeight: 44, gap: 7, paddingHorizontal: 12 }
@@ -91,6 +91,7 @@ export function WardrobePage(props: Props) {
           items={collection}
           sample={viewingSamples}
           onLaundry={items.changeLaundry}
+          onPrices={items.addPrices}
           onOutfits={showOutfits}
           onItem={inspect}
           onAdd={add}

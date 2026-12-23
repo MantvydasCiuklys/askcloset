@@ -45,6 +45,27 @@ def run(browser, size):
         v.text('1 of 5')
         v.snapshot('shown')
 
+    # Several prices can be added at once, the most worn clothes first.
+    with Visit(browser, 'prices-' + str(size[0]), size, closet()) as v:
+        v.tap('Wardrobe', 'Wardrobe overview, 5 items', 'Add prices')
+        fields = v.page.get_by_role('dialog').get_by_role('textbox')
+        expect(fields).to_have_count(3)
+        expect(v.button('Save prices')).to_be_disabled()
+        names = [f.get_attribute('aria-label') for f in fields.all()]
+        assert names[2] == 'Price of Black dress in euros', names
+        v.page.get_by_label('Price of Blue jeans in euros').fill('sixty')
+        v.text('Enter each price like 79 or 79.95.')
+        expect(v.button('Save prices')).to_be_disabled()
+        v.page.get_by_label('Price of Blue jeans in euros').fill('60')
+        v.page.get_by_label('Price of White sneakers in euros').fill('79,95')
+        v.snapshot('typed')
+        v.tap('Close', 'Keep editing', 'Save 2 prices')
+        v.text('2 prices added')
+        paid = {p['template']: p.get('paidCents') for p in v.read()['items']}
+        assert paid == {'tee': 2000, 'jeans': 6000, 'sneakers': 7995, 'dress': None, 'boots': 12000}, paid
+        v.tap('Undo')
+        assert not next(p for p in v.read()['items'] if p['template'] == 'jeans').get('paidCents')
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

@@ -16,6 +16,7 @@ import {
   returnPiece,
   savePiece,
   setLaundry,
+  setPrices,
   setStored,
 } from './wardrobeEdits'
 
@@ -138,6 +139,12 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     page.select(next)
     open('item')
   }
+  function addPrices(prices: ReadonlyMap<string, number>) {
+    reversible(
+      setPrices(data, prices),
+      prices.size === 1 ? 'Price added' : prices.size + ' prices added',
+    )
+  }
   function remove(ids: string[]) {
     setSession((s) => forgetChecks(s, ids))
     const next = forgetPieces(data, ids)
@@ -160,6 +167,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     reversible(returnPiece(data, id, Date.now()), 'Marked as returned', true)
   }
   return {
+    addPrices,
     changeLaundry,
     putAway,
     updateShopping,

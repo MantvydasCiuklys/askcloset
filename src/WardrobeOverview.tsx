@@ -15,6 +15,7 @@ type Props = {
   category: (name: Category) => void
   color: (name: string) => void
   resting: () => void
+  price: () => void
   select: (item: Piece) => void
 }
 
@@ -39,7 +40,16 @@ function Heading({ children }: { children: string }) {
   )
 }
 
-export function WardrobeOverviewSheet({ data, items, close, category, color, resting, select }: Props) {
+export function WardrobeOverviewSheet({
+  data,
+  items,
+  close,
+  category,
+  color,
+  resting,
+  price,
+  select,
+}: Props) {
   const today = localDate()
   const {
     kinds,
@@ -59,15 +69,29 @@ export function WardrobeOverviewSheet({ data, items, close, category, color, res
         <Fact value={String(items.length)} label={items.length === 1 ? 'piece' : 'pieces'} />
         {logged && <Fact value={String(recent)} label={`worn in the last ${restingDays} days`} />}
       </View>
-      {paid.count > 0 ? (
+      {paid.count > 0 && (
         <T size={15} style={{ lineHeight: 22 }}>
           You paid {euro(paid.cents)} for{' '}
           {paid.count === items.length ? 'everything here' : `the ${paid.count} with a price`}.
         </T>
-      ) : (
-        <T size={14} color={muted} style={{ lineHeight: 21 }}>
-          Open a piece and add what you paid to see its cost per wear here.
-        </T>
+      )}
+      {paid.count < items.length && (
+        <Tap
+          label="Add prices"
+          on={price}
+          style={[row, { gap: 12, minHeight: 48, borderRadius: 12 }]}
+          hover={{ backgroundColor: tile }}
+        >
+          <T f="m" size={15} style={{ flex: 1, lineHeight: 21 }}>
+            {paid.count
+              ? `${items.length - paid.count} without a price`
+              : 'Add what you paid to see the cost per wear'}
+          </T>
+          <T f="s" size={14} color={accent}>
+            Add
+          </T>
+          <ChevronRight size={16} color={accent} />
+        </Tap>
       )}
       {unworn > 0 && (
         <Tap

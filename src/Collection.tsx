@@ -45,6 +45,7 @@ import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import { Data, Piece, categories, Look, styles, type Category, localDate, wardrobeHint } from './stylist'
 import { SavedOutfits } from './SavedOutfits'
 import { neededFor } from './planDates'
+import { PriceListSheet } from './PriceList'
 import { WardrobeOverviewSheet } from './WardrobeOverview'
 import { firstWear, wearStats } from './wear'
 export function Empty({
@@ -414,6 +415,7 @@ export function Clothes({
   onAll,
   onAdd,
   onLaundry,
+  onPrices,
   onOutfits,
   sample = false,
   heading = false,
@@ -430,6 +432,7 @@ export function Clothes({
   onAll?: () => void
   onAdd: () => void
   onLaundry?: (ids: string[], laundry: boolean) => void
+  onPrices?: (prices: Map<string, number>) => void
   onOutfits?: () => void
   sample?: boolean
   heading?: boolean
@@ -440,6 +443,7 @@ export function Clothes({
   const [filters, setFilters] = useState(initialFilters)
   const [editing, edit] = useState(false)
   const [totals, showTotals] = useState(false)
+  const [pricing, showPrices] = useState(false)
   const [managing, manage] = useState<'select' | 'restore'>()
   const { width: w } = useWindowDimensions()
   const small = w < 600
@@ -701,6 +705,10 @@ export function Clothes({
             showTotals(false)
             setFilters({ color: name })
           }}
+          price={() => {
+            showTotals(false)
+            showPrices(true)
+          }}
           resting={() => {
             showTotals(false)
             select('All')
@@ -709,6 +717,17 @@ export function Clothes({
           select={(item) => {
             showTotals(false)
             onItem(item)
+          }}
+        />
+      )}
+      {pricing && overview && (
+        <PriceListSheet
+          data={overview}
+          items={items}
+          close={() => showPrices(false)}
+          save={(prices) => {
+            showPrices(false)
+            onPrices?.(prices)
           }}
         />
       )}

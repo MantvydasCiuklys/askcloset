@@ -190,3 +190,18 @@ export function staleEntries(entries: ShoppingEntry[], next: Data) {
     return !updated || updated.photo !== piece.photo || updated.modelId !== piece.modelId
   })
 }
+
+// A piece from a shopping check keeps its price on the purchase, where the
+// month's spending finds it.
+export function setPrices(data: Data, prices: ReadonlyMap<string, number>): Data {
+  const bought = new Set(data.shopping?.flatMap((e) => (e.status === 'bought' ? [e.piece.id] : [])))
+  return {
+    ...data,
+    items: data.items.map((p) =>
+      prices.has(p.id) && !bought.has(p.id) ? { ...p, paidCents: prices.get(p.id) } : p,
+    ),
+    shopping: data.shopping?.map((e) =>
+      e.status === 'bought' && prices.has(e.piece.id) ? { ...e, priceCents: prices.get(e.piece.id) } : e,
+    ),
+  }
+}

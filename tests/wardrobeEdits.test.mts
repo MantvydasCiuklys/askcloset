@@ -14,6 +14,7 @@ import {
   returnPiece,
   savePiece,
   setLaundry,
+  setPrices,
   staleEntries,
   toggleSaved,
 } from '../src/wardrobeEdits.ts'
@@ -181,4 +182,22 @@ test('a changed outfit keeps its place among the saved ones and never appears tw
   assert.deepEqual(replaceSaved([a, b, c], b, look('x', 'c')), [a, look('x', 'c')])
   assert.equal(replaceSaved([a], b, c), undefined)
   assert.equal(replaceSaved([a], undefined, c), undefined)
+})
+
+test('prices land on the purchase when there is one, and on the piece otherwise', () => {
+  const [tee, jeans] = freshData().items.map((p, i) => ({ ...p, id: 'own-' + i }))
+  const purchase = { piece: jeans, status: 'bought' as const, date: 1 }
+  const data = { ...freshData(), items: [tee, jeans], shopping: [purchase] }
+  const next = setPrices(
+    data,
+    new Map([
+      [tee.id, 2000],
+      [jeans.id, 6000],
+    ]),
+  )
+  assert.deepEqual(
+    next.items.map((p) => p.paidCents),
+    [2000, undefined],
+  )
+  assert.equal(next.shopping?.[0].priceCents, 6000)
 })
