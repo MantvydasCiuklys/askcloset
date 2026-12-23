@@ -68,7 +68,7 @@ def run(browser, width):
             expect(button("Next categories")).to_have_count(0)
         tap("Laundry")
         expect(page.get_by_text("All your clothes are clean.")).to_be_visible()
-        tap("Clear filters")
+        tap("Show all clothes")
         expect(button("All")).to_be_in_viewport(ratio=0.98)
         expect(shirt).to_be_visible()
 

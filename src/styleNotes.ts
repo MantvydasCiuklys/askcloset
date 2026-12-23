@@ -63,6 +63,8 @@ const headings: Record<Occasion, string> = {
   'Date night': 'Date night',
 }
 
+const knitted = /^(sweater|jumper|cardigan|hoodie|sweatshirt|turtleneck|fleece)$/
+
 export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather) {
   const at = (category: Category) => {
     const piece = parts.find((p) => p.category === category)
@@ -194,7 +196,7 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
     if (weather && weather.temp < 12) {
       // Most looks of a winter need this note. Say what would help this one.
       const bare = base.noun === 'dress' || bottom?.noun === 'skirt'
-      const knit = /^(sweater|jumper|cardigan|hoodie|sweatshirt|turtleneck|fleece)$/.test(base.noun)
+      const knit = knitted.test(base.noun)
       const extra = bare
         ? 'Warm tights help on the way.'
         : knit
@@ -217,6 +219,12 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
       )
     )
       return note(`Wear the ${layer.label} open to show your ${base.label} underneath.`)
+  }
+
+  // Without a jacket, staying warm matters more than how the shirt is tucked.
+  if (weather && weather.temp < 12 && base && !layer) {
+    if (!knitted.test(base.noun))
+      return note(`Add a jacket or a warm knit over your ${base.label} at ${weather.temp}°C.`)
   }
 
   if (occasion === 'Travel' && shoes)

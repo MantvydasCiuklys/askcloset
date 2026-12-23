@@ -168,3 +168,12 @@ test('the same three garments get practical occasion changes without invented ac
   assert.match(styleNotes(separates, 'Weekend').story, /untucked/)
   assert.match(styleNotes(separates, 'Evening').story, /smooth any folds/)
 })
+
+test('a T-shirt without a jacket asks for a warm layer on a chilly day', () => {
+  const [top, jeans] = pick('shirt', 'jeans')
+  const shirt = { ...top, name: 'White T-shirt', color: 'White' }
+  const tip = (temp: number) =>
+    styleNotes([shirt, jeans], 'Everyday', { temp, condition: 'Cloudy' }).story
+  assert.equal(tip(8), 'Add a jacket or a warm knit over your white T-shirt at 8°C.')
+  assert.doesNotMatch(tip(18), /warm knit/)
+})

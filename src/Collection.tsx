@@ -520,6 +520,14 @@ export function Clothes({
     setQuery('')
     setFilters({})
   }
+  // Name what the button undoes: a search, the laundry view or real filters.
+  const narrowed = category !== 'All' || Object.values(filters).some(Boolean)
+  const clearLabel =
+    inLaundry && !dirtyCount
+      ? 'Show all clothes'
+      : query.trim() && !narrowed
+        ? 'Clear search'
+        : 'Clear filters'
   function toggleLaundry() {
     setFilters({ ...filters, availability: inLaundry ? undefined : 'In laundry' })
   }
@@ -785,7 +793,7 @@ export function Clothes({
                 ? 'Try a color, fabric or item name.'
                 : 'Try another category or remove a filter.'}
           </T>
-          <Action label="Clear filters" on={reset} style={{ marginTop: 6 }} />
+          <Action label={clearLabel} on={reset} style={{ marginTop: 6 }} />
         </View>
       )}
     </View>
