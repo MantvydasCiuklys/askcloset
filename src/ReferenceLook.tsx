@@ -68,7 +68,7 @@ export function ReferenceLook({
         </View>
         <Collage items={idea.items} style={{ height: imageHeight, backgroundColor: lilac }} />
         <T color={muted} style={{ textAlign: 'center' }} size={12}>
-          Both use the same reference image.
+          Example picture. Yours may look a little different.
         </T>
       </Tap>
       <View style={[row, { backgroundColor: '#fbf9ff', alignItems: 'stretch' }]}>
@@ -79,16 +79,18 @@ export function ReferenceLook({
         >
           <Columns2 color={accent} size={16} />
           <View style={{ flexShrink: 1, gap: 2 }}>
-            <T color={muted} size={12}>
-              Store item
-            </T>
             <T f="s" size={14} color={ink}>
-              {title}
+              Compare details
             </T>
+            {title !== other && (
+              <T color={muted} size={12}>
+                {title} or {other.toLowerCase()}
+              </T>
+            )}
           </View>
         </Tap>
         <Tap
-          label={'See owned ' + idea.occasion + ' outfit'}
+          label={'Wear yours, ' + idea.occasion + ' outfit'}
           on={() => show(true)}
           style={[
             row,
@@ -96,14 +98,9 @@ export function ReferenceLook({
             { flex: 1, gap: 4, padding: 10, borderLeftWidth: 1, borderColor: '#ded4ed', minHeight: 48 },
           ]}
         >
-          <View style={{ flexShrink: 1, gap: 2 }}>
-            <T color={muted} size={12}>
-              Your basic
-            </T>
-            <T f="s" size={14} color={ink}>
-              {other}
-            </T>
-          </View>
+          <T f="s" size={14} color={ink} style={{ flexShrink: 1 }}>
+            Wear yours
+          </T>
           <ChevronRight color={accent} size={16} />
         </Tap>
       </View>

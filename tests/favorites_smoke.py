@@ -27,7 +27,7 @@ def run(browser):
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         choose("Upload photo", ["shopping/cherry"])
-        visible("Start with one piece", timeout=60000)
+        visible("Tap a piece you own to see if they go together.", timeout=60000)
         visible("Red cardigan")
         tap("Add clothes to compare")
         pieces = ("knit", "butter", "jeans", "pants", "sneakers")

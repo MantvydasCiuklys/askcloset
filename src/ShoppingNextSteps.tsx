@@ -40,7 +40,7 @@ export function ShoppingNextSteps({
     find
   const { waitingOnLaundry, decision, demo, own, samples, count, current, firstCheck, result } = find
   const { pairs } = result
-  const prompt = firstCheck ? 'Start with one piece' : decision.explanation
+  const prompt = firstCheck ? 'Tap a piece you own to see if they go together.' : decision.explanation
   return (
     <View
       style={{

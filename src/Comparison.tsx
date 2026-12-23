@@ -107,7 +107,7 @@ function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }
 }
 function Headline({ value, size }: { value: string; size: number }) {
   const [main, last] = value.split(
-    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|(?:very )?close visual match\.|buttons up, too\.|would be new\.)$/,
+    /((?:all )?\d+(?: of \d+)? (?:looks|outfits)\.|both looks\.|(?:very )?close visual match\.|buttons up, too\.|would be new\.|(?:one|a pair) like this\.)$/,
   )
   return (
     <Text

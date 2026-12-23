@@ -90,7 +90,7 @@ def run(browser, width):
         tap('Close')
         send('Upload photo','items/shirt')
         visible('Your photo')
-        visible('Start with one piece')
+        visible('Tap a piece you own to see if they go together.')
         expect(page.get_by_text('Very close visual match',exact=True)).to_have_count(0)
         shot('first')
         tap('Try a sample closet')

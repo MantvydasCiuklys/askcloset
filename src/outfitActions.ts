@@ -76,7 +76,7 @@ export function outfitActions(
         ? 'Removed from wear history'
         : past
           ? 'Logged for ' + labelForDay(day)
-          : 'Logged in Saved · Worn',
+          : 'Added to your wear history',
     )
   }
   function removeWear(entry: Wear) {

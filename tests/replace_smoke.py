@@ -56,7 +56,7 @@ def run(browser, width):
     try:
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         choose("Upload photo")
-        visible("Start with one piece")
+        visible("Tap a piece you own to see if they go together.")
         tap("Pick basics")
         names = ["Red cardigan", "Blue jeans", "Black trousers", "White sneakers"]
         for name in names:
@@ -70,7 +70,7 @@ def run(browser, width):
         visible("Your photo")
         visible("My wardrobe (4)" if width < 640 else "My wardrobe · 4 items")
         visible("Think twice")
-        visible("You can already wear both looks.")
+        visible("You already have one like this.")
         expect(page.get_by_text("Very close visual match", exact=True)).to_have_count(0)
         tap("Wardrobe")
         for name in names:

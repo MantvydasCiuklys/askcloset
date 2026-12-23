@@ -1049,8 +1049,11 @@ function decide(
   if (illustrated(best.piece) && sameKind && best.hue && best.wanted) {
     return answer(
       'Think twice',
-      headline,
-      'The type and color match your ' + name + '. Compare the fit and fabric in person.',
+      /[^s]s$/.test(name) ? 'You already have a pair like this.' : 'You already have one like this.',
+      'Your ' +
+        name +
+        (/[^s]s$/.test(name) ? ' match' : ' matches') +
+        ' the type and color. Compare the fit and fabric in person.',
     )
   }
   // A similar category alone (e.g. any other jacket) cannot justify skipping.

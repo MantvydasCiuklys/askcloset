@@ -47,7 +47,7 @@ def run(browser, width):
         shot("sample-breakdown")
         tap("Close")
         photo("Upload photo",["shopping/cherry"])
-        visible("Start with one piece")
+        visible("Tap a piece you own to see if they go together.")
         tap("Add clothes to compare")
         photo("Choose photo",["items/"+p for p in ("knit","butter","jeans","pants","sneakers")])
         visible("5 of 5 selected", timeout=220000)
