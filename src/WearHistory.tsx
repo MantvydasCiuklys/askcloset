@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { Check, ChevronDown, ChevronRight, ChevronUp, History, Shirt, Trash2 } from 'lucide-react-native'
+import {
+  CalendarPlus,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  History,
+  Shirt,
+  Trash2,
+} from 'lucide-react-native'
 import {
   compactWears,
   wearKey,
@@ -17,7 +26,7 @@ import { coversResting, isResting, restingDays } from './wardrobeFilters'
 import { localDate, partOf, isPersonal, type Data, type Look, type Piece, type Wear } from './stylist'
 import { Calendar } from './Calendar'
 import { euro } from './journal'
-import { dayLabel } from './planDates'
+import { dayLabel, offset } from './planDates'
 import { Collage } from './Outfit'
 import {
   T,
@@ -180,6 +189,7 @@ type Props = {
   data: Data
   view: (look: Look) => void
   today: () => void
+  day: (date: string) => void
   rest: () => void
   select: (item: Piece) => void
   remove: (item: Wear) => void
@@ -310,10 +320,11 @@ function WornPieces({
   )
 }
 
-export function WearHistory({ data, view, today, rest, select, remove, filter, clear }: Props) {
+export function WearHistory({ data, view, today, day, rest, select, remove, filter, clear }: Props) {
   const { width: w } = useWindowDimensions()
   const [limit, more] = useState(12)
   const [detail, show] = useState<string>()
+  const [picking, pickDay] = useState(false)
   const compact = w < 620
   const inline = w < 930
   const now = localDate()
@@ -432,6 +443,28 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
     )
   }
 
+  const own = data.items.some(isPersonal)
+  const logDay = !focus && own && (
+    <Action
+      label="Log a day"
+      icon={CalendarPlus}
+      secondary
+      on={() => pickDay(true)}
+      style={{ height: 44, paddingHorizontal: 13 }}
+    />
+  )
+  // The planner shows what was worn that day, or lets it be logged.
+  const dayPicker = picking && (
+    <Sheet title="Which day?" close={() => pickDay(false)}>
+      <Calendar
+        data={{ plan: {}, worn: data.worn }}
+        selected={offset(now, -1)}
+        latest={offset(now, -1)}
+        on={day}
+      />
+    </Sheet>
+  )
+
   if (!focus && !entries.length)
     return (
       <View style={[center, { paddingVertical: 35, gap: 15 }]}>
@@ -446,6 +479,8 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
           favorites.
         </T>
         <Action label="See today’s looks" on={today} icon={Shirt} />
+        {logDay}
+        {dayPicker}
       </View>
     )
   const side = !focus && favorites.length > 0
@@ -465,6 +500,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
         {focus && (
           <Action label="Show all" secondary on={clear} style={{ height: 44, paddingHorizontal: 13 }} />
         )}
+        {logDay}
       </View>
       {!focus && resting.length > 0 && (
         <Tap
@@ -532,6 +568,7 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
           </View>
         </View>
       )}
+      {dayPicker}
       {!!worn && (
         <WornPieces entry={worn} items={pieces(worn)} select={select} close={() => show(undefined)} />
       )}

@@ -53,6 +53,18 @@ def run(browser, size):
         expect(v.button('Dec 18 – 24, change dates')).to_be_visible()
 
 
+    # The wear history leads to any day that has passed.
+    with Visit(browser, f'log-day-{size[0]}', size, closet) as v:
+        v.tap('Saved', 'Saved worn')
+        v.snapshot('history')
+        v.tap('Log a day')
+        expect(v.page.get_by_role('dialog', name='Which day?')).to_be_visible()
+        v.snapshot('pick')
+        day(v, 'December 14')
+        v.text('What did you wear?')
+        expect(v.button('Log an outfit')).to_be_visible()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
