@@ -244,12 +244,16 @@ export function SavedOutfits({ data, view, unsave, empty }: Props) {
 }
 
 function cardLayout(width: number, height: number, count: number) {
-  const columns = width < 620 ? 1 : width < 960 ? 2 : 3
-  const compact = count > 1 && (width < 620 || (height < 510 && width < 960))
-  const gap = compact ? 12 : 22
+  // Outfits are told apart by their picture, so give it the room. Only the
+  // smallest and the flattest screens use a list.
+  const phone = width < 620
+  const columns = phone ? (count > 1 && width >= 350 ? 2 : 1) : width < 960 ? 2 : 3
+  const compact = count > 1 && (width < 350 || (!phone && height < 510 && width < 960))
+  const pair = phone && columns === 2
+  const gap = compact || pair ? 12 : 22
   const thumb = width < 360 || (width >= 620 && width < 740) ? 102 : width < 440 ? 128 : 146
-  const titleSize = compact ? (width < 360 ? 17 : 19) : 22
-  return { compact, titleSize, gap, columns, thumb }
+  const titleSize = compact ? (width < 360 ? 17 : 19) : pair ? 17 : 22
+  return { compact, pair, titleSize, gap, columns, thumb }
 }
 
 function SavedCard({
@@ -271,7 +275,7 @@ function SavedCard({
   remove: () => void
   buttonRef: (node: View | null) => void
 }) {
-  const { titleSize, columns, thumb, gap, compact } = layout
+  const { titleSize, columns, thumb, gap, compact, pair } = layout
   const { look, pieces } = outfit
   const note = status(outfit, compact)
   const description = [look.occasion, worn, note, ...pieces.map((p) => p.name)]
@@ -300,10 +304,11 @@ function SavedCard({
         <Collage
           items={pieces}
           tint={tint}
+          portrait={pair}
           style={
             compact
               ? { width: thumb, aspectRatio: 1.16, borderRadius: 14 }
-              : { aspectRatio: 1.35, width: '100%', borderRadius: 20 }
+              : { aspectRatio: pair ? 0.86 : 1.35, width: '100%', borderRadius: pair ? 16 : 20 }
           }
         />
         <View style={[{ gap: 4 }, compact && { flex: 1 }]}>
@@ -311,7 +316,7 @@ function SavedCard({
             <T f="h" size={titleSize} lines={2}>
               {look.title}
             </T>
-            <T color={muted} size={14} lines={2}>
+            <T color={muted} size={pair ? 13 : 14} lines={2}>
               {look.occasion}
               {detail ? ' · ' + detail : ''}
               {/* Keep the date in one piece when the line wraps. */}
@@ -336,7 +341,7 @@ function SavedCard({
         style={[
           center,
           { width: 44, height: 44, borderRadius: 22 },
-          !compact && { position: 'absolute', top: 8, right: gap / 2 + 8 },
+          !compact && { position: 'absolute', top: pair ? 2 : 8, right: gap / 2 + (pair ? 2 : 8) },
         ]}
       >
         <View

@@ -298,7 +298,6 @@ export function Comparison({
   const wide = !!actions && w >= 1000 && !landscape
   const divided = wide || landscape
   const quickDecision = !!actions && landscape
-  const lateStats = landscape || (h < 680 && small)
   const paired = pair && !alternative && !similar && !complete && ideas.length <= 1 ? pair : undefined
   const look = paired || similar ? undefined : ideas[page]
   const preview = complete ? ideas[page] : undefined
@@ -570,7 +569,6 @@ export function Comparison({
     )
   return (
     <View style={wide && { borderTopWidth: 1, borderColor: line, paddingTop: 24 }}>
-      {!!stats && !lateStats && <View style={{ marginBottom: 12 }}>{stats}</View>}
       <View
         style={
           divided ? { flexDirection: 'row', gap: wide ? 36 : 14, alignItems: 'flex-start' } : undefined
@@ -696,7 +694,8 @@ export function Comparison({
           )}
         </View>
       </View>
-      {!!stats && lateStats && <View style={{ marginTop: 14 }}>{stats}</View>}
+      {/* The answer comes first. The counts behind it follow the outfits. */}
+      {!!stats && <View style={{ marginTop: 14 }}>{stats}</View>}
     </View>
   )
 }

@@ -72,19 +72,22 @@ export function Yesterday({ data, today, small, wear }: Props) {
           <Action
             label="Yes"
             icon={Check}
+            secondary
             on={() => wear(look, date)}
             style={{ height: 44, paddingHorizontal: 18, flexGrow: small ? 1 : 0 }}
           />
         )}
+        {/* Wearing today's look is the main thing to do on this page. */}
         <Action
           label={look ? 'Something else' : 'Log an outfit'}
-          secondary={!!look}
+          secondary
           on={() => log(true)}
           style={{ height: 44, paddingHorizontal: 16, flexGrow: small ? 1 : 0 }}
         />
+        {small && !look && pickSaved}
         {!small && <Round icon={X} label="Hide until tomorrow" plain glyph={16} size={44} on={hide} />}
       </View>
-      {small && <View style={{ marginVertical: -6, paddingLeft: 4 }}>{pickSaved}</View>}
+      {small && !!look && <View style={{ marginVertical: -6, paddingLeft: 4 }}>{pickSaved}</View>}
       {logging && (
         <BuildOutfit data={data} day={date} save={(l) => wear(l, date)} close={() => log(false)} />
       )}

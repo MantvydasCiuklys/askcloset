@@ -74,7 +74,7 @@ def run(browser, w, h):
         tap("Saved", "Saved worn")
         expect(button(today)).to_have_count(2)
         assert len(set(button(remove).evaluate_all("els => els.map(el => el.ariaLabel)"))) == 2
-        expect(page.get_by_text("Dec 31, 2026", exact=True)).to_be_visible()
+        expect(page.get_by_text("Wed, Dec 30, 2026", exact=True)).to_be_visible()
         if touch:
             tap("Show most worn")
         expect(page.get_by_text("2 days · €20.00 per wear", exact=True)).to_be_visible()

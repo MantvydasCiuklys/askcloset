@@ -205,7 +205,7 @@ test('a piece you only own in other colors says what would be new', () => {
   const skirt = { ...basicPiece('satin', 'Black', 'find'), color: 'Green', name: 'Green midi skirt' }
   const { decision } = checkPurchase(skirt, { ...data, items: clothes }, clothes)
   const answer = decision('both')
-  assert.equal(answer.headline, 'Green would be new.')
+  assert.equal(answer.headline, 'A green skirt would be new.')
   assert.match(answer.explanation, /closest match is your black midi skirt.*wear green often\?$/)
   // The same color again is nothing new.
   const same = { ...basicPiece('satin', 'Black', 'find') }

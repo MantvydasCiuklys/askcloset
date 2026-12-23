@@ -370,7 +370,6 @@ export function WearHistory({ data, view, today, day, rest, select, remove, filt
   const worn = detail && entries.find((entry) => wearKey(entry) === detail)
   const pieces = (entry: Wear) => entry.ids.flatMap((id) => byId.get(id) ?? [])
   function renderRow(entry: Wear, i: number) {
-    const start = entries[i - 1]?.date !== entry.date
     const items = pieces(entry)
     const key = wearKey(entry)
     const status = wearStatus(items)
@@ -378,67 +377,59 @@ export function WearHistory({ data, view, today, day, rest, select, remove, filt
     const title = items.length === 1 ? items[0].name : look.title
     const { relative, calendar } = wearDate(entry.date, now)
     const date = relative ?? calendar
+    const weekday = new Date(entry.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' })
     const names = items.map((p) => p.name).join(' · ')
     const detail = status === 'partial' ? ' · Partial look' : status === 'laundry' ? ' · In laundry' : ''
     const subtitle = entry.occasion + detail
     const description = ', ' + subtitle + (items.length > 1 ? ', ' + names : '')
     return (
-      <View key={key}>
-        {start && (
-          <View style={[row, { gap: 9, paddingTop: i ? 11 : 0, paddingBottom: 3 }]}>
-            <T f="s" size={15} color={accent} heading={3}>
-              {date}
+      <View
+        key={key}
+        style={[row, { gap: 5, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: line }]}
+      >
+        <Tap
+          label={'View ' + title + ' worn ' + date + description}
+          hint={status === 'ready' ? 'Open outfit' : 'View pieces worn'}
+          style={[row, { flex: 1, gap: compact ? 12 : 20 }]}
+          on={() => (status === 'ready' ? view(look) : show(key))}
+        >
+          <Collage
+            items={items}
+            portrait={compact}
+            tint={i}
+            style={{
+              width: compact ? (w < 360 ? 72 : 88) : 138,
+              height: compact ? (w < 360 ? 80 : 94) : 100,
+              borderRadius: 14,
+            }}
+          />
+          <View style={{ flex: 1, gap: 4 }}>
+            <T f="m" size={13} color={status === 'ready' ? muted : accent}>
+              <T f="s" size={13} color={accent}>
+                {relative ?? weekday + ', ' + calendar}
+              </T>
+              {' · ' + subtitle}
             </T>
-            {relative && (
-              <T size={14} color={muted}>
-                {calendar}
+            <T f="s" size={compact ? 16 : 19} color={ink} lines={2}>
+              {title}
+            </T>
+            {/* The picture shows the rest on a phone, where names would double the row. */}
+            {items.length > 1 && !compact && (
+              <T size={14} color={muted} lines={1} style={{ lineHeight: 19 }}>
+                {names}
               </T>
             )}
           </View>
-        )}
-        <View
-          style={[row, { gap: 5, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: line }]}
-        >
-          <Tap
-            label={'View ' + title + ' worn ' + date + description}
-            hint={status === 'ready' ? 'Open outfit' : 'View pieces worn'}
-            style={[row, { flex: 1, gap: compact ? 12 : 20 }]}
-            on={() => (status === 'ready' ? view(look) : show(key))}
-          >
-            <Collage
-              items={items}
-              portrait={compact}
-              tint={i}
-              style={{
-                width: compact ? (w < 360 ? 72 : 88) : 138,
-                height: compact ? (w < 360 ? 80 : 94) : 100,
-                borderRadius: 14,
-              }}
-            />
-            <View style={{ flex: 1, gap: 4 }}>
-              <T f="m" size={13} color={status === 'ready' ? muted : accent}>
-                {subtitle}
-              </T>
-              <T f="s" size={compact ? 16 : 19} color={ink} lines={2}>
-                {title}
-              </T>
-              {items.length > 1 && (
-                <T size={14} color={muted} lines={compact ? 3 : 1} style={{ lineHeight: 19 }}>
-                  {names}
-                </T>
-              )}
-            </View>
-            {!compact && <ChevronRight size={18} color={muted} />}
-          </Tap>
-          <Round
-            icon={Trash2}
-            label={'Remove wear from ' + date + ' for ' + title + description}
-            plain
-            glyph={17}
-            size={44}
-            on={() => remove(entry)}
-          />
-        </View>
+          {!compact && <ChevronRight size={18} color={muted} />}
+        </Tap>
+        <Round
+          icon={Trash2}
+          label={'Remove wear from ' + date + ' for ' + title + description}
+          plain
+          glyph={17}
+          size={44}
+          on={() => remove(entry)}
+        />
       </View>
     )
   }

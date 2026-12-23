@@ -149,7 +149,7 @@ export function findAdvice(
     const range = count === 1 ? 'this look' : looks + ' looks'
     return {
       ...decision,
-      headline: 'A swap for ' + range + '.',
+      headline: 'Already covered in ' + range + '.',
       explanation: describeSwap(candidate, alternative, sample, focus),
     }
   }
