@@ -4,6 +4,7 @@ import {
   dayLabel,
   daysFrom,
   initialPlanDate,
+  neededFor,
   swapLocks,
   targetStatus,
   upcoming,
@@ -58,4 +59,14 @@ test('what is ahead joins plans and notes by day, and leaves out the past', () =
     { date: '2027-01-02', look: undefined, note: 'Train' },
   ])
   assert.deepEqual(upcoming({ plan: {} }, '2026-12-30'), [])
+})
+
+test('a piece is needed for its next plan, never for one that is over', () => {
+  assert.deepEqual(Object.fromEntries(neededFor({ plan }, '2026-12-30')), {
+    tee: '2026-12-30',
+    pants: '2026-12-30',
+    shoes: '2026-12-30',
+    dress: '2026-12-31',
+  })
+  assert.deepEqual([...neededFor({ plan }, '2026-12-31').keys()], ['dress', 'shoes'])
 })

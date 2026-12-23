@@ -44,6 +44,7 @@ import { outfitActions } from './outfitActions'
 import { itemActions } from './itemActions'
 import { PaidPriceSheet } from './PaidPrice'
 import { itemOutfits } from './itemOutfits'
+import { neededFor } from './planDates'
 import { SaveIssueBanner } from './SaveIssueBanner'
 import { TodayPage } from './TodayPage'
 import { WardrobePage } from './WardrobePage'
@@ -382,6 +383,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           filtered={page.washing ? personal.filter((p) => page.washing!.includes(p.id)) : todayItems}
           restore={!page.washing}
           outfit={!!page.washing}
+          needed={neededFor(data, day)}
           onApply={items.changeLaundry}
           close={close}
         />

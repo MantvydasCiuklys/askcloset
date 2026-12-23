@@ -36,6 +36,19 @@ def run(browser, size):
         v.tap('Laundry', 'Select Blue jeans', 'Send 2 to laundry')
         assert sorted(dirty(v)) == ['mine-jeans', 'mine-tee']
 
+    # Planned clothes come first when it is time to do the washing.
+    closet = wardrobe(['jeans', 'shirt'], change=True)
+    closet['plan'] = {'2026-12-22': {'title': 'Office', 'story': '', 'occasion': 'Work',
+                                     'ids': ['mine-shirt', 'mine-sneakers']}}
+    with Visit(browser, f'wash-planned-{size[0]}', size, closet) as v:
+        v.tap('Wardrobe', 'In laundry' if v.button('In laundry').count() else 'Laundry', 'Manage laundry')
+        v.text('Light blue shirt is planned for Tue, Dec 22.')
+        v.snapshot('needed')
+        v.tap('Select planned piece')
+        expect(v.button('Select planned piece')).to_have_count(0)
+        v.tap('Mark 1 clean')
+        assert dirty(v) == ['mine-jeans']
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

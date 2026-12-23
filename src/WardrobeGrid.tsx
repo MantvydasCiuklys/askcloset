@@ -1,6 +1,17 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Platform, TextInput, View, useWindowDimensions } from 'react-native'
-import { Archive, Box, Check, ChevronDown, Plus, Search, WashingMachine, X } from 'lucide-react-native'
+import {
+  Archive,
+  Box,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  Plus,
+  Search,
+  WashingMachine,
+  X,
+} from 'lucide-react-native'
+import { dayLabel } from './planDates'
 import type { Piece } from './stylist'
 import { searchWardrobe } from './wardrobeFilters'
 import {
@@ -409,13 +420,23 @@ type LaundryProps = {
   restore: boolean
   // Only these pieces of an outfit that was worn, with the usual ones ticked.
   outfit?: boolean
+  // The day each piece is planned for next.
+  needed?: ReadonlyMap<string, string>
   onApply: (ids: string[], laundry: boolean) => void
   close: () => void
 }
 
 const washedOften = (p: Piece) => p.category === 'Tops' || p.category === 'Dresses'
 
-export function LaundrySheet({ items, filtered, restore, outfit, onApply, close }: LaundryProps) {
+export function LaundrySheet({
+  items,
+  filtered,
+  restore,
+  outfit,
+  needed,
+  onApply,
+  close,
+}: LaundryProps) {
   const { width } = useWindowDimensions()
   const [all, setAll] = useState(false)
   const scope = all ? items : filtered
@@ -424,7 +445,13 @@ export function LaundrySheet({ items, filtered, restore, outfit, onApply, close 
   const [selection, setSelection] = useState(
     () => new Set(outfit ? filtered.filter((p) => !p.laundry && washedOften(p)).map((p) => p.id) : []),
   )
-  const pool = useMemo(() => scope.filter((p) => !!p.laundry === cleaning), [scope, cleaning])
+  // Clothes that are planned soon come first when it is time to do the washing.
+  const { pool, due } = useMemo(() => {
+    const pool = scope.filter((p) => !!p.laundry === cleaning)
+    const day = (p: Piece) => needed?.get(p.id) ?? ''
+    const due = cleaning ? pool.filter(day).sort((a, b) => day(a).localeCompare(day(b))) : []
+    return { pool: due.length ? [...due, ...pool.filter((p) => !day(p))] : pool, due }
+  }, [scope, cleaning, needed])
   const { visible, closeMatches } = useMemo(() => searchWardrobe(pool, 'All', query, {}), [pool, query])
   const dirtyCount = cleaning ? pool.length : scope.length - pool.length
   const selected = pool.filter((p) => selection.has(p.id))
@@ -488,6 +515,32 @@ export function LaundrySheet({ items, filtered, restore, outfit, onApply, close 
               ? 'Select clean pieces to use in outfits again.'
               : 'Select pieces to leave out of outfits until you mark them clean.'}
           </T>
+        )}
+        {due.length > 0 && (
+          <View
+            style={[
+              row,
+              { gap: 10, padding: 12, borderRadius: 14, backgroundColor: lilac, minHeight: 44 },
+            ]}
+          >
+            <CalendarDays size={17} color={accent} />
+            <T f="m" size={14} style={{ flex: 1, lineHeight: 20 }}>
+              {due.length === 1
+                ? `${due[0].name} is planned for ${dayLabel(needed!.get(due[0].id)!)}.`
+                : `${due.length} pieces are planned, the first for ${dayLabel(needed!.get(due[0].id)!)}.`}
+            </T>
+            {due.some((p) => !selection.has(p.id)) && (
+              <Tap
+                label={due.length === 1 ? 'Select planned piece' : 'Select planned pieces'}
+                on={() => select(due, true)}
+                hitSlop={10}
+              >
+                <T f="s" size={14} color={accent}>
+                  Select
+                </T>
+              </Tap>
+            )}
+          </View>
         )}
         {pool.length > 9 && (
           <View style={row}>

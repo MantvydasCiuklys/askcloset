@@ -21,6 +21,14 @@ export function upcoming({ plan, notes }: Pick<Data, 'plan' | 'notes'>, today: s
     .map((date) => ({ date, look: plan[date] as Look | undefined, note: notes?.[date] }))
 }
 
+// The first planned day of each piece, to see what has to be clean in time.
+export function neededFor(data: Pick<Data, 'plan' | 'notes'>, today: string) {
+  const days = new Map<string, string>()
+  for (const { date, look } of upcoming(data, today))
+    for (const id of look?.ids ?? []) if (!days.has(id)) days.set(id, date)
+  return days
+}
+
 // An explicit target from Planner always wins. Scheduling the same outfit again
 // should offer the next open day, even if the original plan was in the past.
 export function initialPlanDate(plan: Data['plan'], look: Look, today: string, another?: string) {

@@ -44,6 +44,7 @@ import {
 import { LaundrySheet, WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import { Data, Piece, categories, Look, styles, type Category, localDate, wardrobeHint } from './stylist'
 import { SavedOutfits } from './SavedOutfits'
+import { neededFor } from './planDates'
 import { WardrobeOverviewSheet } from './WardrobeOverview'
 import { firstWear, wearStats } from './wear'
 export function Empty({
@@ -725,6 +726,7 @@ export function Clothes({
           items={items.filter((p) => !p.stored)}
           filtered={laundryScope.filter((p) => !p.stored)}
           restore={managing === 'restore' || inLaundry}
+          needed={overview && neededFor(overview, localDate())}
           close={() => manage(undefined)}
           onApply={(ids, laundry) => {
             manage(undefined)
