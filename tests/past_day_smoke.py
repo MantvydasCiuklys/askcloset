@@ -41,6 +41,13 @@ def run(browser, size):
         v.text('Already logged for this day.')
         expect(v.button('Log outfit')).to_be_disabled()
         v.tap('Close')
+        # A saved outfit is quicker to log. Worn once already that day, it isn't offered again.
+        v.tap('Choose a saved outfit')
+        v.snapshot('saved')
+        v.tap('White and blue')
+        expect(v.button('Worn, White and blue')).to_be_visible()
+        expect(v.button('Choose a saved outfit')).to_have_count(0)
+        assert len(v.read()['worn']) == 3
         # A week is still planned from today on.
         v.tap('Plan my week')
         expect(v.button('Dec 18 – 24, change dates')).to_be_visible()

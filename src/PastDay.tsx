@@ -3,7 +3,8 @@ import { View } from 'react-native'
 import { ChevronRight, Shirt } from 'lucide-react-native'
 import { BuildOutfit } from './BuildOutfit'
 import { Collage } from './Outfit'
-import { keyFor, partOf, type Data, type Look } from './stylist'
+import { PickSaved } from './PickSaved'
+import { keyFor, localDate, partOf, type Data, type Look } from './stylist'
 import { Action, T, Tap, accent, center, lilac, muted, row, tile } from './ui'
 import { compactWears, wearStatus, wornLook } from './wear'
 
@@ -22,6 +23,16 @@ export function PastDay({ data, date, view, log }: Props) {
   const entries = compactWears(
     data.worn?.filter((entry) => entry.date === date),
     (id) => owned.has(id),
+  )
+  const pickSaved = (
+    <PickSaved
+      data={data}
+      day={date}
+      today={localDate()}
+      // Wearing the same outfit twice on one day would take the first one back out.
+      without={entries.map(keyFor)}
+      pick={(look) => log(look, date)}
+    />
   )
   return (
     <>
@@ -58,15 +69,18 @@ export function PastDay({ data, date, view, log }: Props) {
         )
       })}
       {entries.length ? (
-        <Tap
-          label="Log another outfit"
-          on={() => start(true)}
-          style={[row, { minHeight: 44, alignSelf: 'flex-start' }]}
-        >
-          <T f="s" size={14} color={accent}>
-            Log another outfit
-          </T>
-        </Tap>
+        <View style={[row, { flexWrap: 'wrap', columnGap: 22 }]}>
+          <Tap
+            label="Log another outfit"
+            on={() => start(true)}
+            style={[row, { minHeight: 44, alignSelf: 'flex-start' }]}
+          >
+            <T f="s" size={14} color={accent}>
+              Log another outfit
+            </T>
+          </Tap>
+          {pickSaved}
+        </View>
       ) : (
         <View style={{ backgroundColor: tile, borderRadius: 18, gap: 14, padding: 16 }}>
           <View style={[row, { gap: 14 }]}>
@@ -83,6 +97,7 @@ export function PastDay({ data, date, view, log }: Props) {
             </View>
           </View>
           <Action label="Log an outfit" on={() => start(true)} />
+          {pickSaved}
         </View>
       )}
       {logging && (

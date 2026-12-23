@@ -11,14 +11,15 @@ import { lastWorn, laundryNote } from './wear'
 
 type Props = {
   data: Data
-  // The day being planned.
+  // The day being planned, or one that has passed and is being logged.
   day: string
   today: string
+  without?: string[]
   pick: (look: Look) => void
 }
 
 // Often the outfit for a day is one that was saved before, not a new idea.
-export function PickSaved({ data, day, today, pick }: Props) {
+export function PickSaved({ data, day, today, without, pick }: Props) {
   const [open, show] = useState(false)
   const [query, search] = useState('')
   const { saved, items, weather } = data
@@ -27,7 +28,9 @@ export function PickSaved({ data, day, today, pick }: Props) {
     return { ...all, outfits: all.outfits.filter((o) => !o.missing && !o.sample) }
   }, [saved, items, weather])
   const results = useMemo(() => searchSaved(catalog, query), [catalog, query])
-  if (!catalog.outfits.length) return null
+  if (!catalog.outfits.some((o) => !without?.includes(o.key))) return null
+  const past = day < today
+  const shown = results.filter((o) => !without?.includes(o.key))
   const planned = new Map(
     upcoming(data, today).flatMap(({ date, look }) =>
       look && date !== day ? [[keyFor(look), date] as const] : [],
@@ -52,12 +55,13 @@ export function PickSaved({ data, day, today, pick }: Props) {
               <WardrobeSearch label="Search outfits" query={query} change={search} />
             </View>
           )}
-          {results.map(({ key, look, pieces, tint }) => {
-            const other = planned.get(key)
+          {shown.map(({ key, look, pieces, tint }) => {
+            const other = past ? undefined : planned.get(key)
             const about = [
               look.occasion,
               other ? 'Planned for ' + dayLabel(other) : lastWorn(data, look, today),
-              laundryNote(pieces),
+              // What is in the wash now says nothing about a day that has passed.
+              !past && laundryNote(pieces),
             ].filter(Boolean)
             return (
               <Tap
@@ -88,7 +92,7 @@ export function PickSaved({ data, day, today, pick }: Props) {
               </Tap>
             )
           })}
-          {!results.length && <T color={muted}>No matching outfits. Try an item, color or occasion.</T>}
+          {!shown.length && <T color={muted}>No matching outfits. Try an item, color or occasion.</T>}
         </Sheet>
       )}
     </>
