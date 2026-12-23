@@ -1,0 +1,121 @@
+// Stores name a product in the language of the page, and a link repeats that name.
+// Turn the common words for clothes and colors into the English ones we understand.
+// Lithuanian, German, French, Spanish, Italian and Polish, without accents. Endings
+// change with gender and number, so most entries leave them open.
+const garments: [string, RegExp][] = [
+  ['bomber', /\bbomberjacken?\b/],
+  // Longer names first: a "marškinėliai" is a T-shirt, "marškiniai" a shirt.
+  ['t shirt', /\b(marskinel\w*|koszulk\w*|camisetas?|magliett\w*|tricou)\b/],
+  ['shirt', /\b(marskini\w*|\w*hemd(?:en)?|chemises?|camisas?|camici[ae]|koszul[aey]?)\b/],
+  ['blouse', /\b(palaidin\w*|\w*blusen?|blusas?|chemisiers?|camicett\w*|bluzk\w*)\b/],
+  ['cardigan', /\b(kardigan\w*|\w*strickjacken?|suseg\w* megztin\w*|rebecas?)\b/],
+  ['hoodie', /\b(dzemper\w*|kapuzenpullover|sudaderas?|felp[ae]|bluz[ay])\b/],
+  ['sweater', /\b(megztin\w*|\w*pullis?|strick\w*pullover|maglion\w*|maglia|sueters?|swetr?\w*)\b/],
+  // These words also mean something else in English. Ask before using them.
+  ['hoodie', /\bpull\b/],
+  ['jumpsuit', /\brobes?\b/],
+  ['miniskirt', /\brock\b/],
+  ['joggers', /\bhosen?\b/],
+  ['jumpsuit', /\b(kombinezon\w*|combinaisons?|jumpsuits?)\b/],
+  ['dress', /\b(suknel\w*|\w*kleid(?:er)?|vestidos?|vestit[oi]|abit[oi]|sukien\w*)\b/],
+  ['jeans', /\b(dzins\w*|jeans(?:hosen?|y)|dzinsy|vaqueros?)\b/],
+  ['shorts', /\b(sortai|sortu|bermudas?|szort\w*|pantaloncini)\b/],
+  ['leggings', /\b(tampres|legginsy|mallas)\b/],
+  ['trousers', /\b(kelnes?|kelniu|\w{3,}(?<!strumpf|unter)hosen?|pantalon(?:es|i|s)?|spodn\w*)\b/],
+  ['skirt', /\b(sijon\w*|\w+rock|jupes?|faldas?|gonn[ae]|spodnic\w*)\b/],
+  ['blazer', /\b(svark\w*|sakkos?|marynark\w*|zakiet\w*|americanas?)\b/],
+  ['puffer', /\b(pukin\w*|daunenjacken?|doudounes?|piumin[oi]|plumiferos?)\b/],
+  [
+    'coat',
+    /\b(palt(?:as|ai|o|u)|lietpalt\w*|apsiaust\w*|\w*(?<!bade)mantel|manteaux?|abrigos?|cappott[oi]|plaszcz\w*)\b/,
+  ],
+  ['vest', /\b(liemene(?!l)\w*|\w*westen?|chalecos?|kamizelk\w*)\b/],
+  [
+    'jacket',
+    /\b(striuk\w*|svarkel\w*|\w*jacken?|vestes?|blousons?|chaquetas?|cazadoras?|giacc\w*|kurtk\w*)\b/,
+  ],
+  [
+    'sneakers',
+    /\b(sportbaci\w*|kedai|kedu|turnschuhe?|\w*sneakers?y?|baskets|zapatillas?|scarpe da ginnastica|trampki)\b/,
+  ],
+  [
+    'boots',
+    /\b(aulin\w*|ilgaauli\w*|\w*stiefel(?:etten?)?|bottes|bottines?|botas|botin(?:es)?|stival\w*|botki|kozaki)\b/,
+  ],
+  ['heels', /\b(aukstakuln\w*|escarpins?|tacon(?:es)?|decollete|szpilki)\b/],
+  ['sandals', /\b(basut\w*|slepet\w*|sandal(?:en|es|ias?|i|o|y))\b/],
+  ['loafers', /\b(mokas\w*|mocas\w*|mocassin\w*)\b/],
+  ['flats', /\b(balerin\w*|ballerin\w*|bailarinas?)\b/],
+  ['shoes', /\b(bat(?:ai|u|eliai)|\w*(?<!hand)schuhe?|chaussures?|zapatos?|scarp[ae]|buty)\b/],
+  ['backpack', /\b(kuprin\w*|sac a dos|mochilas?|zain[oi]|plecak\w*)\b/],
+  ['bag', /\b(rankin\w*|kreps(?:ys|iai)|\w*taschen?|sacs?|bolsos?|bors[ae]|toreb\w*)\b/],
+  [
+    'sunglasses',
+    /\b(akiniai nuo saules|saules akiniai|sonnenbrillen?|lunettes de soleil|gafas de sol|occhiali da sole|okulary przeciwsloneczne)\b/,
+  ],
+  ['earrings', /\b(auskar\w*|ohrringe?|boucles d'? ?oreilles?|pendientes|orecchini|kolczyki)\b/],
+]
+const shades: [string, RegExp][] = [
+  [
+    'navy',
+    /\b(tamsiai melyn\w*|tamsiai zydr\w*|dunkelblau\w*|marineblau\w*|(?:bleu )?marine|azul marino|blu (?:scuro|navy)|granatow\w*|ciemnoniebiesk\w*)\b/,
+  ],
+  [
+    'light blue',
+    /\b(sviesiai melyn\w*|zydr\w*|hellblau\w*|bleu clair|bleu ciel|azul claro|celestes?|azzurr[oaie]|blekitn\w*|jasnoniebiesk\w*)\b/,
+  ],
+  ['black', /\b(juod\w*|schwarz\w*|noire?s?|negr[oa]s?|ner[oaie]|czarn\w*)\b/],
+  ['white', /\b(balt(?:a|as|i|os|u)|weiss\w*|blanc(?:he)?s?|blanc[oa]s?|bianc(?:o|a|hi|he)|bial\w*)\b/],
+  ['gray', /\b(pilk\w*|grau\w*|gris(?:e|es)?|grigi[oae]?|szar[yaei]\w*)\b/],
+  ['burgundy', /\b(bordo|bordine\w*|vysnin\w*|weinrot\w*|burdeos|bordowy|bordowa|bordowe)\b/],
+  ['red', /\b(raudon\w*|rot(?:e|er|es|en)?|rouges?|roj[oa]s?|ross[oaie]|czerwon\w*)\b/],
+  ['pink', /\b(rozin\w*|ros[ae]|rosad[oa]s?|rozow\w*)\b/],
+  ['purple', /\b(violetin\w*|purpurin\w*|lila|violett?[ae]?|morad[oa]s?|viola|fioletow\w*)\b/],
+  ['olive', /\b(chaki|samanin\w*|oliv(?:grun)?|oliwkow\w*|verde oliva)\b/],
+  ['green', /\b(zali(?:a|as|i|os|u)|gruen\w*|grun\w*|verte?s?|verd[ei]s?|zielon\w*)\b/],
+  ['blue', /\b(melyn\w*|blau\w*|bleue?s?|azul(?:es)?|blu|niebiesk\w*)\b/],
+  ['brown', /\b(rud(?:a|as|i|os|u)|braun\w*|marron(?:e|es|i)?|brazow\w*)\b/],
+  ['yellow', /\b(gelton\w*|gelb\w*|jaunes?|amarill[oa]s?|giall[oaei]|zolt\w*)\b/],
+  ['orange', /\b(oranzin\w*|naranja|arancion\w*|pomaranczow\w*)\b/],
+  ['cream', /\b(kremin\w*|creme|crema|kremow\w*|ecru)\b/],
+  ['beige', /\b(smel(?:io|in\w*)|bezin\w*|bezow\w*)\b/],
+  ['gold', /\b(auksin\w*|goldfarben\w*|dorad[oa]s?|dore[es]*|dorat[oaie]|zlot\w*)\b/],
+  ['silver', /\b(sidabrin\w*|silberfarben\w*|argente[es]*|platead[oa]s?|argentat[oaie]|srebrn\w*)\b/],
+]
+
+// Some of these are also first names, such as "Lana". Leave those out.
+const fabrics: [string, RegExp][] = [
+  ['suede', /\b(zoms\w*|wildleder\w*|daim|zamsz\w*)\b/],
+  ['leather', /\b(odin(?:e|es|is|iai|ai)|leder\w*|cuir|cuero|pelle|skorzan\w*)\b/],
+  ['cashmere', /\b(kasmyr\w*|kaschmir\w*|cachemire?a?|kaszmir\w*)\b/],
+  ['wool', /\b(viln(?:a|os|on\w*)|woll\w*|laine|welnian\w*)\b/],
+  ['cotton', /\b(medviln\w*|baumwoll\w*|coton|algodon|cotone|bawelnian\w*)\b/],
+  ['linen', /\b(linin\w*|leinen\w*|lin|lino|lnian\w*)\b/],
+  ['silk', /\b(silkin\w*|silko|seiden?\w*|soie|jedwab\w*)\b/],
+  ['denim', /\b(dzinsin\w*|jeans(?:jacke|hemd|rock)n?)\b/],
+]
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-‐‑–—\s]+/g, ' ')
+
+function translate(text: string, list: [string, RegExp][]) {
+  let rest = plain(text)
+  const found: { at: number; word: string }[] = []
+  for (const [word, pattern] of list)
+    // Blank out what is understood, so "tamsiai mėlyna" isn't read as blue as well.
+    rest = rest.replace(new RegExp(pattern, 'g'), (match, ...groups) => {
+      found.push({ at: groups.find((g): g is number => typeof g === 'number')!, word })
+      return ' '.repeat(match.length)
+    })
+  return found.sort((a, b) => a.at - b.at).map((f) => f.word)
+}
+
+export const garmentsInEnglish = (text: string) => translate(text, garments).join(' ')
+export const fabricsInEnglish = (text: string) => translate(text, fabrics).join(' ')
+export const shadesInEnglish = (text: string) => translate(text, shades).join(' ')

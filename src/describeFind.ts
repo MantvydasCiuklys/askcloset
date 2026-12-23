@@ -1,5 +1,6 @@
 import { basicCatalog, basicName, basicPiece, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
+import { fabricsInEnglish, garmentsInEnglish, shadesInEnglish } from './foreignWords.ts'
 import type { Category, Piece } from './stylist.ts'
 
 // Match whole words, resolving compound names before individual words.
@@ -118,17 +119,24 @@ function findShape(words: string, category?: Category) {
   }
 }
 
+// Brands named after a garment, which often make something else.
+const brands =
+  /\b((calvin klein|tommy|pepe|armani|versace|trussardi|replay|guess) jeans|pull ?(and|&)? ?bear|polo ralph lauren|converse|jordan)\b/g
+
 export function describeFind(text: string, category?: Category) {
   const words = text
     .toLowerCase()
     .replace(/[-‐‑–—\s]+/g, ' ')
     .replace(/’/g, "'")
   // "Sneakers with a green heel" are sneakers. A detail names the piece only if nothing else does.
-  const { basic, approximate } = findShape(words.split(' with ')[0], category) ??
+  const named = words.replace(brands, ' ')
+  const { basic, approximate } = findShape(named.split(' with ')[0], category) ??
+    findShape(named, category) ??
+    findShape(garmentsInEnglish(named), category) ??
     findShape(words, category) ?? { basic: undefined, approximate: false }
-  const shade = words.match(shades)?.[0]
+  const shade = (words.match(shades) ?? shadesInEnglish(text).match(shades))?.[0]
   const color = shade ? (aliases[shade] ?? colors.get(shade)) : undefined
-  const fabric = words.match(fabrics)?.[0]
+  const fabric = (words.match(fabrics) ?? fabricsInEnglish(text).match(fabrics))?.[0]
   const material = fabric && fabric[0].toUpperCase() + fabric.slice(1)
   return { basic, approximate, color, material }
 }
@@ -148,10 +156,13 @@ export function describedPiece(basic: Basic, color: string, id: string, material
 // Resolve synonyms before counting colors in a store link. Two spelling
 // variants of the same shade need no extra choice from the shopper.
 export function findShades(text: string) {
+  const all = new RegExp(shades.source, 'gi')
   const names =
     text
       .toLowerCase()
       .replace(/[-‐‑–—\s]+/g, ' ')
-      .match(new RegExp(shades.source, 'gi')) ?? []
+      .match(all) ??
+    shadesInEnglish(text).match(all) ??
+    []
   return [...new Set(names.map((name) => aliases[name] ?? colors.get(name)))]
 }
