@@ -38,6 +38,7 @@ import {
   tile,
 } from './ui'
 import { Empty } from './Collection'
+import { purchaseMatch } from './purchaseMatch'
 import { isPersonal, type Data, type Piece } from './stylist'
 import {
   euro,
@@ -47,6 +48,7 @@ import {
   savings,
   spending,
   upsertEntry,
+  waited,
   wishlistText,
   type ShoppingEntry,
 } from './journal'
@@ -121,6 +123,7 @@ export function RecordSheet({
   initialPrice,
   changed,
   existing,
+  owned,
   close,
   save,
 }: {
@@ -134,6 +137,7 @@ export function RecordSheet({
   initialPrice?: number | null
   changed?: boolean
   existing?: ShoppingEntry
+  owned?: Piece
   close: () => void
   save: (entry: ShoppingEntry) => void
 }) {
@@ -147,7 +151,13 @@ export function RecordSheet({
   const wish = status === 'wish'
   const bought = status === 'bought'
   const editing = existing?.status === status
-  const label = editing ? 'Save changes' : wish ? 'Save to wishlist' : 'Log skip'
+  const label = editing
+    ? 'Save changes'
+    : bought
+      ? 'Add to wardrobe'
+      : wish
+        ? 'Save to wishlist'
+        : 'Log skip'
   async function submit() {
     if (busy) return
     const priceCents = euroCents(price),
@@ -182,7 +192,9 @@ export function RecordSheet({
     <Sheet
       title={
         bought
-          ? 'Purchase details'
+          ? editing
+            ? 'Purchase details'
+            : 'You bought it'
           : editing && changed
             ? wish
               ? 'Update wishlist'
@@ -200,6 +212,7 @@ export function RecordSheet({
       <ProtectDetails dirty={!busy && (price.trim() !== startPrice || link.trim() !== startLink)} />
       <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
+        {!!owned && !editing && 'Your wardrobe has a similar ' + owned.name.toLowerCase() + '. '}
         {bought
           ? 'Enter what you paid to track cost per wear. The price and store link are optional.'
           : changed && editing
@@ -301,6 +314,7 @@ type JournalProps = {
   onCheck: (entry: ShoppingEntry) => void
   onScan: () => void
   onItem: (item: Piece) => void
+  onBuy: (item: Piece, purchase: ShoppingEntry) => void
 }
 
 function caption(entry: ShoppingEntry) {
@@ -319,7 +333,7 @@ function caption(entry: ShoppingEntry) {
     .join(' · ')
 }
 
-export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: JournalProps) {
+export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBuy }: JournalProps) {
   const { width } = useWindowDimensions()
   const [tab, setTab] = useState(
     !entries.length || entries[0].status === 'wish' ? 'Wishlist' : 'History',
@@ -352,6 +366,10 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
   const close = () => select(undefined)
 
   function update(next: ShoppingEntry) {
+    if (next.status === 'bought' && entry?.status !== 'bought') {
+      close()
+      return onBuy(next.piece, next)
+    }
     onChange(upsertEntry(entries, next))
     if (next.status === 'bought') {
       setFailed(false)
@@ -456,6 +474,9 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
           existing={entry}
           status={mode}
           verdict={mode === 'skipped' && review ? review.verdict : entry.verdict}
+          owned={
+            mode === 'bought' ? purchaseMatch(entry.piece, data.items.filter(isPersonal)) : undefined
+          }
           close={mode === 'bought' ? () => panel('view') : close}
           save={update}
         />
@@ -484,6 +505,11 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
       {entry && mode === 'view' && (
         <Sheet title={wish ? 'Wishlist item' : 'Shopping history'} close={close}>
           <Preview piece={entry.piece} caption={caption(entry)} />
+          {wish && !!waited(entry.date, Date.now()) && (
+            <T size={14} color={muted}>
+              On your wishlist for {waited(entry.date, Date.now())}. Would you still wear it?
+            </T>
+          )}
           {(review || entry.verdict) && (
             <View style={{ backgroundColor: lilac, padding: 14, borderRadius: 16, gap: 6 }}>
               <T f="s" color={accent}>
@@ -558,16 +584,26 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
                   onCheck(entry)
                 }}
               />
-              {wish ? (
-                <Action label="Log skip" icon={ShoppingBag} secondary on={() => panel('skipped')} />
-              ) : (
+              <View style={[row, { gap: 10, flexWrap: 'wrap' }]}>
+                {isPersonal(entry.piece) && !owned && (
+                  <Action
+                    label="I bought it"
+                    icon={Shirt}
+                    secondary
+                    on={() => panel('bought')}
+                    style={{ flexGrow: 1, paddingHorizontal: 10 }}
+                  />
+                )}
                 <Action
-                  label="Move to wishlist"
-                  icon={Bookmark}
+                  label={wish ? 'Log skip' : 'Move to wishlist'}
+                  icon={wish ? ShoppingBag : Bookmark}
                   secondary
-                  on={() => update({ ...entry, status: 'wish', date: Date.now() })}
+                  on={() =>
+                    wish ? panel('skipped') : update({ ...entry, status: 'wish', date: Date.now() })
+                  }
+                  style={{ flexGrow: 1, paddingHorizontal: 10 }}
                 />
-              )}
+              </View>
             </>
           )}
           <View style={[row, { gap: 10 }]}>

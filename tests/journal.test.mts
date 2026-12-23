@@ -8,6 +8,7 @@ import {
   spending,
   sharedProductLink,
   upsertEntry,
+  waited,
   wishlistText,
   type ShoppingEntry,
 } from '../src/journal.ts'
@@ -115,4 +116,15 @@ test('a shared wishlist lists prices and store links where they are known', () =
     entry('Black bag', { url: 'not a link' }),
   ])
   assert.equal(text, 'My wishlist\n• Green skirt · €60.00\n  https://shop.example/skirt\n• Black bag')
+})
+
+test('a find that has waited a few weeks says for how long', () => {
+  const day = 86400000
+  const after = (days: number) => waited(1000, 1000 + days * day)
+  assert.equal(after(20), undefined)
+  assert.equal(after(21), '3 weeks')
+  assert.equal(after(62), '8 weeks')
+  assert.equal(after(64), '2 months')
+  assert.equal(after(365), '12 months')
+  assert.equal(after(800), '2 years')
 })

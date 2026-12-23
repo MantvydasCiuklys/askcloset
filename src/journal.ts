@@ -223,6 +223,16 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
   }
 }
 
+// Wanting something for a few weeks says more than wanting it in the shop.
+export function waited(since: number, now: number) {
+  const days = (now - since) / 86400000
+  const weeks = Math.floor(days / 7)
+  if (weeks < 3) return
+  const months = Math.floor(days / 30.4)
+  if (weeks < 9) return weeks + ' weeks'
+  return months < 24 ? months + ' months' : Math.floor(months / 12) + ' years'
+}
+
 // A wishlist someone else can shop from, with prices and store links where they are known.
 export function wishlistText(entries: ShoppingEntry[]) {
   return [

@@ -51,7 +51,26 @@ def run(browser, size):
         lines = v.page.evaluate('window.sharedText').split('\n')
         assert lines[:2] == ['My wishlist', '• Wish find 2 · €450.00'] and len(lines) == 6, lines
 
-        v.tap('History', 'View Bought find 3')
+        # An older wish asks again, and a purchase goes straight to the wardrobe.
+        v.tap('View Wish find 5')
+        v.text('On your wishlist for 3 weeks. Would you still wear it?')
+        v.snapshot('wish')
+        v.tap('I bought it')
+        price = v.page.get_by_label('Price paid (€)')
+        expect(price).to_have_value('450.00')
+        price.fill('399')
+        v.snapshot('bought')
+        v.tap('Add to wardrobe')
+        expect(v.page.get_by_role('dialog', name='Wish find 5')).to_be_visible()
+        v.text('€399.00')
+        v.tap('Close')
+        expect(v.button('View Wish find 5')).to_have_count(0)
+
+        v.tap('History')
+        expect(v.button('View Wish find 5')).to_be_visible()
+        v.tap('All', 'View Skipped find 1')
+        v.snapshot('skipped')
+        v.tap('Close', 'View Bought find 3')
         v.button('Edit purchase').wait_for()
         expect(v.button('View in wardrobe')).to_have_count(0)
         v.tap('Close', 'View White T-shirt')

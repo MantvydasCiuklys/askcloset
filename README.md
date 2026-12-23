@@ -71,7 +71,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - With at least two items in **Saved → Shopping → Wishlist**, tap **Compare finds**. Pick two if you have more. Look at their prices, similar pieces and outfits together. Open a photo of a look to see the pieces. If the wardrobe has too few comparisons, the app explains what would help.
 - Use **Wishlist** or **Skip** to save a find with an optional price in euros and a product link. Open **Saved → Shopping** to change your decision, check again against your latest wardrobe, rate the advice or remove an entry. The total counts the prices you entered for skipped items. Moving one back to the wishlist or adding it to the wardrobe removes that amount from the total.
 - When you buy an item, choose **Add to wardrobe** on its check. This records the purchase and adds the garment to your closet. If you saved a specific outfit with the find and its pieces are still available, that outfit appears in **Saved → Outfits**. All transactions take place outside the app.
-- Open **Today** for daily suggestions. The starting weather is 18°C and partly cloudy. Tap the weather to enter a city for current conditions or specify your own. The city setting refreshes on launch after an hour.
+- Open **Today** for daily suggestions. Until you set the weather, outfits suit a mild 18°C. Tap **Set weather** to enter a city for current conditions or specify your own. The city setting refreshes on launch after an hour.
 - Change **Occasion** or **Style**, browse with the arrows and tap **Generate outfit** for more suggestions. Under **Choose pieces to keep**, tap one or several pieces to keep them in the next suggestions, even when changing occasion, style or weather. Tap a selected piece again to unlock it. These choices last for the current session. Tap the piece count to swap garments. Hearts save looks, thumbs change future rankings and the calendar button schedules a look.
 - Open **Wardrobe** to search by name, fabric, category, color or style. Combine keywords with a category and narrow the results by color, style or laundry status. Sort alphabetically or bring the newest pieces to the top. Tap an item for **Style this item**, editing, laundry or removal. After you add personal pieces, both **Wardrobe** and **Today** default to personal items. Choose **Samples** and style a sample item to explore the demo separately.
 - Tap the item count in **Wardrobe** for an overview by type and color, with what you paid and your best value per wear. **Put away** leaves seasonal clothes out of new outfits without deleting them. The **Laundry** sheet lists pieces you have planned soon first.
@@ -83,7 +83,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - **Planner** suggests an outfit for each day and keeps the ones you add. Move a planned outfit to another day, add a note such as “Dinner at 7”, or see the next days under **Coming up**. A day that has passed shows what you wore, or lets you log it. From 5 PM, **Today** also shows the outfit planned for tomorrow.
 - **Plan my week** fills several days at once for your occasions and forecast. Its packing list takes extras such as a charger and can be shared as text.
 - Tap **Wear today** or log an earlier day to build a history in **Saved → Worn**. It shows what you wear most, what has rested for 30 days and the cost per wear of priced pieces.
-- **Saved → Shopping** adds up the prices on your wishlist and shares it as text. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
+- **Saved → Shopping** adds up the prices on your wishlist and shares it as text. Choose **I bought it** on a find to move it into your wardrobe. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
 
 ## Run locally
 
@@ -133,20 +133,20 @@ The web app accepts a URL-encoded product link in `?url=` or in shared text via 
 
 ## Configuration
 
-| Variable | Purpose |
-| --- | --- |
-| PORT | HTTP port, default 3000 |
-| FORMA_HOST | Address for `npm start`, default 127.0.0.1. Not used with `npm run dev:clerk` or in the container. |
-| FORMA_MEDIA_FILES | Photos and models one account can keep, default 1000. |
-| FORMA_MEDIA_MB | Megabytes of photos and models one account can keep, default 1024. |
-| CLERK_ENVIRONMENT | `development`, `test` or `production`. See [Clerk environments](CLERK.md). |
-| CLERK_PUBLISHABLE_KEY | AskCloset publishable key for the selected environment. |
-| CLERK_ALLOWED_ORIGINS | One exact origin for the current environment. Use a separate local database and origin for tests. |
-| FORMA_DB | Optional Npgsql connection string. Otherwise a private PostgreSQL cluster starts in data/pg on loopback, using PGPORT or 55321. |
-| FORMA_PYTHON | Override the interpreter from `.venv`. |
-| AZURE_STORAGE_CONNECTION_STRING | Optional Azure Blob storage for new images in the private forma-photos container. Retain the connection to read them. |
-| OPENAI_API_KEY | Optional server-only key. On generation, send garment category, color, material, style, occasion and weather to OpenAI to choose a candidate and write a tip. Photos, item names, profile and city are omitted. Without a key, or if the provider fails, local recommendations still work. |
-| FORMA_STYLIST_MODEL | Optional model override. Defaults to gpt-4.1-mini. |
+| Variable                        | Purpose                                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PORT                            | HTTP port, default 3000                                                                                                                                                                                                                                                                    |
+| FORMA_HOST                      | Address for `npm start`, default 127.0.0.1. Not used with `npm run dev:clerk` or in the container.                                                                                                                                                                                         |
+| FORMA_MEDIA_FILES               | Photos and models one account can keep, default 1000.                                                                                                                                                                                                                                      |
+| FORMA_MEDIA_MB                  | Megabytes of photos and models one account can keep, default 1024.                                                                                                                                                                                                                         |
+| CLERK_ENVIRONMENT               | `development`, `test` or `production`. See [Clerk environments](CLERK.md).                                                                                                                                                                                                                 |
+| CLERK_PUBLISHABLE_KEY           | AskCloset publishable key for the selected environment.                                                                                                                                                                                                                                    |
+| CLERK_ALLOWED_ORIGINS           | One exact origin for the current environment. Use a separate local database and origin for tests.                                                                                                                                                                                          |
+| FORMA_DB                        | Optional Npgsql connection string. Otherwise a private PostgreSQL cluster starts in data/pg on loopback, using PGPORT or 55321.                                                                                                                                                            |
+| FORMA_PYTHON                    | Override the interpreter from `.venv`.                                                                                                                                                                                                                                                     |
+| AZURE_STORAGE_CONNECTION_STRING | Optional Azure Blob storage for new images in the private forma-photos container. Retain the connection to read them.                                                                                                                                                                      |
+| OPENAI_API_KEY                  | Optional server-only key. On generation, send garment category, color, material, style, occasion and weather to OpenAI to choose a candidate and write a tip. Photos, item names, profile and city are omitted. Without a key, or if the provider fails, local recommendations still work. |
+| FORMA_STYLIST_MODEL             | Optional model override. Defaults to gpt-4.1-mini.                                                                                                                                                                                                                                         |
 
 ## Checks
 

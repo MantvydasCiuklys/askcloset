@@ -124,6 +124,11 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     notify(exists ? 'Item updated' : boughtLook ? 'Item added and outfit saved' : 'Added to wardrobe')
     if (!exists && (purchase || !session.check || tab !== 'Shopping')) inspect(p)
   }
+  // A find bought later goes straight from the shopping list to the wardrobe.
+  function buy(p: Piece, purchase: ShoppingEntry) {
+    setSession((s) => forgetChecks(s, [p.id]))
+    editItem(p, purchase)
+  }
   function setPrice(item: Piece, paidCents?: number) {
     const next = { ...item, paidCents }
     change({ ...data, items: data.items.map((p) => (p.id === item.id ? next : p)) })
@@ -156,6 +161,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     bringGuest,
     addBatch,
     editItem,
+    buy,
     setPrice,
     remove,
   }
