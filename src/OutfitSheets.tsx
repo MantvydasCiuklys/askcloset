@@ -7,11 +7,13 @@ import { replacements } from './lookSwap'
 import type { OutfitActions } from './outfitActions'
 import { completeOutfit } from './outfitBase'
 import type { PageActions } from './pageActions'
+import { dateOf } from './planDates'
 import { PlanOutfit } from './PlanOutfit'
 import { partOf, stylingItems, type Data, type Look, type Piece } from './stylist'
 import { Action, Photo, Sheet, T, Tap, accent, ink, muted, row, tile } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
+import { weatherFor } from './weatherStatus'
 
 type Props = {
   data: Data
@@ -57,9 +59,12 @@ export function LookSheet({
 }
 
 export function SwapSheet({ data, look, day, page, outfits, item }: Props & { item: Piece }) {
-  // The forecast for another day is unknown.
+  // The forecast for another day is unknown, but a day in another season has its usual weather.
   const later = !!page.planned && page.planned.day !== day
-  const swapPool = replacements(data.items, look, item, later ? undefined : data.weather)
+  const target = page.planned?.day ?? page.picking ?? day
+  const weather = weatherFor(dateOf(target), data.weather)
+  const unknown = later && weather === data.weather
+  const swapPool = replacements(data.items, look, item, unknown ? undefined : weather)
   const washing = stylingItems(data.items, item.id).filter(
     (p) => p.laundry && p.category === item.category && !look.ids.includes(p.id),
   )
