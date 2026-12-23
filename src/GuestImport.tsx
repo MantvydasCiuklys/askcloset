@@ -8,6 +8,9 @@ import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 import { browseWardrobe } from './wardrobeFilters'
 import {
   addGuestSelections,
+  coveredDays,
+  dayChoice,
+  dayKinds,
   guestOptions,
   guestPreview,
   selectedGuestOptions,
@@ -200,6 +203,57 @@ function GuestOutfits({ outfits, selected, toggle }: Selection & { outfits: Gues
   )
 }
 
+const dayNames = {
+  plan: { title: 'Planned outfits', one: 'day', many: 'days' },
+  worn: { title: 'Wear history', one: 'outfit', many: 'outfits' },
+}
+
+function GuestDays({ options, selected, toggle }: Selection & { options: GuestOptions }) {
+  return (
+    <>
+      {dayKinds.map((kind) => {
+        const all = options[kind].length
+        if (!all) return null
+        const ready = coveredDays(options, selected, kind).length
+        const { title, one, many } = dayNames[kind]
+        const active = selected.has(dayChoice(kind)) && ready > 0
+        return (
+          <Tap
+            key={kind}
+            label={(active ? 'Leave out ' : 'Bring ') + title.toLowerCase()}
+            selected={active}
+            disabled={!ready}
+            on={() => toggle(dayChoice(kind))}
+            style={[
+              row,
+              {
+                gap: 12,
+                padding: 14,
+                borderWidth: 1,
+                borderRadius: 15,
+                borderColor: active ? accent : line,
+                backgroundColor: active ? lilac : paper,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, gap: 3 }}>
+              <T f="s" size={15}>
+                {title}
+              </T>
+              <T size={14} color={muted}>
+                {!ready
+                  ? 'Select the pieces in these outfits first.'
+                  : (ready < all ? ready + ' of ' : '') + all + ' ' + (all === 1 ? one : many)}
+              </T>
+            </View>
+            {ready > 0 && <CheckMark active={active} />}
+          </Tap>
+        )
+      })}
+    </>
+  )
+}
+
 // Mount under the nested sheet's own dismissal context, so guarding a
 // guest selection never replaces the profile editor's independent guard.
 function ProtectSelection({ selected }: { selected: boolean }) {
@@ -224,6 +278,7 @@ function Review({
     { name: 'Wardrobe', count: options.pieces.length },
     { name: 'Outfits', count: options.outfits.length },
     { name: 'Wishlist', count: options.wishes.length },
+    { name: 'Days', count: options.plan.length + options.worn.length },
   ].filter((s) => s.count)
   const [tab, setTab] = useState(sections[0].name)
   const { summary } = selectedGuestOptions(options, selected)
@@ -310,10 +365,14 @@ function Review({
               ? 'Use pieces you select or already own. We’ll save these as Everyday outfits.'
               : tab === 'Wishlist'
                 ? 'Choose wishlist items to recreate. Prices and store links stay in your guest list.'
-                : 'Choose basics to add. We’ve hidden pieces you already own.'}
+                : tab === 'Days'
+                  ? 'Outfits come along on their dates if you select or own all of their pieces. Notes stay in your guest list.'
+                  : 'Choose basics to add. We’ve hidden pieces you already own.'}
           </T>
           {tab === 'Outfits' ? (
             <GuestOutfits outfits={options.outfits} selected={selected} toggle={toggle} />
+          ) : tab === 'Days' ? (
+            <GuestDays options={options} selected={selected} toggle={toggle} />
           ) : (
             <GuestPieces
               key={tab}
@@ -389,7 +448,7 @@ export function GuestImport({ data, onAdd }: Props) {
   if (
     !catalog ||
     !options ||
-    !(options.pieces.length || options.outfits.length || options.wishes.length)
+    ![options.pieces, options.outfits, options.wishes, options.plan, options.worn].some((o) => o.length)
   )
     return notice
   return (

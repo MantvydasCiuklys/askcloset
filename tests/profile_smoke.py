@@ -1,6 +1,7 @@
 """Protect preference drafts and private guest selections through nested dialogs and sign-in."""
 import json
 import os
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -118,6 +119,11 @@ def run(browser, url, w, h):
                                 for i, (template, color, category) in enumerate([
                                     ('jeans', 'Blue', 'Bottoms'), ('tee', 'White', 'Tops'),
                                     ('sneakers', 'White', 'Shoes'), ('shirt', 'White', 'Tops')])]})
+        ids = ['private-id0', 'private-id1', 'private-id2']
+        yesterday, tomorrow = (str(date.today() + timedelta(days=n)) for n in (-1, 1))
+        guest.update({'worn': [{'date': yesterday, 'ids': ids, 'occasion': 'Work'}],
+                      'plan': {tomorrow: {'title': 'guest-only', 'story': '', 'ids': ids, 'occasion': 'Travel'}},
+                      'notes': {tomorrow: 'guest-only'}})
         page.evaluate("""value=>{
           localStorage.setItem('demo:forma-state',JSON.stringify(value))
           sessionStorage.setItem('member','1')
@@ -148,8 +154,13 @@ def run(browser, url, w, h):
         review()
         tap('Select all 4', 'Clear selection')
         expect(button('Add to my account')).to_be_disabled()
-        tap('Select all 4')
+        tap('Guest days')
+        expect(button('Bring wear history')).to_be_disabled()
+        tap('Guest wardrobe', 'Select all 4')
         shot('all')
+        tap('Guest days', 'Bring planned outfits', 'Bring wear history')
+        expect(button('Leave out wear history')).to_be_visible()
+        shot('days')
         tap('Add to my account')
         expect(page.get_by_text('4 personal items', exact=False).last).to_be_visible()
         intact()
@@ -159,6 +170,13 @@ def run(browser, url, w, h):
         assert len(writes) == 2 and writes[-1]['preference'] == 'Classic'
         assert writes[0]['name'] != 'Lina' and writes[-1]['name'] == 'Lina'
         assert all(v not in json.dumps(writes) for v in ['guest-only', 'private-id'])
+        assert 'notes' not in writes[-1]
+        moved = {p['id'] for p in writes[-1]['items'] if p.get('template', 'shirt') != 'shirt'}
+        [wear] = writes[-1]['worn']
+        assert (wear['date'], wear['occasion'], set(wear['ids'])) == (yesterday, 'Work', moved), wear
+        plan = writes[-1]['plan']
+        assert list(plan) == [tomorrow] and set(plan[tomorrow]['ids']) == moved, plan
+        assert plan[tomorrow]['occasion'] == 'Travel', plan
         assert not errors, errors
         print('Profile guard, explicit guest consent and private import passed at', w, flush=True)
     except Exception:

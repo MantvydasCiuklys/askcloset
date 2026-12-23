@@ -76,9 +76,11 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     if (added) {
       setBrowseSamples(false)
       setSession(personalChecks)
-    } else setSavedPage(next.saved.length > data.saved.length ? 'Outfits' : 'Shopping')
+    } else if (next.saved.length > data.saved.length) setSavedPage('Outfits')
+    else setSavedPage(next.shopping === data.shopping ? 'Worn' : 'Shopping')
+    const planned = next.plan !== data.plan && next.worn === data.worn
     if (stay) open('profile')
-    else go(added ? 'Wardrobe' : 'Saved')
+    else go(added ? 'Wardrobe' : planned && next.saved === data.saved ? 'Planner' : 'Saved')
   }
   function addBatch(pieces: Piece[]) {
     const { next, added } = importPieces(data, pieces)

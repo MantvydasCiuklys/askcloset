@@ -5,7 +5,7 @@ export type Trip = NonNullable<Data['packing']>[number]
 export type Extra = NonNullable<Trip['extras']>[number]
 export type DateRange = Pick<Trip, 'start' | 'count'>
 
-function validDay(date: string) {
+export function validDay(date: string) {
   return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && localDate(dateOf(date)) === date
 }
 
