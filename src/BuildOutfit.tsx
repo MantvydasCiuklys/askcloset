@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { ScrollView, View, useWindowDimensions } from 'react-native'
 import { CalendarDays, Check, Heart, Shirt } from 'lucide-react-native'
 import { ChoiceField } from './ChoiceField'
 import { Collage } from './Outfit'
@@ -88,6 +88,12 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
         ? 'A top, bottoms and shoes, or a dress and shoes.'
         : occasion
   const small = width < 530
+  // On a short screen the clothes to pick from need the room more than the preview.
+  const short = height < 600
+  const beside = height < 500 && width >= 530
+  const preview = short
+    ? { width: 68, height: 48, borderRadius: 10 }
+    : { width: small ? 96 : 124, height: small ? 68 : 88, borderRadius: 13 }
   return (
     <Sheet
       title={day ? dayLabel(day) : original ? 'Change outfit' : 'Create an outfit'}
@@ -113,7 +119,13 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
           </View>
         )}
       </View>
-      <Tags list={tabs} active={category} on={setCategory} />
+      {short ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
+          <Tags list={tabs} active={category} on={setCategory} />
+        </ScrollView>
+      ) : (
+        <Tags list={tabs} active={category} on={setCategory} />
+      )}
       {closeMatches && (
         <T size={14} color={muted}>
           Close matches
@@ -145,23 +157,16 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
         )}
       </View>
       <SheetFooter>
-        <View style={{ gap: height < 500 ? 7 : 11 }}>
-          <View style={[row, { gap: 13 }]}>
+        <View style={{ gap: short ? 8 : 11, flexDirection: beside ? 'row' : 'column' }}>
+          <View style={[row, { gap: 13 }, beside && { flex: 1 }]}>
             {outfit.length ? (
-              <Collage
-                items={outfit}
-                style={{ width: small ? 96 : 124, height: small ? 68 : 88, borderRadius: 13 }}
-              />
+              <Collage items={outfit} style={preview} />
             ) : (
-              <View
-                style={[
-                  center,
-                  { width: small ? 96 : 124, height: small ? 68 : 88, borderRadius: 13 },
-                  { backgroundColor: lilac },
-                ]}
-              >
-                <Shirt size={24} color={accent} strokeWidth={1.6} />
-              </View>
+              !short && (
+                <View style={[center, preview, { backgroundColor: lilac }]}>
+                  <Shirt size={24} color={accent} strokeWidth={1.6} />
+                </View>
+              )
             )}
             <View accessibilityLiveRegion="polite" style={{ flex: 1, gap: 3 }}>
               <T f="s" size={15} lines={2}>
