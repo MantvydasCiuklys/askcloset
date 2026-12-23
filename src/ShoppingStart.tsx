@@ -15,10 +15,11 @@ import {
   ShoppingBag,
   Shirt,
 } from 'lucide-react-native'
+import { Budget } from './Budget'
 import { closetGuide } from './closetGuide'
 import { examples } from './purchase'
 import { freshData, type Piece } from './stylist'
-import { type ShoppingEntry, euro } from './journal'
+import { type ShoppingEntry, type budgetLeft, euro } from './journal'
 import {
   Action,
   Photo,
@@ -153,6 +154,7 @@ function Illustration({
 type Props = {
   own: Piece[]
   wishlist: ShoppingEntry[]
+  budget?: ReturnType<typeof budgetLeft>
   recent?: ReactNode
   guest: boolean
   example: (n: number) => void
@@ -363,7 +365,20 @@ function ClosetStep({
 }
 
 export function ShoppingStart(props: Props) {
-  const { own, guest, example, photo, link, describe, help, recent, wishlist, journal, openWish } = props
+  const {
+    own,
+    guest,
+    example,
+    photo,
+    link,
+    describe,
+    help,
+    recent,
+    wishlist,
+    budget,
+    journal,
+    openWish,
+  } = props
   const { width: w, height: h } = useWindowDimensions()
   const landscape = h < 510 && w > 545
   const small = w < 780 && !landscape,
@@ -540,6 +555,7 @@ export function ShoppingStart(props: Props) {
       </View>
       {recent}
       <ClosetStep {...props} />
+      {budget && <Budget {...budget} on={journal} />}
       {!!wishlist.length && (
         <View style={{ gap: 12 }}>
           <View style={spread}>

@@ -90,7 +90,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - If you log what you wear, **Today** brings up a purchase that is still unworn after five days to four weeks, while the store may still take it back.
 - Choose **I returned it** on a purchase to take it out of the wardrobe and the month's spending. It stays in the shopping history.
 - With four or more finds on the wishlist, sort them by **Best match** to see which would add the most to your wardrobe today, or by price.
-- Set a monthly clothes budget in the profile to see what a price would leave of it while you check an item.
+- Set a monthly clothes budget in the profile to see what is left of it on **Shopping**, and what a price would leave while you check an item.
 - **Saved → Shopping** adds up the prices on your wishlist and shares it as text. Choose **I bought it** on a find to move it into your wardrobe. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
 
 ## Run locally

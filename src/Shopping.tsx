@@ -7,7 +7,7 @@ import type { RecoveredSelection } from './pickerRecovery'
 import { useFindPhoto } from './useFindPhoto'
 import { PhotoProgress } from './PhotoProgress'
 import type { BasicChoice } from './basics'
-import { budgetNote, type ShoppingEntry } from './journal'
+import { budgetLeft, budgetNote, type ShoppingEntry } from './journal'
 import { T, accent, lilac, center, row, dialogOrientation } from './ui'
 
 import {
@@ -249,6 +249,7 @@ export function Shopping({
           basics={() => pickBasics()}
           wardrobe={openCloset}
           wishlist={data.shopping?.filter((e) => e.status === 'wish') ?? []}
+          budget={budgetLeft(data, new Date())}
           journal={openJournal}
           openWish={openWish}
           recent={

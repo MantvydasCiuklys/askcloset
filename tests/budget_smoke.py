@@ -24,7 +24,12 @@ def run(browser, size):
         v.tap('Save preferences')
         assert v.read()['budgetCents'] == 10000
 
-        v.tap('Shopping', 'Describe an item')
+        v.tap('Shopping')
+        left = v.button('€70.00 left this month, €30.00 of €100.00 spent')
+        left.scroll_into_view_if_needed()
+        expect(left).to_be_visible()
+        v.snapshot('start')
+        v.tap('Describe an item')
         v.page.get_by_label('Describe the item').fill('green midi skirt')
         v.button('Check closet' if size[0] < 375 else 'Check my closet').click()
         v.page.get_by_role('button', name=re.compile('^(Price check|Cost per wear)')).last.click()

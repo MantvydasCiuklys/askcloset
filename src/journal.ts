@@ -111,6 +111,13 @@ export function budgetNote(data: Data, id: string, price: number | undefined, no
     : { over: false, text: 'Leaves ' + euro(left) + ' of your budget this month' }
 }
 
+// What is left of the monthly budget before looking at anything new.
+export function budgetLeft({ budgetCents: budget, shopping = [] }: Data, now: Date) {
+  if (!budget) return
+  const spent = spending(shopping, now)
+  return { budget, spent, left: budget - spent }
+}
+
 // Browsers may send a retailer URL in the text field alongside the product name.
 export function sharedProductLink(query: string) {
   const values = new URLSearchParams(query)

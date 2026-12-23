@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  budgetLeft,
   budgetNote,
   euro,
   euroCents,
@@ -207,4 +208,6 @@ test('a price is weighed against what is left of this month’s budget', () => {
   assert.equal(budgetNote(data, 'a', 4000, now)?.text, 'Leaves €60.00 of your budget this month')
   assert.equal(budgetNote(data, 'new', undefined, now), undefined)
   assert.equal(budgetNote({ ...data, budgetCents: undefined }, 'new', 100, now), undefined)
+  assert.deepEqual(budgetLeft(data, now), { budget: 10000, spent: 4000, left: 6000 })
+  assert.equal(budgetLeft({ ...data, budgetCents: undefined }, now), undefined)
 })
