@@ -23,11 +23,17 @@ const garments: [string, RegExp][] = [
   ['leggings', /\b(tampres|legginsy|mallas)\b/],
   ['trousers', /\b(kelnes?|kelniu|\w{3,}(?<!strumpf|unter)hosen?|pantalon(?:es|i|s)?|spodn\w*)\b/],
   ['skirt', /\b(sijon\w*|\w+rock|jupes?|faldas?|gonn[ae]|spodnic\w*)\b/],
+  // Outfit advice depends on these, so name them before a plain coat or jacket.
+  ['winter jacket', /\b(ziemin\w* striuk\w*|winterjacken?|kurtk\w* zimow\w*)\b/],
+  ['winter coat', /\b(ziemin\w* palt\w*|wintermantel|plaszcz\w* zimow\w*)\b/],
+  ['winter boots', /\b(ziemin\w* (?:bat|aulin)\w*|winterstiefel|winterschuhe?)\b/],
+  ['raincoat', /\b(lietpalt\w*|regenmantel|regenjacken?|impermeables?|impermeabil[ei])\b/],
+  ['rain boots', /\b(gumin\w* bat\w*|gummistiefel)\b/],
   ['blazer', /\b(svark\w*|sakkos?|marynark\w*|zakiet\w*|americanas?)\b/],
   ['puffer', /\b(pukin\w*|daunenjacken?|doudounes?|piumin[oi]|plumiferos?)\b/],
   [
     'coat',
-    /\b(palt(?:as|ai|o|u)|lietpalt\w*|apsiaust\w*|\w*(?<!bade)mantel|manteaux?|abrigos?|cappott[oi]|plaszcz\w*)\b/,
+    /\b(palt(?:as|ai|o|u)|apsiaust\w*|\w*(?<!bade)mantel|manteaux?|abrigos?|cappott[oi]|plaszcz\w*)\b/,
   ],
   ['vest', /\b(liemene(?!l)\w*|\w*westen?|chalecos?|kamizelk\w*)\b/],
   [
@@ -162,4 +168,20 @@ export function searchInEnglish(text: string) {
         .replace(/\bmaybe /g, '')
         .trim()
     : undefined
+}
+
+// Outfits and comparisons go by the English word in a piece's name. Someone who
+// calls it "žieminė striukė" should get the same advice, so add that word.
+const known = new Map<string, string>()
+export function withEnglishName<T extends { name: string }>(piece: T): T {
+  let word = known.get(piece.name)
+  if (word === undefined) {
+    const { words } = translate(piece.name, garments)
+    word = words.length === 1 && !words[0].startsWith('maybe ') ? words[0] : ''
+    if (known.size > 2000) known.clear()
+    known.set(piece.name, word)
+  }
+  return !word || piece.name.toLowerCase().includes(word)
+    ? piece
+    : { ...piece, name: piece.name + ' ' + word }
 }

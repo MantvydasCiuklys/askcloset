@@ -1,3 +1,4 @@
+import { withEnglishName } from './foreignWords.ts'
 import { dailyPicks, type Preset } from './dailyRanking.ts'
 import { styleNotes } from './styleNotes.ts'
 import { compactWears } from './wear.ts'
@@ -342,7 +343,9 @@ export function recommend(
   keep: readonly string[] = [],
 ): Look[] {
   const required = new Set(pin ? [pin, ...keep] : keep)
-  const items = stylingItems(data.items, pin ?? keep[0]).filter((p) => !p.laundry)
+  const items = stylingItems(data.items, pin ?? keep[0])
+    .filter((p) => !p.laundry)
+    .map(withEnglishName)
   if (!items.length) return []
   const samples = sampleLooks(data, items, style, required.size > 0, day)
   return dailyPicks(items, data, style, required, day, round, samples).map(

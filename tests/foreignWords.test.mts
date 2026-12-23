@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { basicPiece } from '../src/basics.ts'
 import { describeFind } from '../src/describeFind.ts'
+import { withEnglishName } from '../src/foreignWords.ts'
 import { productHint } from '../src/productHint.ts'
+import { sameType } from '../src/purchase.ts'
+import { styleNotes } from '../src/styleNotes.ts'
 
 const hint = (path: string) => productHint('https://shop.example/' + path)
 
@@ -54,4 +58,25 @@ test('descriptions work in the same languages, while English keeps its meaning',
   assert.deepEqual(find('weißes Hemd'), ['Shirt', 'White'])
   assert.deepEqual(find('rock star tee'), ['T-shirt', undefined])
   assert.deepEqual(find('pull on black trousers'), ['Trousers', 'Black'])
+})
+
+test('a piece named in the owner’s language gets the same advice and comparisons', () => {
+  const named = (template: string, name: string) => ({
+    ...basicPiece(template, 'Black', template),
+    template: undefined,
+    photo: template,
+    name,
+  })
+  const outfit = [
+    named('utility', 'Žieminė striukė'),
+    named('knit', 'Mylimas megztinis'),
+    named('jeans', 'Džinsai'),
+    named('boots', 'Žieminiai batai'),
+  ]
+  const { title, story } = styleNotes(outfit, 'Everyday', { temp: 1, condition: 'Cloudy' })
+  assert.equal(title, 'Black sweater & jeans')
+  assert.match(story, /^Layer your black jacket over the black sweater/)
+  assert.ok(sameType(outfit[1], basicPiece('knit', 'Black', 'find')))
+  // An English name, or a word that is only a guess, stays as it is.
+  for (const name of ['Navy blazer', 'Pull', 'Lana']) assert.equal(withEnglishName({ name }).name, name)
 })

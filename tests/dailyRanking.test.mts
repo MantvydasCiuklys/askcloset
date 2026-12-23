@@ -466,3 +466,29 @@ test('in the cold trousers come before a skirt, which still works with tights', 
   data.items = legs.filter((p) => p.id !== 'my-pants')
   assert.ok(recommend(data, 'Any style', undefined, 0, day)[0].ids.some((id) => /satin|dress/.test(id)))
 })
+
+test('an evening leaves the backpack and shorts at home, and a cool day the sandals', () => {
+  const rename = (p: Piece, name: string) => ({ ...p, id: name, name })
+  const [bag] = pick('blackbag')
+  const [heels] = pick('heels')
+  const [pants] = pick('pants')
+  const items = [
+    ...pick('shirt', 'boots'),
+    ...[pants, bag],
+    rename(pants, 'Blue shorts'),
+    rename(bag, 'Brown backpack'),
+    rename(heels, 'Brown sandals'),
+  ]
+  const suggest = (temp: number, own = items) =>
+    recommend(
+      { ...wardrobe(own), occasion: 'Evening', weather: { temp, condition: 'Sunny' } },
+      'Any style',
+      undefined,
+      0,
+      day,
+    )[0].ids
+  for (const id of suggest(15)) assert.ok(!/shorts|backpack|sandals/.test(id), id)
+  // They are still worn when there is nothing else.
+  const only = items.filter((p) => !['my-pants', 'my-blackbag', 'my-boots'].includes(p.id))
+  assert.ok(suggest(26, only).includes('Blue shorts'))
+})

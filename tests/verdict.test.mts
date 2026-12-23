@@ -169,3 +169,24 @@ test('a similar piece that cannot be worn now explains why no swap was found', (
   assert.match(advice({ stored: true }), /your white T-shirt\. It’s put away, so/)
   assert.doesNotMatch(advice({}), /laundry|put away/)
 })
+
+test('two words for the same warm layer or sweatshirt count as the same type', () => {
+  const piece = (template: string, name: string, id: string) => ({
+    ...basicPiece(template, 'Navy', id),
+    name,
+  })
+  const base = ['tee', 'jeans', 'sneakers'].map((id) => basicPiece(id, 'White', id))
+  for (const [template, find, mine] of [
+    ['utility', 'Navy down jacket', 'Navy puffer jacket'],
+    ['knit', 'Navy sweatshirt', 'Navy hoodie'],
+  ]) {
+    const result = checkPurchase(piece(template, find, 'store'), data, [
+      ...base,
+      piece(template, mine, 'mine'),
+    ])
+    assert.equal(result.similar[0]?.piece.id, 'mine', find)
+    assert.equal(result.decision('both').verdict, 'Think twice', find)
+    // "Sweatshirt" ends like "T-shirt", but it isn't for tucking in.
+    assert.ok(result.ideas.every((idea) => !/^Tuck/.test(idea.tip)))
+  }
+})

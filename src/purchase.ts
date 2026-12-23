@@ -1,4 +1,5 @@
 import { shoeDifference, shoeCheck } from './footwear.ts'
+import { withEnglishName } from './foreignWords.ts'
 import { hasOutfitBase, bundledTop, completeOutfit } from './outfitBase.ts'
 import { knownFabric } from './fabric.ts'
 import { wearStats } from './wear.ts'
@@ -98,13 +99,12 @@ const kindNames: Record<Category, RegExp[]> = {
     /\b(t[- ]?shirts?|tee[- ]?shirts?|tees?)\b/,
     /\b(tank(?: tops?)?|camisoles?|camis?)\b/,
     /\bpolo(?: shirts?)?\b/,
-    /\bsweatshirts?\b/,
     /\b(blouses?|button[ -](?:down|up)|oxford|shirts?)\b/,
     /\bcrop tops?\b/,
-    /\bhoodies?\b/,
+    /\b(hoodies?|sweatshirts?)\b/,
   ],
   Outerwear: [
-    /puffer|parka|winter coat/,
+    /puffer|parka|\b(winter|down|ski|insulated) (coat|jacket)/,
     /blazer|suit jacket|sport coat/,
     /trench|coat/,
     /jacket|bomber|windbreaker|anorak/,
@@ -150,7 +150,9 @@ const kindNames: Record<Category, RegExp[]> = {
 // An explicit change of type or category always takes priority.
 const originals = new Map([...freshData().items, ...examples].map((p) => [p.id, p]))
 function kind(p: Piece) {
-  const name = p.name.toLowerCase().replace(/[‐‑–—]/g, '-')
+  const name = withEnglishName(p)
+    .name.toLowerCase()
+    .replace(/[‐‑–—]/g, '-')
   const patterns = kindNames[p.category]
   const named = patterns.findIndex((r) => r.test(name))
   if (named >= 0 || !p.template || !name.trim()) return named
@@ -404,7 +406,7 @@ const themes: { occasion: Occasion; preferred: Style[]; focus: RegExp }[] = [
   {
     occasion: 'Everyday',
     preferred: ['Casual', 'Minimal', 'Sporty'],
-    focus: /jeans|tee|t[- ]?shirt|sneakers|sunglasses|crescent/i,
+    focus: /jeans|\btee|\bt[- ]?shirt|sneakers|sunglasses|crescent/i,
   },
   {
     occasion: 'Work',
@@ -429,7 +431,7 @@ const themes: { occasion: Occasion; preferred: Style[]; focus: RegExp }[] = [
   {
     occasion: 'Travel',
     preferred: ['Sporty', 'Casual'],
-    focus: /sneakers|trousers|tee|t[- ]?shirt|tote|cardigan/i,
+    focus: /sneakers|trousers|\btee|\bt[- ]?shirt|tote|cardigan/i,
   },
 ]
 // Advice supplies its own article or possessive, even for "My blue shirt".
@@ -458,9 +460,9 @@ function tipFor(candidate: Piece, rest: Piece[], occasion: Occasion) {
         return 'Leave the bottom button open so the cardigan sits lightly over your ' + bottom + '.'
       return 'Button the cardigan halfway and leave the hem loose over the ' + bottom + '.'
     }
-    if (/button-down|blouse|oxford|\bshirt\b/.test(name) && !/t[- ]?shirt/i.test(name))
+    if (/button-down|blouse|oxford|\bshirt\b/.test(name) && !/\bt[- ]?shirt/i.test(name))
       return 'Try a front tuck with the ' + bottom + ' to define the waist.'
-    if (/tee|t[- ]?shirt|tank top/i.test(name) && !/cropp?ed|crop top/i.test(name))
+    if (/\btee|\bt[- ]?shirt|tank top/i.test(name) && !/cropp?ed|crop top/i.test(name))
       return 'Tuck the ' + name + ' into the ' + bottom + ' and let a little fabric drape at the waist.'
   }
   if (candidate.category === 'Outerwear' && top) {
@@ -772,7 +774,9 @@ function decide(
   }
   const pronoun =
     candidate.category === 'Shoes' ||
-    /jeans|trousers|leggings|shorts|pants|sunglasses|hoops|earrings/i.test(candidate.name)
+    /jeans|trousers|leggings|shorts|pants|joggers|chinos|culottes|sunglasses|hoops|earrings/i.test(
+      candidate.name,
+    )
       ? 'them'
       : 'it'
   const complete = coverage.rows.filter((r) => r.complete)

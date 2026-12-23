@@ -142,7 +142,13 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
     (fits ? 1.4 : 0)
   if (occasion === 'Travel' && p.category === 'Shoes' && highHeels.test(p.name)) points -= 3
   if (occasion === 'Work' && isTee) points -= 1.5
-  if (preferDressier(occasion, style) && exerciseGear(p)) points -= 4
+  if (preferDressier(occasion, style)) {
+    if (exerciseGear(p)) points -= 4
+    if (p.category === 'Bottoms' && /\bshorts\b/i.test(p.name)) points -= 4
+    if (occasion !== 'Work' && p.category === 'Bags' && /\b(?:backpack|rucksack)\b/i.test(p.name))
+      points -= 4
+  }
+  if (weather.temp < 18 && p.category === 'Shoes' && openShoes.test(p.name)) points -= 3
   const wet = weather.condition === 'Rainy' || weather.condition === 'Snowy'
   if (p.category === 'Outerwear') {
     // Layering is optional, so avoid adding a coat to every mild-weather look.

@@ -1,3 +1,4 @@
+import { withEnglishName } from './foreignWords.ts'
 import { knownFabric } from './fabric.ts'
 import { heavyInHeat, highHeels, isBoot, openShoes, warmCoat } from './dailyRanking.ts'
 import type { Category, Occasion, Piece, Weather } from './stylist.ts'
@@ -25,7 +26,8 @@ const terms: Record<Category, [RegExp, string]> = {
 const shades =
   /^(black|charcoal|gr[ae]y|white|cream|beige|ecru|ivory|brown|tan|burgundy|red|pink|orange|yellow|gold|olive|green|mint|navy|blue|light blue|purple|lavender|silver)$/
 
-function describe(p: Piece) {
+function describe(original: Piece) {
+  const p = withEnglishName(original)
   const [pattern, fallback] = terms[p.category]
   const term = p.name.toLowerCase().match(pattern)?.[0] ?? fallback
   const heeled = p.category === 'Shoes' && highHeels.test(p.name)
