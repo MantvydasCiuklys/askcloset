@@ -32,7 +32,7 @@ export function ComingUp({ data, today, date, select }: Props) {
           <Tap
             label={all ? 'Show fewer days' : 'Show all ' + days.length + ' days'}
             on={() => showAll(!all)}
-            hitSlop={8}
+            style={[center, { minHeight: 36 }]}
           >
             <T f="s" size={14} color={accent}>
               {all ? 'Show less' : '+' + rest + ' more'}

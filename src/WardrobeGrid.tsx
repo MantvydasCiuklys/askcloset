@@ -533,7 +533,7 @@ export function LaundrySheet({
               <Tap
                 label={due.length === 1 ? 'Select planned piece' : 'Select planned pieces'}
                 on={() => select(due, true)}
-                hitSlop={10}
+                style={[center, { minHeight: 36, minWidth: 48, marginVertical: -8 }]}
               >
                 <T f="s" size={14} color={accent}>
                   Select

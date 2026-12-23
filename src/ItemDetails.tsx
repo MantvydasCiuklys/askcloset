@@ -74,7 +74,7 @@ function OutfitStrip({ data, item, open }: { data: Data; item: Piece; open: Prop
           <Tap
             label={all ? 'Show fewer outfits' : 'Show all ' + outfits.length + ' outfits'}
             on={() => showAll(!all)}
-            hitSlop={12}
+            style={[center, { minHeight: 36, marginVertical: -8 }]}
           >
             <T f="s" size={14} color={accent}>
               {all ? 'Show less' : '+' + rest + ' more'}
