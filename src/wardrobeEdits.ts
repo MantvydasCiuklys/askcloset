@@ -62,6 +62,12 @@ export function rateLook(data: Data, look: Look, n: number) {
   return { next: { ...data, ratings }, rated: !!ratings[key] }
 }
 
+export function noteDay(data: Data, date: string, note: string): Data {
+  const { [date]: previous, ...notes } = data.notes ?? {}
+  if (note.trim()) notes[date] = note.trim()
+  return { ...data, notes: Object.keys(notes).length ? notes : undefined }
+}
+
 export function clearPlan(data: Data, date: string): Data {
   const plan = { ...data.plan }
   delete plan[date]

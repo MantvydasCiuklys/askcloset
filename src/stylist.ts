@@ -94,6 +94,8 @@ export type Data = {
   items: Piece[]
   saved: Look[]
   plan: Record<string, Look>
+  // The owner's own words about a day, such as an event.
+  notes?: Record<string, string>
   ratings: Record<string, number>
   name: string
   preference: Style

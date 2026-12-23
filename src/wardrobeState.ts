@@ -90,6 +90,7 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
   requireValid(Array.isArray(data.saved) && record(data.plan))
   for (const look of data.saved) restoreLook(look, true)
   for (const look of Object.values(data.plan)) restoreLook(look, true)
+  requireValid(data.notes == null || (record(data.notes) && Object.values(data.notes).every(text)))
   if (data.worn != null) {
     requireValid(Array.isArray(data.worn))
     for (const wear of data.worn) {

@@ -34,6 +34,7 @@ import { Transfer } from './Transfer'
 import { usePageState } from './usePageState'
 import { useSaving } from './useSaving'
 import { useStyling } from './useStyling'
+import { noteDay } from './wardrobeEdits'
 import { useLaunch } from './useLaunch'
 import { usePageHistory } from './usePageHistory'
 import { useTodayUpdate } from './useTodayUpdate'
@@ -336,6 +337,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               remove={outfits.removePlan}
               move={outfits.moveOutfit}
               wear={outfits.wear}
+              annotate={(date, note) => saves.change(noteDay(data, date, note))}
             />
           )}
         </View>

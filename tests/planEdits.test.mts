@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
 import { freshData, makeLook, type Data } from '../src/stylist.ts'
-import { nameLook } from '../src/wardrobeEdits.ts'
+import { nameLook, noteDay } from '../src/wardrobeEdits.ts'
 import { restoreWardrobe } from '../src/wardrobeState.ts'
 
 const items = [
@@ -34,4 +34,14 @@ test('a name reaches every copy of the outfit and nothing else', () => {
   assert.deepEqual(restoreWardrobe(JSON.parse(JSON.stringify(next))).saved, next.saved)
   // Without a name, the outfit is exactly what it was.
   assert.deepEqual(nameLook(next, look, '').next, data)
+})
+
+test('a day keeps one note, and an empty one leaves nothing behind', () => {
+  const noted = noteDay(data, '2027-03-30', ' Dinner at 7 ')
+  assert.deepEqual(noted.notes, { '2027-03-30': 'Dinner at 7' })
+  const both = noteDay(noted, '2027-03-31', 'Flight')
+  assert.deepEqual(noteDay(both, '2027-03-30', ' ').notes, { '2027-03-31': 'Flight' })
+  assert.equal(noteDay(noted, '2027-03-30', '').notes, undefined)
+  assert.deepEqual(restoreWardrobe(JSON.parse(JSON.stringify(both))).notes, both.notes)
+  assert.throws(() => restoreWardrobe({ ...JSON.parse(JSON.stringify(both)), notes: { a: 1 } }))
 })

@@ -26,6 +26,7 @@ import { includesDay, packingText, validTrip, type Trip, type DateRange } from '
 import { PackingExtras } from './PackingExtras'
 import { shareText } from './shareText'
 import { Calendar } from './Collection'
+import { DayNote } from './DayNote'
 import { Collage } from './Outfit'
 import { PlanOutfit } from './PlanOutfit'
 import {
@@ -80,6 +81,7 @@ type Props = {
   move: (from: string, to: string) => void
   save: (change: PlanChange) => void
   wear: (look: Look, day?: string) => void
+  annotate: (date: string, note: string) => void
   onPacking: (packing: Data['packing']) => void
   markClean: (id: string) => void
   add?: () => void
@@ -328,6 +330,7 @@ export function WeekPlanner({
   remove,
   move,
   wear,
+  annotate,
   save,
   add,
   basics,
@@ -340,6 +343,7 @@ export function WeekPlanner({
   const {
     items,
     plan,
+    notes,
     saved: favoriteLooks,
     worn,
     weather,
@@ -353,6 +357,7 @@ export function WeekPlanner({
     () => ({
       items,
       plan,
+      notes,
       saved: favoriteLooks,
       worn,
       weather,
@@ -362,7 +367,7 @@ export function WeekPlanner({
       name,
       occasion,
     }),
-    [items, plan, favoriteLooks, worn, weather, ratings, preference, firstDay, name, occasion],
+    [items, plan, notes, favoriteLooks, worn, weather, ratings, preference, firstDay, name, occasion],
   )
   const sample = useMemo(() => !items.some(isPersonal), [items])
   const trips = Array.isArray(current.packing) ? current.packing.filter(validTrip) : []
@@ -518,6 +523,7 @@ export function WeekPlanner({
                     )}
             </View>
           )}
+          <DayNote key={date} date={date} note={notes?.[date]} save={(note) => annotate(date, note)} />
           {replacing && (
             <View style={[row, { gap: 12, backgroundColor: lilac, padding: 12, borderRadius: 16 }]}>
               <View style={{ flex: 1, gap: 3 }}>
@@ -954,6 +960,7 @@ function WeekEditor({
                       change={() => openDay(day.date, 'occasions')}
                       refresh={() => changeDay(day.date)}
                       high={destination?.days[day.date]}
+                      note={data.notes?.[day.date]}
                     />
                   ) : (
                     <View key={index} style={{ flex: 1 }} />
@@ -1022,6 +1029,7 @@ function DayCard({
   change,
   refresh,
   high,
+  note,
 }: {
   day: WeekDay
   tint: number
@@ -1029,6 +1037,7 @@ function DayCard({
   change: () => void
   refresh: () => void
   high?: Weather
+  note?: string
 }) {
   const { date, look, existing } = day
   return (
@@ -1090,6 +1099,11 @@ function DayCard({
             />
           )}
         </View>
+      )}
+      {!!note && (
+        <T size={13} color={accent} f="m" lines={2} style={{ lineHeight: 18 }}>
+          {note}
+        </T>
       )}
     </View>
   )

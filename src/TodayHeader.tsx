@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native'
-import { Check, ChevronDown, ChevronRight, RefreshCw, WashingMachine } from 'lucide-react-native'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw,
+  StickyNote,
+  WashingMachine,
+} from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { type Data, type Look, type Weather, keyFor, isPersonal, localDate, partOf } from './stylist'
 import { wearOf, wasWorn } from './wear'
@@ -318,6 +325,14 @@ export function TodayHeader({
         </View>
       </View>
       {!wide && notice && <View style={{ marginBottom: small ? 12 : 16 }}>{notice}</View>}
+      {!!data.notes?.[day] && (
+        <View style={[row, { gap: 8, marginBottom: 14 }]}>
+          <StickyNote size={16} color={accent} />
+          <T f="m" size={14} style={{ flexShrink: 1, lineHeight: 20 }}>
+            {data.notes[day]}
+          </T>
+        </View>
+      )}
       {relevant && (
         <View
           style={[
