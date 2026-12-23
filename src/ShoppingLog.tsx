@@ -14,6 +14,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Undo2,
 } from 'lucide-react-native'
 import {
   Action,
@@ -46,6 +47,7 @@ import {
   euro,
   euroCents,
   productLink,
+  returnable,
   reviewWish,
   savings,
   spending,
@@ -212,6 +214,7 @@ export function RecordSheet({
         look: existing?.look,
         helpful: existing?.verdict === verdict ? existing?.helpful : undefined,
         date: editing ? existing.date : Date.now(),
+        returned: editing ? existing.returned : undefined,
       })
     } catch (error) {
       warn(saveProblem(error, 'Couldn’t save this item. Check the connection and try again.'))
@@ -345,6 +348,7 @@ type JournalProps = {
   onScan: () => void
   onItem: (item: Piece) => void
   onBuy: (item: Piece, purchase: ShoppingEntry) => void
+  onReturn: (id: string) => void
 }
 
 // Whether a purchase earned its place, once the shopper logs what they wear.
@@ -359,7 +363,7 @@ function caption(entry: ShoppingEntry, worn = '') {
   const { status, priceCents, date } = entry
   return [
     !isPersonal(entry.piece) && 'Example',
-    status === 'wish' ? '' : status === 'skipped' ? 'Skipped' : 'Bought',
+    status === 'wish' ? '' : entry.returned ? 'Returned' : status === 'skipped' ? 'Skipped' : 'Bought',
     priceCents === undefined ? '' : euro(priceCents),
     new Date(date).toLocaleDateString('en-US', {
       month: 'short',
@@ -373,7 +377,16 @@ function caption(entry: ShoppingEntry, worn = '') {
     .join(' · ')
 }
 
-export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBuy }: JournalProps) {
+export function Journal({
+  data,
+  entries,
+  onChange,
+  onCheck,
+  onScan,
+  onItem,
+  onBuy,
+  onReturn,
+}: JournalProps) {
   const { width } = useWindowDimensions()
   const [tab, setTab] = useState(
     !entries.length || entries[0].status === 'wish' ? 'Wishlist' : 'History',
@@ -562,7 +575,9 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
             {entry.status === 'bought'
               ? 'Your wardrobe will stay unchanged.'
               : entry.status === 'skipped'
-                ? 'The price will leave your skipped total.'
+                ? entry.returned
+                  ? 'This item will leave your shopping history.'
+                  : 'The price will leave your skipped total.'
                 : 'This item will leave your wishlist.'}
           </T>
           <Action
@@ -644,6 +659,17 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
               on={() => {
                 close()
                 onItem(owned)
+              }}
+            />
+          )}
+          {returnable(entry, Date.now()) && (
+            <Action
+              label="I returned it"
+              icon={Undo2}
+              secondary
+              on={() => {
+                close()
+                onReturn(entry.piece.id)
               }}
             />
           )}

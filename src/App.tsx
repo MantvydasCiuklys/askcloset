@@ -26,7 +26,7 @@ import { listenForShares } from './sharedPhoto'
 import { Shopping } from './Shopping'
 import { shoppingHome } from './checks'
 import { RecordSheet } from './ShoppingLog'
-import { upsertEntry } from './journal'
+import { returnable, upsertEntry } from './journal'
 import { Header, TabBar } from './Navigation'
 import { JumpLinks } from './JumpLinks'
 import { TabReviewSheet } from './TabReviewSheet'
@@ -510,6 +510,11 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           looks={itemOutfits(data, item.id, localDate()).length}
           recorded={entries.some((e) => e.piece.id === item.id)}
           remove={() => items.remove([item.id])}
+          giveBack={
+            entries.some((e) => e.piece.id === item.id && returnable(e, Date.now()))
+              ? () => items.giveBack(item.id)
+              : undefined
+          }
           cancel={() => open('item')}
         />
       )}

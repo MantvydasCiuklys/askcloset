@@ -109,6 +109,7 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
       requireValid(entry.verdict == null || text(entry.verdict))
       requireValid(entry.focus == null || oneOf(entry.focus, ['color', 'feature', 'both']))
       requireValid(entry.helpful == null || typeof entry.helpful === 'boolean')
+      requireValid(entry.returned == null || typeof entry.returned === 'boolean')
       restorePiece(entry.piece)
       if (entry.look != null) restoreLook(entry.look)
     }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { ShoppingEntry } from '../src/journal.ts'
+import { savings, spending, upsertEntry, type ShoppingEntry } from '../src/journal.ts'
 import { freshData, keyFor, makeLook, type Data, type Piece } from '../src/stylist.ts'
 import {
   clearPlan,
@@ -11,6 +11,7 @@ import {
   rateLook,
   removalNote,
   replaceSaved,
+  returnPiece,
   savePiece,
   setLaundry,
   staleEntries,
@@ -112,6 +113,27 @@ test('editing a piece updates its receipt and removing it deletes the receipt', 
     [shoes.id],
   )
   assert.deepEqual(droppedEntries(next.shopping!, left.shopping!), [next.shopping![0]])
+})
+
+test('a returned purchase leaves the wardrobe but stays in the history without its price', () => {
+  const { data, top, pants, shoes, entry } = closet()
+  const now = new Date(2026, 11, 18).getTime()
+  const bought = { ...entry(top, 'bought'), date: now }
+  const saved = [makeLook([top, pants, shoes], 'Work')]
+  const owned: Data = { ...data, saved, shopping: [bought, entry(shoes, 'wish')] }
+  const next = returnPiece(owned, top.id, now + 1)
+  assert.ok(!next.items.some((p) => p.id === top.id))
+  assert.deepEqual(next.saved, [])
+  const [record, wish] = next.shopping!
+  assert.deepEqual(record, { ...bought, status: 'skipped', returned: true, date: now + 1 })
+  assert.equal(wish.status, 'wish')
+  assert.equal(spending(owned.shopping!, new Date(now)), 1200)
+  assert.equal(spending(next.shopping!, new Date(now)), 0)
+  assert.equal(savings(next.shopping!).count, 0)
+  // A new decision on the same piece is no longer about the return.
+  assert.equal(upsertEntry(next.shopping!, { ...record, status: 'wish' })[0].returned, undefined)
+  // Nothing was bought, so there is nothing to return.
+  assert.equal(returnPiece(owned, shoes.id, now), owned)
 })
 
 test('clearing a plan removes that day only and leaves the previous data intact', () => {

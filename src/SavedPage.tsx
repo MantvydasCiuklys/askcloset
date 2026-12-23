@@ -27,7 +27,7 @@ type Props = {
     | 'buildOutfit'
   >
   navigate: PageActions
-  items: Pick<ItemActions, 'updateShopping' | 'reopen' | 'buy'>
+  items: Pick<ItemActions, 'updateShopping' | 'reopen' | 'buy' | 'giveBack'>
   outfits: Pick<OutfitActions, 'toggle' | 'removeWear'>
 }
 
@@ -112,6 +112,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
           onScan={() => go('Shopping')}
           onItem={inspect}
           onBuy={items.buy}
+          onReturn={items.giveBack}
         />
       )}
     </View>

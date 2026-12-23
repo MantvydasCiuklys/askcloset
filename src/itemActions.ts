@@ -13,6 +13,7 @@ import {
   forgetPieces,
   importPieces,
   importSummary,
+  returnPiece,
   savePiece,
   setLaundry,
   setStored,
@@ -154,6 +155,10 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     refresh(next, style, pin && !ids.includes(pin) ? pin : undefined)
     notify(summary)
   }
+  function giveBack(id: string) {
+    setSession((s) => forgetChecks(s, [id]))
+    reversible(returnPiece(data, id, Date.now()), 'Marked as returned', true)
+  }
   return {
     changeLaundry,
     putAway,
@@ -166,6 +171,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     buy,
     setPrice,
     remove,
+    giveBack,
   }
 }
 export type ItemActions = ReturnType<typeof itemActions>

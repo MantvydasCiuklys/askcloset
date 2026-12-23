@@ -1,6 +1,6 @@
 import React from 'react'
 import { Platform } from 'react-native'
-import { Trash2 } from 'lucide-react-native'
+import { Trash2, Undo2 } from 'lucide-react-native'
 import { Editor } from './Forms'
 import type { ItemActions } from './itemActions'
 import type { RecoveredSelection } from './pickerRecovery'
@@ -63,16 +63,26 @@ type RemoveProps = {
   looks: number
   recorded: boolean
   remove: () => void
+  // Only for something bought through a check.
+  giveBack?: () => void
   cancel: () => void
 }
 
-export function RemoveItemSheet({ item, looks, recorded, remove, cancel }: RemoveProps) {
+export function RemoveItemSheet({ item, looks, recorded, remove, giveBack, cancel }: RemoveProps) {
   return (
     <Sheet title="Remove item?" close={cancel}>
       <T color={muted} style={{ lineHeight: 22 }}>
         {removalNote([item], looks, recorded)}
       </T>
       <Action label="Remove item" on={remove} icon={Trash2} />
+      {giveBack && (
+        <>
+          <Action label="I returned it" secondary on={giveBack} icon={Undo2} />
+          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+            A return stays in your shopping history, and its price no longer counts as spent.
+          </T>
+        </>
+      )}
       <Action label="Cancel" secondary on={cancel} />
     </Sheet>
   )

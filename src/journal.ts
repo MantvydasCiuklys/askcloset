@@ -10,6 +10,8 @@ export type ShoppingEntry = {
   date: number
   verdict?: string
   helpful?: boolean
+  // Bought and taken back to the store. Its status is 'skipped' from then on.
+  returned?: boolean
   focus?: Focus
   look?: { occasion: Occasion; ids: string[] }
 }
@@ -36,6 +38,8 @@ export function euroCents(text: string): number | undefined {
 }
 
 export function upsertEntry(entries: ShoppingEntry[], entry: ShoppingEntry) {
+  // Wanting it again starts a new decision.
+  if (entry.returned && entry.status !== 'skipped') entry = { ...entry, returned: undefined }
   return [entry, ...entries.filter((e) => e.piece.id !== entry.piece.id)].sort((a, b) => b.date - a.date)
 }
 
@@ -44,10 +48,10 @@ export function savings(entries: ShoppingEntry[]) {
   const counted = new Set<string>()
   let cents = 0,
     count = 0
-  for (const { piece, priceCents, status } of entries) {
+  for (const { piece, priceCents, status, returned } of entries) {
     if (counted.has(piece.id)) continue
     counted.add(piece.id)
-    if (status === 'skipped' && priceCents !== undefined) {
+    if (status === 'skipped' && !returned && priceCents !== undefined) {
       cents += priceCents
       count++
     }
@@ -64,6 +68,10 @@ export function spending(entries: ShoppingEntry[], now: Date) {
     0,
   )
 }
+
+// Few stores take anything back after three months.
+export const returnable = ({ status, date, piece }: ShoppingEntry, now: number) =>
+  status === 'bought' && isPersonal(piece) && now - date < 100 * 86400000
 
 // A recent purchase that has stayed in the closet while others were worn. Most stores
 // stop taking returns after two to four weeks. Someone who doesn't log what they wear

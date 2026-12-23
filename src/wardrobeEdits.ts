@@ -146,6 +146,18 @@ export function forgetPieces(data: Data, ids: string[]): Data {
   }
 }
 
+// The clothes leave as with any removal. The record and its photo stay, so the
+// owner can see later what didn't work out.
+export function returnPiece(data: Data, id: string, date: number): Data {
+  const entries = data.shopping ?? []
+  const purchase = entries.find((e) => e.piece.id === id && e.status === 'bought')
+  if (!purchase) return data
+  return {
+    ...removePieces(data, [id]),
+    shopping: upsertEntry(entries, { ...purchase, status: 'skipped', returned: true, date }),
+  }
+}
+
 // What goes with a piece. Its photo files are deleted for good, while a piece
 // without them can be brought back with Undo.
 export function removalNote(items: Piece[], looks: number, recorded: boolean) {
