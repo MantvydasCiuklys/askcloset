@@ -456,7 +456,7 @@ export function garment(p: Piece) {
     .replace(/\bt[ ‐‑–—-]?shirt\b/g, 'T-shirt')
     .replace(/\bchelsea\b/g, 'Chelsea')
 }
-// Named after the last word, so a "Black midi skirt" becomes "A green skirt".
+// Named after the last word, so a "Green midi skirt" stays "A green skirt".
 function another(color: string, piece: Piece) {
   const kind = garment(piece).split(' ').at(-1)!
   const pair = /[^s]s$/.test(kind)
@@ -1003,7 +1003,7 @@ function decide(
       return answer(
         'Think twice',
         // The color itself may be in the wardrobe already, on another kind of piece.
-        another(color, item) + ' would be new.',
+        another(color, candidate) + ' would be new.',
         (others.length === 1
           ? 'The closest match is your ' + garment(item) + '. '
           : `Your ${others.length} similar pieces come in other colors. `) +

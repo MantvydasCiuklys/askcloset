@@ -191,10 +191,17 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
       'One favorite',
     )
   if (layer && base) {
-    if (weather && weather.temp < 12)
-      return note(
-        `Layer your ${layer.label} over the ${base.label}. Check that it feels warm enough outdoors.`,
-      )
+    if (weather && weather.temp < 12) {
+      // Most looks of a winter need this note. Say what would help this one.
+      const bare = base.noun === 'dress' || bottom?.noun === 'skirt'
+      const knit = /^(sweater|jumper|cardigan|hoodie|sweatshirt|turtleneck|fleece)$/.test(base.noun)
+      const extra = bare
+        ? 'Warm tights help on the way.'
+        : knit
+          ? 'Add a scarf if you’ll be out for long.'
+          : `Wear a thin layer under the ${base.noun} if you get cold.`
+      return note(`Layer your ${layer.label} over the ${base.label}. ${extra}`)
+    }
     if (weather && weather.temp >= 25)
       return note(`Start with your ${base.label} and carry the ${layer.label} until it cools down.`)
     if (occasion === 'Travel')

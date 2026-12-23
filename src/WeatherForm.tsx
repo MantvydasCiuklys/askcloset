@@ -1,6 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Linking, Platform, Text, TextInput, View, useWindowDimensions } from 'react-native'
-import { Check, MapPin, X } from 'lucide-react-native'
+import { Check, MapPin, Minus, Plus, X } from 'lucide-react-native'
 import { conditions, type Weather } from './stylist'
 import {
   Action,
@@ -58,8 +58,15 @@ function WeatherField({
   const field = useRef<TextInput>(null)
   const id = useId()
   const [focus, setFocus] = useState(false)
+  const { width, fontScale } = useWindowDimensions()
   const city = kind === 'city'
   const negative = !city && belowZero(value)
+  const roomy = width / fontScale >= 380
+  // A few degrees up or down should not need the keyboard.
+  function step(by: number) {
+    const { value: now } = readTemperature(value)
+    change(String(Math.max(-70, Math.min(60, Math.round((now ?? 0) + by)))))
+  }
   const invalid = !!error && !(partial && focus)
   const hint = city
     ? 'Submit to use current weather for this city.'
@@ -67,6 +74,7 @@ function WeatherField({
   return (
     <View style={{ gap: 7 }}>
       <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+        {!city && <Round label="Colder" icon={Minus} size={44} on={() => step(-1)} />}
         <View
           style={[
             row,
@@ -76,7 +84,7 @@ function WeatherField({
               paddingLeft: focus ? 11 : 12,
               paddingRight: (city ? 2 : 12) - (focus ? 1 : 0),
               flexGrow: 1,
-              flexBasis: 105,
+              flexBasis: city ? 105 : 80,
               borderWidth: focus ? 2 : 1,
               borderRadius: 12,
               borderColor: invalid ? danger : focus ? accent : '#d7d4da',
@@ -136,6 +144,7 @@ function WeatherField({
             </T>
           )}
         </View>
+        {!city && <Round label="Warmer" icon={Plus} size={44} on={() => step(1)} />}
         {!city && (
           <Tap
             label="Below zero"
@@ -149,9 +158,11 @@ function WeatherField({
             <T size={19} f="m" color={negative ? accent : ink}>
               ±
             </T>
-            <T f="m" size={14} color={negative ? accent : ink}>
-              Below zero
-            </T>
+            {roomy && (
+              <T f="m" size={14} color={negative ? accent : ink}>
+                Below zero
+              </T>
+            )}
           </Tap>
         )}
       </View>

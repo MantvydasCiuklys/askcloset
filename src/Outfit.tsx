@@ -328,7 +328,13 @@ export function DailyCard(props: TodayProps) {
         {...swipe.panHandlers}
         style={
           stack
-            ? { height: Math.min(480, (w - 32) * 0.76, small ? Infinity : Math.max(330, h * 0.4)) }
+            ? {
+                height: Math.min(
+                  480,
+                  (w - 32) * 0.76,
+                  small ? Math.max(180, h * 0.33) : Math.max(330, h * 0.4),
+                ),
+              }
             : sideways
               ? { width: '48%', height: Math.max(200, h - 182), borderBottomRightRadius: 20 }
               : { width: '57%', minHeight: narrow ? 420 : 454 }

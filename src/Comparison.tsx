@@ -44,6 +44,7 @@ type ComparisonProps = {
   add: () => void
   pick?: { label: string; on: () => void }
   similar?: Piece
+  closest?: Piece
   breakdown: () => void
 }
 
@@ -128,6 +129,7 @@ function Headline({ value, size }: { value: string; size: number }) {
 }
 type CardProps = {
   narrow?: boolean
+  leading?: boolean
   label: string
   items: Piece[]
   title: string
@@ -139,7 +141,7 @@ function landscapePhone(width: number, height: number) {
   return width >= 545 && height < 520
 }
 
-function Card({ label, items, title, kind, on, shade, narrow }: CardProps) {
+function Card({ label, items, title, kind, on, shade, narrow, leading }: CardProps) {
   const { width: w, height: h } = useWindowDimensions()
   const landscape = landscapePhone(w, h)
   const portrait = w >= 1000 && !landscape && narrow
@@ -157,10 +159,10 @@ function Card({ label, items, title, kind, on, shade, narrow }: CardProps) {
     look: [Shirt, 'Outfit idea'],
     own: items[0].laundry
       ? ([WashingMachine, 'In laundry'] as const)
-      : ([Check, items[0].template ? 'Your basic' : 'In your closet'] as const),
+      : ([Check, 'In your closet'] as const),
   } as const
   const [Icon, status] = labels[kind]
-  const fill = kind === 'store' ? '#f0ebfb' : '#f7f0e9'
+  const fill = leading || kind === 'store' ? '#f0ebfb' : '#f7f0e9'
   const inset = small ? 10 : w < 940 ? 14 : 19
   return (
     <Tap
@@ -290,6 +292,7 @@ export function Comparison({
   add,
   pick,
   similar,
+  closest,
   breakdown,
 }: ComparisonProps) {
   const { width: w, height: h } = useWindowDimensions()
@@ -301,6 +304,9 @@ export function Comparison({
   const paired = pair && !alternative && !similar && !complete && ideas.length <= 1 ? pair : undefined
   const look = paired || similar ? undefined : ideas[page]
   const preview = complete ? ideas[page] : undefined
+  // The find is already pictured above its answer and again in the outfit. Next to
+  // them, the piece it resembles says more than a third picture of the find.
+  const beside = actions && !alternative && complete ? closest : undefined
   const showChoices = !!decision.options.length && !!decision.alternative && !!look
   const nav = (delta: number) => setPage((page + delta + ideas.length) % ideas.length)
   const swipe = PanResponder.create({
@@ -484,15 +490,27 @@ export function Comparison({
         style={[row, { gap: small ? 8 : wide ? 14 : 18, alignItems: 'stretch' }]}
         {...swipe.panHandlers}
       >
-        <Card
-          narrow={wide}
-          kind="store"
-          shade={closetShade && storeShade}
-          title={candidate.name}
-          items={alt ? look.items : [candidate]}
-          on={() => (alt ? show(look, alt) : inspect())}
-          label={alt ? 'See ' + look.occasion + ' outfit' : 'View store item'}
-        />
+        {beside && look ? (
+          <Card
+            narrow={wide}
+            leading
+            kind={sample ? 'sample' : 'own'}
+            title={beside.name}
+            items={[beside]}
+            label={'View similar item, ' + beside.name + (beside.laundry ? ', in laundry' : '')}
+            on={() => inspectSimilar(beside)}
+          />
+        ) : (
+          <Card
+            narrow={wide}
+            kind="store"
+            shade={closetShade && storeShade}
+            title={candidate.name}
+            items={alt ? look.items : [candidate]}
+            on={() => (alt ? show(look, alt) : inspect())}
+            label={alt ? 'See ' + look.occasion + ' outfit' : 'View store item'}
+          />
+        )}
         {alt ? (
           <Card
             narrow={wide}

@@ -157,6 +157,7 @@ export function ShoppingVerdict({
           add={addClothes}
           pick={suggestedPick}
           similar={comparePieces}
+          closest={similar[0]?.piece}
           pair={pairs[0]?.piece}
           inspectPair={(p) => detail(p, 'match')}
           complete={!!coverage.rows[page]?.complete}
