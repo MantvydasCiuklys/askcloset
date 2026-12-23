@@ -985,7 +985,7 @@ function decide(
     return answer(
       'Great addition',
       'It works in ' + count + ' outfits.',
-      'No close match among the ' + candidate.category.toLowerCase() + ' checked. ' + interest,
+      'Nothing similar among the ' + candidate.category.toLowerCase() + '. ' + interest,
     )
   }
   if (!best) {
