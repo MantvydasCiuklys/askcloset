@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
 import { fonts } from './typefaces'
 import { Brand } from './Brand'
+import { CrashScreen } from './CrashScreen'
 import type { Account } from './account'
 import { Action, Sheet, T, accent, center, muted, paper } from './ui'
 import { isPersonal, localDate, type Data } from './stylist'
@@ -96,7 +97,14 @@ export default function App() {
           }}
         />
       ) : (fontsReady || err) && initial && account ? (
-        <Home initial={initial} account={account} />
+        <CrashScreen
+          restart={() => {
+            setInitial(undefined)
+            retry((n) => n + 1)
+          }}
+        >
+          <Home initial={initial} account={account} />
+        </CrashScreen>
       ) : (
         <View
           style={[center, { flex: 1, gap: 24, backgroundColor: paper }]}
