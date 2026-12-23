@@ -21,7 +21,8 @@ import { euro, type ShoppingEntry } from './journal'
 import { itemOutfits, type ItemOutfit } from './itemOutfits'
 import { Collage } from './Outfit'
 import { dayLabel } from './planDates'
-import { isPersonal, localDate, partOf, type Piece, type Data } from './stylist'
+import { completeOutfit } from './outfitBase'
+import { isPersonal, localDate, partOf, recommend, type Piece, type Data } from './stylist'
 import { WearSummary } from './WearHistory'
 import {
   Action,
@@ -61,14 +62,24 @@ const shown = 4
 function OutfitStrip({ data, item, open }: { data: Data; item: Piece; open: Props['openOutfit'] }) {
   const { width } = useWindowDimensions()
   const outfits = useMemo(() => itemOutfits(data, item.id, localDate()), [data, item.id])
+  // Before a piece is in any outfit, show two different ways to wear it.
+  const ideas = useMemo<ItemOutfit[]>(() => {
+    if (outfits.length || !isPersonal(item) || item.laundry || item.stored) return []
+    const looks = recommend(data, 'Any style', item.id, 0).filter((look) =>
+      completeOutfit(partOf(data.items, look)),
+    )
+    const other = looks.find((look) => look.title !== looks[0].title)
+    return [...looks.slice(0, 1), ...(other ? [other] : [])].map((look) => ({ look }))
+  }, [outfits, data, item])
   const [all, showAll] = useState(false)
-  if (!outfits.length) return null
+  const suggested = !outfits.length
+  if (suggested && !ideas.length) return null
   const rest = outfits.length - shown
   return (
     <View style={{ gap: 9, paddingTop: 4 }}>
       <View style={[spread, { gap: 8 }]}>
         <T f="s" size={15} heading={2}>
-          In your outfits
+          {suggested ? 'Outfit ideas' : 'In your outfits'}
         </T>
         {rest > 0 && (
           <Tap
@@ -83,13 +94,19 @@ function OutfitStrip({ data, item, open }: { data: Data; item: Piece; open: Prop
         )}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-        {(all ? outfits : outfits.slice(0, shown)).map((outfit, i) => {
+        {(suggested ? ideas : all ? outfits : outfits.slice(0, shown)).map((outfit, i) => {
           const { look, day } = outfit
           const caption = day ? dayLabel(day) : look.occasion
           return (
             <Tap
               key={(day ?? 'saved') + look.ids.join()}
-              label={'Open ' + look.title + ', ' + (day ? 'planned for ' : 'saved for ') + caption}
+              label={
+                'Open ' +
+                look.title +
+                ', ' +
+                (day ? 'planned for ' : suggested ? 'idea for ' : 'saved for ') +
+                caption
+              }
               on={() => open(outfit)}
               style={{ width: width < 600 ? '48%' : '23.5%', gap: 5 }}
             >

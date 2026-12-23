@@ -1,5 +1,6 @@
 """Verify item actions and cancellation from the wardrobe and from a planned outfit."""
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 from planner_smoke import Visit, wardrobe, today
@@ -12,6 +13,13 @@ def item(browser, size):
         dialog = p.get_by_role('dialog')
         before = v.read()
         expect(dialog).to_contain_text('Sign in to add your photo')
+        # A piece without outfits shows how it could be worn.
+        expect(dialog).to_contain_text('Outfit ideas')
+        p.get_by_role('button', name=re.compile('^Open .* idea for ')).first.click()
+        expect(v.button('View White T-shirt').or_(v.button('White T-shirt')).last).to_be_visible()
+        v.tap('Close')
+        if not v.button('Style this item').count():
+            v.tap('White T-shirt')
         # The three frequent actions should always be immediately reachable.
         for label in ['Style this item', 'To laundry', 'Edit item']:
             expect(v.button(label)).to_be_in_viewport(ratio=1)
