@@ -601,7 +601,11 @@ export function Sheet({
               scroll.y = Math.max(0, event.nativeEvent.contentOffset.y)
             }}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            // The web version of on-drag also reacts when the browser scrolls a field into
+            // view, and would close the keyboard that was just opened.
+            keyboardDismissMode={
+              Platform.OS === 'web' ? 'none' : Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+            }
             automaticallyAdjustKeyboardInsets={false}
             contentContainerStyle={{
               paddingHorizontal: pad,

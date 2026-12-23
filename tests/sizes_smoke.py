@@ -10,6 +10,12 @@ def run(browser, size):
     with Visit(browser, f'sizes-{size[0]}', size, wardrobe()) as v:
         v.tap('Profile and preferences')
         field = v.page.get_by_label('Bottoms', exact=True)
+        # A field below the fold scrolls into view and keeps the keyboard open.
+        field.click()
+        v.page.wait_for_timeout(300)
+        expect(field).to_be_focused()
+        v.page.keyboard.press('Tab')
+        expect(v.page.get_by_label('Shoes', exact=True)).to_be_focused()
         field.fill(' 28 ')
         v.snapshot('profile')
         v.tap('Close', 'Keep editing', 'Save preferences')
