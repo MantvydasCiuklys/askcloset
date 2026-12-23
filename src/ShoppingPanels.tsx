@@ -11,6 +11,7 @@ import {
 } from './checks'
 import { FindValue } from './FindValue'
 import { GarmentScan } from './GarmentScan'
+import type { Capture } from './capture'
 import { budgetNote, type ShoppingEntry } from './journal'
 import { OutfitBreakdown } from './OutfitBreakdown'
 import { requirePhotoAccount } from './service'
@@ -40,6 +41,7 @@ type Props = {
   recent: Check[]
   suggestedPick?: SuggestedPick
   pick: (camera: boolean, url?: string) => void
+  again: (photo: Capture, url?: string) => void
   change: (next: Session) => void
   openAtTop: (next: Session) => void
   compareWith: (samples: boolean) => void
@@ -56,7 +58,7 @@ type Props = {
 // Every dialog of the shopping screen, in one place. At most one is open, apart
 // from a shared product link, which opens its own sheet.
 export function ShoppingPanels(props: Props) {
-  const { data, session, setSession, guest, obscured, find, panels, saving, recent, pick } = props
+  const { data, session, setSession, guest, obscured, find, panels, saving, recent, pick, again } = props
   const { suggestedPick, change, openAtTop, compareWith, example, addClothes, pickBasics } = props
   const { inspect, openWish, openJournal, saveLook, planLook } = props
   const { check } = session
@@ -175,7 +177,13 @@ export function ShoppingPanels(props: Props) {
         />
       )}
       {(panel === 'edit' || panel === 'crop') && draft && (
-        <DetailsPanel panels={panels} session={session} draft={draft} change={change} />
+        <DetailsPanel
+          panels={panels}
+          session={session}
+          draft={draft}
+          change={change}
+          retry={() => again(draft, panels.draftUrl)}
+        />
       )}
       {(panel === 'pairs' || panel === 'similar') && (
         <Sheet title={panel === 'pairs' ? 'Pairs well with' : 'Similar pieces'} close={close}>

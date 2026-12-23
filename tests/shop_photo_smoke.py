@@ -31,7 +31,12 @@ def run(browser):
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         with page.expect_file_chooser() as picker:
             tap("Upload photo")
-        request, result = analyze(page, lambda: picker.value.set_files(GROUP))
+        # A dropped connection in the store offers the same photo again.
+        page.route("**/api/analyze", lambda route: route.abort())
+        picker.value.set_files(GROUP)
+        visible("Photo analysis is unavailable")
+        page.unroute("**/api/analyze")
+        request, result = analyze(page, lambda: tap("Retry analysis"))
         assert request.post_data_json["mode"] == "auto"
         regions = result["outfit"]
         assert len(regions) == 5 and not any("image" in region for region in regions)

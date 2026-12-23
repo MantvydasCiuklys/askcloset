@@ -104,6 +104,7 @@ export function Shopping({
   }
   const {
     pick,
+    again,
     preview,
     busy: checking,
     turn,
@@ -302,6 +303,7 @@ export function Shopping({
         recent={recent}
         suggestedPick={suggestedPick}
         pick={pick}
+        again={again}
         change={change}
         openAtTop={openAtTop}
         compareWith={compareWith}

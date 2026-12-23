@@ -233,6 +233,7 @@ export function Editor(props: EditorProps) {
           width={width}
           height={height}
           retry={retryPhoto}
+          recheck={props.recheck}
           describe={() => setManual(true)}
           another={() => pick(true, true)}
           save={save}

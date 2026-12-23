@@ -164,6 +164,7 @@ type Props = {
   width: number
   height: number
   retry: (photo: Capture) => void
+  recheck?: () => void
   describe: () => void
   another: () => void
   save: () => void
@@ -236,7 +237,15 @@ export function PieceForm(props: Props) {
           source={source}
           nameFirst={nameFirst}
           compact={compactReview}
-          retry={!check && editing === undefined ? () => props.retry(source) : undefined}
+          retry={
+            check
+              ? source === check && source.issue === 'service'
+                ? props.recheck
+                : undefined
+              : editing === undefined
+                ? () => props.retry(source)
+                : undefined
+          }
           describe={multiple ? props.describe : undefined}
         />
       )}

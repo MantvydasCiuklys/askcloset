@@ -11,6 +11,8 @@ export type EditorProps = {
   onBatch?: (pieces: Piece[]) => void
   owned?: Piece[]
   startCrop?: boolean
+  // Analyzes the photo of a shopping check once more.
+  recheck?: () => void
   startWith?: 'single' | 'flat' | 'outfit' | 'list'
   basics?: () => void
   video?: () => void

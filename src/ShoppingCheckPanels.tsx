@@ -149,14 +149,16 @@ type DetailsProps = {
   session: Session
   draft: Capture
   change: (next: Session) => void
+  retry: () => void
 }
-export function DetailsPanel({ panels, session, draft, change }: DetailsProps) {
+export function DetailsPanel({ panels, session, draft, change, retry }: DetailsProps) {
   const { panel, setDraft, draftUrl, close } = panels
   return (
     <Sheet title="Check item details" close={close}>
       <Editor
         startCrop={panel === 'crop'}
         check={draft}
+        recheck={retry}
         on={(piece, revised) => {
           const same = session.check?.piece.id === piece.id
           change(

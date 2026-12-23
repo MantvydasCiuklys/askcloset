@@ -31,7 +31,9 @@ export function PhotoIssue({ source, nameFirst, compact, retry, describe }: Issu
           ? 'We couldn’t isolate a garment. Crop around one piece and leave faces outside the frame.'
           : nameFirst
             ? 'Crop or keep the whole photo.'
-            : 'Crop one item or enter its details below. Saving keeps the entire image shown.'}
+            : source.issue === 'service' && retry
+              ? 'Try again, or enter the details below. Saving keeps the entire image shown.'
+              : 'Crop one item or enter its details below. Saving keeps the entire image shown.'}
       </T>
       {!!source.issue && retry && (
         <View style={[row, { gap: 18, flexWrap: 'wrap' }]}>

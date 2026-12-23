@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { capture, captureFile, correctOrientation, type Capture } from './capture'
+import {
+  canCrop,
+  capture,
+  captureFile,
+  correctOrientation,
+  identifyPhoto,
+  type Capture,
+} from './capture'
 import type { RecoveredSelection } from './pickerRecovery'
 import { useApprovedSelection } from './usePickerRecovery'
 
@@ -27,7 +34,11 @@ export function useFindPhoto({ onStart, onResult, onError, recovered }: Handlers
   }
 
   async function run(
-    input: boolean | File | { source: Capture; done: (photo: Capture, refreshed: boolean) => void },
+    input:
+      | boolean
+      | File
+      | { source: Capture; done: (photo: Capture, refreshed: boolean) => void }
+      | { again: Capture },
     url?: string,
     selection?: RecoveredSelection,
   ) {
@@ -58,6 +69,11 @@ export function useFindPhoto({ onStart, onResult, onError, recovered }: Handlers
       let shot: Capture | undefined
       if (typeof input === 'boolean') {
         shot = await capture(input, start, show, true, active, controller.signal, 'shopping', selection)
+      } else if ('again' in input) {
+        if (!canCrop(input.again)) return
+        start()
+        show(input.again.original)
+        shot = await identifyPhoto(input.again.original, input.again.size, true, controller.signal)
       } else {
         start()
         shot = await captureFile(input, show, controller.signal)
@@ -87,6 +103,7 @@ export function useFindPhoto({ onStart, onResult, onError, recovered }: Handlers
     rotating: task === 'turn',
     preview,
     pick: (input: boolean | File, url?: string) => run(input, url),
+    again: (photo: Capture, url?: string) => run({ again: photo }, url),
     turn: (source: Capture, done: (photo: Capture, refreshed: boolean) => void) => run({ source, done }),
     cancel,
   }
