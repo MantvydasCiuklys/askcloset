@@ -154,6 +154,10 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
     (p.style === style && style !== 'Any style' ? 2 : 0) +
     (affinity[occasion].includes(p.style) ? 1 : 0) +
     (fits ? 1.4 : 0)
+  // An evening dress can still win when little else is clean, but daytime
+  // plans start with other clothes unless the shopper asks for an elegant look.
+  if (p.category === 'Dresses' && p.style === 'Elegant' && style !== 'Elegant')
+    if (occasion !== 'Evening' && occasion !== 'Date night') points -= 1.5
   if (occasion === 'Travel' && p.category === 'Shoes' && highHeels.test(p.name)) points -= 3
   if (occasion === 'Work' && isTee) points -= 1.5
   if (preferDressier(occasion, style)) {

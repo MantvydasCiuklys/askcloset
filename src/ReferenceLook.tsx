@@ -28,7 +28,8 @@ export function ReferenceLook({
   const shallow = h < 520
   const small = w < 640 || shallow
   const title = fabricLabel(piece) || piece.style
-  const other = fabricLabel(owned) || (piece.material ? 'Material unknown' : owned.style)
+  // An unknown fabric on either side is no difference to point out.
+  const other = fabricLabel(owned) || (piece.material ? title : owned.style)
   const imageHeight = shallow
     ? Math.max(108, h * 0.38)
     : small

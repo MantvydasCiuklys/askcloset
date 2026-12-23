@@ -394,7 +394,7 @@ const WardrobeTile = React.memo(function WardrobeTile({
       </View>
       {!preview && (
         <View style={{ gap: 2, paddingHorizontal: 2 }}>
-          <T lines={compact ? 2 : 1} size={compact ? 13 : 15} f="m" color={active ? accent : ink}>
+          <T lines={2} size={compact ? 13 : 15} f="m" color={active ? accent : ink}>
             {item.name}
           </T>
           {!compact && (
