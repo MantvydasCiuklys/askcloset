@@ -44,7 +44,7 @@ export function RemovePiecesSheet({ data, items, remove, close }: Props) {
           <WardrobeSearch label="Find a piece" query={query} change={setQuery} />
         </View>
       )}
-      <View style={[spread, { gap: 8, minHeight: 38 }]}>
+      <View style={[spread, { gap: 8, minHeight: 38, marginVertical: -8 }]}>
         <View accessibilityLiveRegion="polite">
           <T size={14} color={muted}>
             {closeMatches ? 'Close matches' : count + ' selected'}

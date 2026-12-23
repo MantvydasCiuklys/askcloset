@@ -86,7 +86,7 @@ export function PutAwaySheet({ items, data, today, apply, close }: Props) {
       <T size={14} color={muted} style={{ lineHeight: 20 }}>
         {returning
           ? 'Select pieces to use in new outfits again.'
-          : 'Select what is out of season. New outfits leave it out, and your saved outfits and plans stay.'}
+          : 'Select what to leave out of new outfits. Saved outfits and plans stay.'}
       </T>
       {!!suggested.length && !query && (
         <Tap
@@ -116,7 +116,7 @@ export function PutAwaySheet({ items, data, today, apply, close }: Props) {
         </View>
       )}
       {!!pool.length && (
-        <View style={[spread, { gap: 8, minHeight: 38 }]}>
+        <View style={[spread, { gap: 8, minHeight: 38, marginVertical: -8 }]}>
           <View accessibilityLiveRegion="polite">
             <T size={14} color={muted}>
               {closeMatches ? 'Close matches' : count + ' selected'}
