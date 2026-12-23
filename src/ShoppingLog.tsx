@@ -39,7 +39,7 @@ import {
 } from './ui'
 import { Empty } from './Collection'
 import { purchaseMatch } from './purchaseMatch'
-import { isPersonal, type Data, type Piece } from './stylist'
+import { isPersonal, localDate, type Data, type Piece } from './stylist'
 import {
   euro,
   euroCents,
@@ -56,6 +56,7 @@ import { WishlistComparison } from './WishlistComparison'
 import { shareText } from './shareText'
 import { saveScan } from './scanService'
 import { saveProblem } from './service'
+import { wearStats } from './wear'
 
 type Outcome = ShoppingEntry['status']
 
@@ -317,7 +318,15 @@ type JournalProps = {
   onBuy: (item: Piece, purchase: ShoppingEntry) => void
 }
 
-function caption(entry: ShoppingEntry) {
+// Whether a purchase earned its place, once the shopper logs what they wear.
+function usage(entry: ShoppingEntry, data: Data, wears: ReturnType<typeof wearStats>) {
+  const { status, piece } = entry
+  if (status !== 'bought' || !wears.size || !data.items.some((p) => p.id === piece.id)) return ''
+  const days = wears.get(piece.id)?.days ?? 0
+  return !days ? 'Not worn yet' : days === 1 ? 'Worn once' : `Worn ${days} times`
+}
+
+function caption(entry: ShoppingEntry, worn = '') {
   const { status, priceCents, date } = entry
   return [
     !isPersonal(entry.piece) && 'Example',
@@ -328,8 +337,10 @@ function caption(entry: ShoppingEntry) {
       day: 'numeric',
       year: new Date(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
     }),
+    worn,
   ]
-    .filter(Boolean)
+    .filter((part) => !!part)
+    .map((part) => String(part).replaceAll(' ', '\u00a0'))
     .join(' · ')
 }
 
@@ -355,6 +366,8 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
   const priced = shown.filter((e) => e.priceCents)
   const wanted =
     wish && priced.length > 1 ? priced.reduce((sum, e) => sum + e.priceCents!, 0) : undefined
+  const wears = useMemo(() => wearStats(data.worn, localDate()), [data.worn])
+  const describe = (e: ShoppingEntry) => caption(e, usage(e, data, wears))
   const entry = entries.find((e) => e.piece.id === id)
   const review = useMemo(
     () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
@@ -451,7 +464,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
               ]}
               hover={{ borderColor: '#b9aacb', backgroundColor: '#fcfaff' }}
             >
-              <Preview piece={e.piece} caption={caption(e)} />
+              <Preview piece={e.piece} caption={describe(e)} />
               <ChevronRight color={muted} size={18} />
             </Tap>
           ))}
@@ -504,7 +517,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
       )}
       {entry && mode === 'view' && (
         <Sheet title={wish ? 'Wishlist item' : 'Shopping history'} close={close}>
-          <Preview piece={entry.piece} caption={caption(entry)} />
+          <Preview piece={entry.piece} caption={describe(entry)} />
           {wish && !!waited(entry.date, Date.now()) && (
             <T size={14} color={muted}>
               On your wishlist for {waited(entry.date, Date.now())}. Would you still wear it?

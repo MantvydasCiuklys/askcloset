@@ -4,7 +4,7 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
-from planner_smoke import Visit, wardrobe
+from planner_smoke import Visit, today, wardrobe
 
 day = 24 * 60 * 60 * 1000
 now = 1797580800000  # December 18, 2026
@@ -23,13 +23,15 @@ def entries():
 
 
 def run(browser, size):
-    closet = {**wardrobe(change=True), 'shopping': entries()}
+    closet = {**wardrobe(change=True), 'shopping': entries(),
+              'worn': [{'date': today, 'ids': ['mine-tee', 'mine-jeans'], 'occasion': 'Everyday'}]}
     with Visit(browser, f'shopping-history-{size[0]}', size, closet) as v:
         finds = v.page.get_by_role('button', name=re.compile('^View '))
         v.tap('Saved', 'Saved shopping', 'History')
         v.text('€2,250.00')
         v.text('in 5 skipped items')
         expect(finds).to_have_count(10)
+        v.text('Bought · €450.00 · Dec 18 · Worn once')
         v.snapshot('all')
         v.tap('Skipped')
         expect(finds).to_have_count(5)
@@ -67,7 +69,7 @@ def run(browser, size):
         expect(v.button('View Wish find 5')).to_have_count(0)
 
         v.tap('History')
-        expect(v.button('View Wish find 5')).to_be_visible()
+        v.text('Bought · €399.00 · Dec 18 · Not worn yet')
         v.tap('All', 'View Skipped find 1')
         v.snapshot('skipped')
         v.tap('Close', 'View Bought find 3')
