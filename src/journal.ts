@@ -1,5 +1,5 @@
 import { isPersonal, localDate, type Data, type Occasion, type Piece } from './stylist.ts'
-import { checkPurchase, examples, type Focus } from './purchase.ts'
+import { checkPurchase, examples, garment, type Decision, type Focus } from './purchase.ts'
 
 export type ShoppingEntry = {
   piece: Piece
@@ -109,13 +109,48 @@ export function reviewWish(data: Data, entry: ShoppingEntry) {
     }
   // One garment can cover fewer looks than all the alternatives together.
   const withWhat =
-    alternative && decision.covered === covered
-      ? 'your ' + alternative.name.toLowerCase()
-      : 'pieces you own'
+    alternative && decision.covered === covered ? 'your ' + garment(alternative) : 'pieces you own'
   const count =
     covered < complete ? covered + ' of ' + complete : complete === 2 ? 'both' : 'all ' + complete
   const looks = complete === 1 ? 'this outfit' : count + ' outfits'
   return { verdict, reason: 'You can recreate ' + looks + ' with ' + withWhat + '.' }
+}
+
+// What each saved find would add today, for telling a long wishlist apart.
+export function wishVerdicts(data: Data, entries: ShoppingEntry[]) {
+  const wardrobe = data.items.filter(isPersonal)
+  const verdicts = new Map<string, { verdict: Verdict; added: number }>()
+  if (!wardrobe.length) return verdicts
+  for (const entry of entries) {
+    const { decision, coverage } = evaluate(entry, data, wardrobe)
+    verdicts.set(entry.piece.id, { verdict: decision.verdict, added: coverage.uncovered })
+  }
+  return verdicts
+}
+
+type Verdict = Decision['verdict']
+export const wishOrders = ['Newest', 'Best match', 'Price'] as const
+export type WishOrder = (typeof wishOrders)[number]
+const preferred: Verdict[] = ['Great addition', 'Think twice', 'Need more information', 'Probably skip']
+
+// Entries arrive newest first, which also settles every tie.
+export function sortWishes(
+  entries: ShoppingEntry[],
+  order: WishOrder,
+  verdicts: ReturnType<typeof wishVerdicts>,
+) {
+  if (order === 'Newest') return entries
+  if (order === 'Price')
+    return [...entries].sort((a, b) => {
+      const [x, y] = [a.priceCents ?? Infinity, b.priceCents ?? Infinity]
+      return x === y ? 0 : x - y
+    })
+  const rank = ({ piece }: ShoppingEntry) => {
+    const found = verdicts.get(piece.id)
+    return found ? preferred.indexOf(found.verdict) : preferred.length
+  }
+  const added = ({ piece }: ShoppingEntry) => verdicts.get(piece.id)?.added ?? 0
+  return [...entries].sort((a, b) => rank(a) - rank(b) || added(b) - added(a))
 }
 
 // Only two example finds and an empty personal wardrobe can opt into the demo.
@@ -179,7 +214,7 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
       reason:
         label(uncertain) +
         ' and your ' +
-        uncertain.close.name.toLowerCase() +
+        garment(uncertain.close) +
         ' look similar. Some outfits may already be possible.',
     }
   const [more, less] = a.coverage.uncovered > b.coverage.uncovered ? [a, b] : [b, a]

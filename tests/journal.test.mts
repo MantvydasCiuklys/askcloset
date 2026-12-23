@@ -5,6 +5,7 @@ import {
   euroCents,
   productLink,
   savings,
+  sortWishes,
   spending,
   sharedProductLink,
   upsertEntry,
@@ -127,4 +128,25 @@ test('a find that has waited a few weeks says for how long', () => {
   assert.equal(after(64), '2 months')
   assert.equal(after(365), '12 months')
   assert.equal(after(800), '2 years')
+})
+
+test('a wishlist sorts by what suits the wardrobe and by price', () => {
+  const wish = (id: string, priceCents?: number): ShoppingEntry => ({
+    piece: { ...examples[0], id },
+    status: 'wish',
+    date: 1,
+    priceCents,
+  })
+  const list = [wish('covered', 100), wish('few'), wish('many', 300), wish('unknown', 200)]
+  const verdicts = new Map([
+    ['covered', { verdict: 'Probably skip' as const, added: 0 }],
+    ['few', { verdict: 'Great addition' as const, added: 2 }],
+    ['many', { verdict: 'Great addition' as const, added: 5 }],
+    ['unknown', { verdict: 'Need more information' as const, added: 0 }],
+  ])
+  const ids = (order: Parameters<typeof sortWishes>[1]) =>
+    sortWishes(list, order, verdicts).map((e) => e.piece.id)
+  assert.deepEqual(ids('Newest'), ['covered', 'few', 'many', 'unknown'])
+  assert.deepEqual(ids('Best match'), ['many', 'few', 'unknown', 'covered'])
+  assert.deepEqual(ids('Price'), ['covered', 'unknown', 'many', 'few'])
 })

@@ -38,6 +38,8 @@ import {
   tile,
 } from './ui'
 import { Empty } from './Collection'
+import { verdictColors } from './Comparison'
+import { garment } from './purchase'
 import { purchaseMatch } from './purchaseMatch'
 import { isPersonal, localDate, type Data, type Piece } from './stylist'
 import {
@@ -49,6 +51,10 @@ import {
   spending,
   upsertEntry,
   waited,
+  sortWishes,
+  wishOrders,
+  wishVerdicts,
+  type WishOrder,
   wishlistText,
   type ShoppingEntry,
 } from './journal'
@@ -86,7 +92,15 @@ function Total({ cents, label }: { cents: number; label: string }) {
   )
 }
 
-function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
+function Preview({
+  piece,
+  caption,
+  verdict,
+}: {
+  piece: Piece
+  caption?: string
+  verdict?: keyof typeof verdictColors
+}) {
   return (
     <View style={[row, { gap: 14, width: '100%', flexShrink: 1, minHeight: 82 }]}>
       <View
@@ -102,6 +116,21 @@ function Preview({ piece, caption }: { piece: Piece; caption?: string }) {
           <T color={muted} size={14}>
             {caption}
           </T>
+        )}
+        {verdict && (
+          <View style={[row, { gap: 6 }]}>
+            <View
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 4,
+                backgroundColor: verdictColors[verdict][0],
+              }}
+            />
+            <T f="s" size={13} color={verdictColors[verdict][0]}>
+              {verdict}
+            </T>
+          </View>
         )}
       </View>
     </View>
@@ -213,7 +242,7 @@ export function RecordSheet({
       <ProtectDetails dirty={!busy && (price.trim() !== startPrice || link.trim() !== startLink)} />
       <Preview piece={piece} caption={editing ? undefined : verdict} />
       <T color={muted} size={14} style={{ lineHeight: 21 }}>
-        {!!owned && !editing && 'Your wardrobe has a similar ' + owned.name.toLowerCase() + '. '}
+        {!!owned && !editing && 'Your wardrobe has a similar ' + garment(owned) + '. '}
         {bought
           ? 'Enter what you paid to track cost per wear. The price and store link are optional.'
           : changed && editing
@@ -350,6 +379,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
     !entries.length || entries[0].status === 'wish' ? 'Wishlist' : 'History',
   )
   const [kind, setKind] = useState('All')
+  const [order, setOrder] = useState<WishOrder>('Newest')
   const [id, select] = useState<string>()
   const [comparing, compare] = useState(false)
   const [mode, panel] = useState<'view' | 'remove' | Outcome>('view')
@@ -358,8 +388,27 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
   const listed = entries.filter((e) => (e.status === 'wish') === wish)
   // A short history reads at a glance. A long one can be narrowed to one kind.
   const kinds = wish || listed.length < 8 ? 1 : new Set(listed.map((e) => e.status)).size
-  const shown =
-    kinds < 2 || kind === 'All' ? listed : listed.filter((e) => e.status === kind.toLowerCase())
+  const verdicts = useMemo(
+    () =>
+      wishVerdicts(
+        data,
+        entries.filter((e) => e.status === 'wish'),
+      ),
+    [data, entries],
+  )
+  // Offer an order only where it would tell the finds apart.
+  const orders = wishOrders.filter((o) =>
+    !wish || listed.length < 4
+      ? false
+      : o === 'Best match'
+        ? new Set(listed.map((e) => verdicts.get(e.piece.id)?.verdict)).size > 1
+        : o !== 'Price' || new Set(listed.map((e) => e.priceCents)).size > 1,
+  )
+  const shown = wish
+    ? sortWishes(listed, orders.includes(order) ? order : 'Newest', verdicts)
+    : kinds < 2 || kind === 'All'
+      ? listed
+      : listed.filter((e) => e.status === kind.toLowerCase())
   const total = savings(entries)
   const spent = spending(entries, new Date())
   // One price is already on its card. Several are worth adding up.
@@ -368,6 +417,11 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
     wish && priced.length > 1 ? priced.reduce((sum, e) => sum + e.priceCents!, 0) : undefined
   const wears = useMemo(() => wearStats(data.worn, localDate()), [data.worn])
   const describe = (e: ShoppingEntry) => caption(e, usage(e, data, wears))
+  // Too few clothes to compare says nothing about the find itself.
+  function advice(e: ShoppingEntry) {
+    const verdict = verdicts.get(e.piece.id)?.verdict
+    return verdict === 'Need more information' ? undefined : verdict
+  }
   const entry = entries.find((e) => e.piece.id === id)
   const review = useMemo(
     () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
@@ -427,6 +481,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
           </View>
         )}
       </View>
+      {orders.length > 1 && <Tags list={orders} active={order} on={setOrder} />}
       {kinds > 1 && <Tags list={['All', 'Bought', 'Skipped']} active={kind} on={setKind} />}
       {!shown.length ? (
         <Empty
@@ -446,6 +501,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
             <Tap
               key={e.piece.id}
               label={'View ' + e.piece.name}
+              hint={wish ? advice(e) : undefined}
               on={() => {
                 select(e.piece.id)
                 panel('view')
@@ -464,7 +520,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
               ]}
               hover={{ borderColor: '#b9aacb', backgroundColor: '#fcfaff' }}
             >
-              <Preview piece={e.piece} caption={describe(e)} />
+              <Preview piece={e.piece} caption={describe(e)} verdict={wish ? advice(e) : undefined} />
               <ChevronRight color={muted} size={18} />
             </Tap>
           ))}

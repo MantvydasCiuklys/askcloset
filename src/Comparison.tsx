@@ -47,7 +47,7 @@ type ComparisonProps = {
   breakdown: () => void
 }
 
-const badges = {
+export const verdictColors = {
   'Great addition': ['#16614b', '#e5f6ef'],
   'Think twice': ['#805316', '#fcf2dc'],
   'Probably skip': ['#9b364b', '#fcecef'],
@@ -78,7 +78,7 @@ function Swatch({ color, active }: { color: string; active?: boolean }) {
 }
 
 function Badge({ verdict, on }: { verdict: Decision['verdict']; on: () => void }) {
-  const [color, backgroundColor] = badges[verdict]
+  const [color, backgroundColor] = verdictColors[verdict]
   return (
     <Tap
       on={on}
