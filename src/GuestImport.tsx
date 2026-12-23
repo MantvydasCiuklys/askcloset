@@ -56,11 +56,18 @@ function CheckMark({ active }: { active: boolean }) {
   )
 }
 
-function GuestPieces({ choices, selected, toggle }: Selection & { choices: string[] }) {
+type PiecesProps = Selection & {
+  choices: string[]
+  // Left out for the few pieces an outfit is missing.
+  choose?: (keys: string[], selected: boolean) => void
+}
+
+function GuestPieces({ choices, selected, toggle, choose }: PiecesProps) {
   const { width } = useWindowDimensions()
   const [query, change] = useState('')
   const previews = useMemo(() => choices.map((key) => guestPreview(key)), [choices])
   const items = query ? browseWardrobe(previews, 'All', query, {}) : previews
+  const every = items.every((piece) => selected.has(piece.id))
   return (
     <>
       {choices.length > 24 && (
@@ -73,13 +80,31 @@ function GuestPieces({ choices, selected, toggle }: Selection & { choices: strin
           No matches. Try another item or color.
         </T>
       ) : (
-        <WardrobeGrid
-          items={items}
-          columns={width < 360 ? 2 : width < 510 ? 3 : 4}
-          pageKey={query}
-          selection={selected}
-          onItem={(piece) => toggle(piece.id)}
-        />
+        <>
+          {choose && items.length > 3 && (
+            <Tap
+              label={every ? 'Clear selection' : `Select all ${items.length}`}
+              on={() =>
+                choose(
+                  items.map((piece) => piece.id),
+                  !every,
+                )
+              }
+              style={[row, { minHeight: 40, marginVertical: -6, alignSelf: 'flex-start' }]}
+            >
+              <T f="s" size={14} color={accent}>
+                {every ? 'Clear selection' : `Select all ${items.length}`}
+              </T>
+            </Tap>
+          )}
+          <WardrobeGrid
+            items={items}
+            columns={width < 360 ? 2 : width < 510 ? 3 : 4}
+            pageKey={query}
+            selection={selected}
+            onItem={(piece) => toggle(piece.id)}
+          />
+        </>
       )}
     </>
   )
@@ -203,12 +228,17 @@ function Review({
   const [tab, setTab] = useState(sections[0].name)
   const { summary } = selectedGuestOptions(options, selected)
   const sent = useRef(false)
-  function toggle(key: string) {
+  function choose(keys: string[], add: boolean) {
     const next = new Set(selected)
-    if (!next.delete(key)) next.add(key)
-    else for (const outfit of options.outfits) if (outfit.needs.includes(key)) next.delete(outfit.key)
+    for (const key of keys)
+      if (add) next.add(key)
+      else next.delete(key)
+    // An outfit can't come along without all of its pieces.
+    for (const { key, needs } of options.outfits)
+      if (!needs.every((piece) => next.has(piece))) next.delete(key)
     setSelected(next)
   }
+  const toggle = (key: string) => choose([key], !selected.has(key))
   return (
     <Sheet title={review ? 'Choose guest items' : 'Guest items'} width={520} close={close}>
       <ProtectSelection selected={review && selected.size > 0} />
@@ -290,6 +320,7 @@ function Review({
               choices={tab === 'Wardrobe' ? options.pieces : options.wishes}
               selected={selected}
               toggle={toggle}
+              choose={choose}
             />
           )}
           <SheetFooter>

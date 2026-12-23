@@ -113,8 +113,11 @@ def run(browser, url, w, h):
         expect(page.get_by_role('navigation')).to_be_visible()
         guest = page.evaluate("JSON.parse(localStorage.getItem('demo:forma-state'))")
         assert guest['preference'] == 'Classic' and guest['items'] == []
-        guest.update({'items': [{'template': 'jeans', 'color': 'Blue', 'category': 'Bottoms',
-                                 'name': 'guest-only', 'id': 'private-id'}]})
+        guest.update({'items': [{'template': template, 'color': color, 'category': category,
+                                 'name': 'guest-only', 'id': f'private-id{i}'}
+                                for i, (template, color, category) in enumerate([
+                                    ('jeans', 'Blue', 'Bottoms'), ('tee', 'White', 'Tops'),
+                                    ('sneakers', 'White', 'Shoes'), ('shirt', 'White', 'Tops')])]})
         page.evaluate("""value=>{
           localStorage.setItem('demo:forma-state',JSON.stringify(value))
           sessionStorage.setItem('member','1')
@@ -143,8 +146,12 @@ def run(browser, url, w, h):
         expect(button('Add to my account')).to_have_count(0)
         assert not writes
         review()
+        tap('Select all 4', 'Clear selection')
+        expect(button('Add to my account')).to_be_disabled()
+        tap('Select all 4')
+        shot('all')
         tap('Add to my account')
-        expect(page.get_by_text('1 personal item', exact=False).last).to_be_visible()
+        expect(page.get_by_text('4 personal items', exact=False).last).to_be_visible()
         intact()
         tap('Save preferences')
         expect(name).to_have_count(0)
