@@ -53,6 +53,7 @@ export function outfitActions(
     notify(rated ? 'Your next picks will reflect this' : 'Feedback removed')
   }
   function chooseOccasion(occasion: Occasion) {
+    if (picking) return styling.chooseOccasion(picking, occasion)
     const next = { ...data, occasion }
     change(next)
     refresh(next, style, pin)
@@ -114,7 +115,8 @@ export function outfitActions(
     )
   }
   function swapTo(replacement: Piece, current: Look, old: Piece, day: string) {
-    const swap = swapPiece(data, current, old, replacement, {
+    const context = picking ? { ...data, occasion: styling.occasion } : data
+    const swap = swapPiece(context, current, old, replacement, {
       day,
       planned: planned?.day,
       picking,
@@ -127,10 +129,12 @@ export function outfitActions(
       open('look')
       return
     }
-    if (swap.context !== data) change(swap.context)
+    const moved = swap.context !== context
+    if (moved && picking) styling.chooseOccasion(picking, current.occasion)
+    else if (moved) change(swap.context)
     styling.showSwap(swap)
     go('Today', picking)
-    notify(swap.context === data ? 'Outfit updated' : 'Outfit updated · ' + current.occasion)
+    notify(!moved ? 'Outfit updated' : 'Outfit updated · ' + current.occasion)
   }
   return {
     toggle,

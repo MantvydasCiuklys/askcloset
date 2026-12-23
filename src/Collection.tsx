@@ -390,6 +390,7 @@ function WardrobeOptions({
         <View style={[row, { gap: 17 }]}>
           <Tap
             label="Reset filters"
+            disabled={!Object.values(draft).some(Boolean)}
             on={() => setDraft({})}
             style={[center, { minHeight: 44, paddingHorizontal: 9 }]}
           >

@@ -13,10 +13,12 @@ import {
   stylingItems,
   type Data,
   type Look,
+  type Occasion,
   type Style,
 } from './stylist'
 import type { PageState } from './usePageState'
 import { weatherFor } from './weatherStatus'
+import { defaultOccasion } from './weekPlan'
 
 type Options = {
   data: Data
@@ -55,12 +57,20 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
   const look = looks[index]
   const todayItems = stylingItems(data.items, pin ?? look?.ids[0])
   const todaySamples = !!todayItems.length && !isPersonal(todayItems[0])
+  const [chosen, setChosen] = useState<{ day: string; occasion: Occasion }>()
+  // Another day has its own occasion, which must not change the one for today.
+  const occasion = !picking
+    ? data.occasion
+    : chosen?.day === picking
+      ? chosen.occasion
+      : (data.plan[picking]?.occasion ?? defaultOccasion(picking))
   // An outfit picked for a day in another season has to suit that season.
   function dressed(d: Data): Data {
-    return picking ? { ...d, weather: weatherFor(dateOf(picking), d.weather) } : d
+    return picking ? { ...d, occasion, weather: weatherFor(dateOf(picking), d.weather) } : d
   }
   const { weather } = dressed(data)
-  const season = weather === data.weather ? undefined : weather.temp
+  const season =
+    weather === data.weather && occasion === data.occasion ? undefined : weather.temp + occasion
   const styled = useRef(season)
   useEffect(() => {
     if (styled.current === season) return
@@ -69,7 +79,7 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
     if (!choices.length) return
     cancelStyling()
     round.current = 0
-    setLooks(choices)
+    setLooks(picking || pin || kept.length ? choices : planFirst(data, choices))
     setIndex(0)
   })
   // Planning today on another page changes what this one opens with.
@@ -168,6 +178,8 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
     round.current = 0
   }
   return {
+    occasion,
+    chooseOccasion: (day: string, next: Occasion) => setChosen({ day, occasion: next }),
     style,
     pin,
     kept,

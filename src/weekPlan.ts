@@ -1,6 +1,6 @@
 import { bundledTop as bundled } from './outfitBase.ts'
 import { outfitSignature, weatherFit } from './dailyRanking.ts'
-import { longestTrip } from './planDates.ts'
+import { dateOf, longestTrip } from './planDates.ts'
 import {
   isPersonal,
   recommend,
@@ -16,6 +16,9 @@ import {
   type Weather,
 } from './stylist.ts'
 
+// What a day usually calls for, until the shopper says otherwise.
+export const defaultOccasion = (date: string): Occasion =>
+  [0, 6].includes(dateOf(date).getDay()) ? 'Weekend' : 'Work'
 export type WeekRequest = { date: string; occasion: Occasion; weather?: Weather }
 export type WeekDay = Required<WeekRequest> & {
   existing: boolean

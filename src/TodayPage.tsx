@@ -114,7 +114,7 @@ export function TodayPage(props: Props) {
       )}
       {look ? (
         <DailyCard
-          data={data}
+          data={picking ? { ...data, occasion: styling.occasion } : data}
           looks={looks}
           index={index}
           setIndex={(n) => {

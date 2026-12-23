@@ -278,7 +278,7 @@ export function ItemDetails({
                 Put away
               </T>
               <T size={14} color={muted}>
-                Out of season
+                For another season
               </T>
             </Tap>
           )}

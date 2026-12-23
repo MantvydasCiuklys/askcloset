@@ -47,7 +47,7 @@ import {
 } from './stylist'
 import { WearAction } from './WearHistory'
 import { nearbyCity, weatherFor } from './weatherStatus'
-import { planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
+import { defaultOccasion, planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
 import {
   Action,
   Choice,
@@ -104,8 +104,6 @@ const rangeLabel = (start: string, count: number) => {
     (start.slice(0, 7) === end.slice(0, 7) ? dateOf(end).getDate() : shortDate(end))
   )
 }
-const defaultOccasion = (date: string): Occasion =>
-  [0, 6].includes(dateOf(date).getDay()) ? 'Weekend' : 'Work'
 const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
 const panel: ViewStyle = { borderRadius: 22, borderWidth: 1, borderColor: line }
 const link: ViewStyle = { ...row, gap: 6, minHeight: 40 }
