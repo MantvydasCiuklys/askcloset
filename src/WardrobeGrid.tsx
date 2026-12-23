@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Platform, TextInput, View, useWindowDimensions } from 'react-native'
-import { Box, Check, ChevronDown, Plus, Search, WashingMachine, X } from 'lucide-react-native'
+import { Archive, Box, Check, ChevronDown, Plus, Search, WashingMachine, X } from 'lucide-react-native'
 import type { Piece } from './stylist'
 import { searchWardrobe } from './wardrobeFilters'
 import {
@@ -119,7 +119,9 @@ export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd
   const more = items.length - shown
   const description = useId()
   const status =
-    Platform.OS === 'web' && !selection && items.some((item) => item.laundry) ? description : undefined
+    Platform.OS === 'web' && !selection && items.some((item) => item.laundry || item.stored)
+      ? description
+      : undefined
   const first = useRef<View>(null)
   const follow = useRef(false)
   const press = useRef(onItem)
@@ -135,9 +137,14 @@ export function WardrobeGrid({ items, onItem, columns, preview, selection, onAdd
   return (
     <View style={{ gap: gap + 5 }}>
       {status && (
-        <span hidden id={status}>
-          In laundry
-        </span>
+        <>
+          <span hidden id={status}>
+            In laundry
+          </span>
+          <span hidden id={status + 'away'}>
+            Put away
+          </span>
+        </>
       )}
       {Array.from({ length: Math.ceil(shown / pageSize) }, (_, i) => (
         <WardrobePage
@@ -251,7 +258,7 @@ const WardrobePage = React.memo(function WardrobePage({
             compact={compact}
             small={small}
             preview={preview}
-            laundryStatus={item.laundry ? status : undefined}
+            availability={item.laundry ? status : item.stored && status ? status + 'away' : undefined}
           />
         )
       })}
@@ -269,7 +276,7 @@ const WardrobeTile = React.memo(function WardrobeTile({
   compact,
   small,
   preview,
-  laundryStatus,
+  availability,
 }: {
   item: Piece
   first?: React.Ref<View>
@@ -278,15 +285,15 @@ const WardrobeTile = React.memo(function WardrobeTile({
   compact: boolean
   small: boolean
   preview?: boolean
-  laundryStatus?: string
+  availability?: string
 }) {
   const selection = active !== undefined
   return (
     <Tap
       ref={first}
       on={() => onItem.current(item)}
-      hint={item.laundry && !selection ? 'In laundry' : undefined}
-      describedBy={laundryStatus}
+      hint={selection ? undefined : item.laundry ? 'In laundry' : item.stored ? 'Put away' : undefined}
+      describedBy={availability}
       label={selection ? (active ? 'Deselect ' : 'Select ') + item.name : item.name}
       selected={active}
       style={{ flex: 1, gap: 7 }}
@@ -351,7 +358,7 @@ const WardrobeTile = React.memo(function WardrobeTile({
             {active && <Check size={15} strokeWidth={2.5} color="white" />}
           </View>
         )}
-        {!selection && item.laundry && (
+        {!selection && (item.laundry || item.stored) && (
           <View
             style={[
               center,
@@ -366,7 +373,11 @@ const WardrobeTile = React.memo(function WardrobeTile({
               },
             ]}
           >
-            <WashingMachine size={compact ? 14 : 17} color={accent} />
+            {item.laundry ? (
+              <WashingMachine size={compact ? 14 : 17} color={accent} />
+            ) : (
+              <Archive size={compact ? 14 : 17} color={muted} />
+            )}
           </View>
         )}
       </View>
@@ -377,7 +388,13 @@ const WardrobeTile = React.memo(function WardrobeTile({
           </T>
           {!compact && (
             <T size={13} color={item.laundry ? accent : muted}>
-              {item.laundry ? 'In laundry' : item.template ? 'Basic · ' + item.category : item.category}
+              {item.laundry
+                ? 'In laundry'
+                : item.stored
+                  ? 'Put away'
+                  : item.template
+                    ? 'Basic · ' + item.category
+                    : item.category}
             </T>
           )}
         </View>

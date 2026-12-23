@@ -62,7 +62,7 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
     for (const value of [piece.photo, piece.modelId, piece.appearance, piece.note])
       requireValid(value == null || text(value))
     requireValid(piece.paidCents == null || Number.isFinite(piece.paidCents))
-    for (const flag of [piece.laundry, piece.materialEstimated, piece.buttonFront])
+    for (const flag of [piece.laundry, piece.stored, piece.materialEstimated, piece.buttonFront])
       requireValid(flag == null || typeof flag === 'boolean')
     if (piece.visual != null)
       requireValid(Array.isArray(piece.visual) && piece.visual.every(Number.isFinite))

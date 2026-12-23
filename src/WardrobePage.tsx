@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
-import { View } from 'react-native'
-import { Trash2 } from 'lucide-react-native'
+import { View, type ViewStyle } from 'react-native'
+import { Archive, Trash2 } from 'lucide-react-native'
 import { Clothes } from './Collection'
 import { GuestImport } from './GuestImport'
 import type { ItemActions } from './itemActions'
+import { PutAwaySheet } from './PutAway'
 import { RemovePiecesSheet } from './RemovePieces'
 import type { Data, Piece } from './stylist'
 import { T, Tap, center, ink, muted, paper, row, tile } from './ui'
@@ -22,13 +23,16 @@ type Props = {
   page: PageState
   inspect: (item: Piece) => void
   showOutfits: () => void
-  items: Pick<ItemActions, 'bringGuest' | 'changeLaundry' | 'remove'>
+  items: Pick<ItemActions, 'bringGuest' | 'changeLaundry' | 'putAway' | 'remove'>
 }
+
+const tool: ViewStyle = { ...row, minHeight: 44, gap: 7, paddingHorizontal: 12 }
 
 export function WardrobePage(props: Props) {
   const { data, personal, samples, guest, member, small, page, inspect, showOutfits, items } = props
   const { browseSamples, setBrowseSamples, open, add } = page
   const [clearing, clear] = useState(false)
+  const [storing, store] = useState(false)
   const viewingSamples = !!samples.length && (browseSamples || !personal.length)
   const collection = viewingSamples ? samples : personal
   return (
@@ -93,17 +97,22 @@ export function WardrobePage(props: Props) {
         />
       )}
       {!viewingSamples && personal.length > 3 && (
-        <Tap
-          label="Remove several pieces"
-          on={() => clear(true)}
-          style={[row, center, { alignSelf: 'center', minHeight: 44, gap: 7, paddingHorizontal: 12 }]}
-        >
-          <Trash2 size={16} color={muted} />
-          <T f="m" size={14} color={muted}>
-            Remove several pieces
-          </T>
-        </Tap>
+        <View style={[row, center, { flexWrap: 'wrap', columnGap: 10 }]}>
+          <Tap label="Put clothes away" on={() => store(true)} style={tool}>
+            <Archive size={16} color={muted} />
+            <T f="m" size={14} color={muted}>
+              Put clothes away
+            </T>
+          </Tap>
+          <Tap label="Remove several pieces" on={() => clear(true)} style={tool}>
+            <Trash2 size={16} color={muted} />
+            <T f="m" size={14} color={muted}>
+              Remove several pieces
+            </T>
+          </Tap>
+        </View>
       )}
+      {storing && <PutAwaySheet items={personal} apply={items.putAway} close={() => store(false)} />}
       {clearing && (
         <RemovePiecesSheet
           data={data}

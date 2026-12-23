@@ -39,6 +39,8 @@ export interface Piece {
   buttonFront?: boolean
   tagSuggestion?: { name: string; category: Category }
   laundry?: boolean
+  // Put away for the season. Still owned, but left out of new outfits.
+  stored?: boolean
   // The owner's own words, such as a size or brand. Never sent for styling.
   note?: string
   // What the owner paid. A piece bought through a check keeps its price on the purchase.
@@ -235,11 +237,15 @@ export function makeLook(parts: Piece[], occasion: Occasion, weather?: Weather):
 }
 
 // Pinning a sample explicitly switches from the personal closet to the demo.
-export function stylingItems(items: Piece[], pin?: string) {
+export function closetItems(items: Piece[], pin?: string) {
   const pinned = pin && items.find((p) => p.id === pin)
   const personal = pinned ? isPersonal(pinned) : items.some(isPersonal)
   return items.filter((p) => isPersonal(p) === personal)
 }
+
+// What a new outfit may use. A piece that is put away appears only when it is asked for.
+export const stylingItems = (items: Piece[], pin?: string) =>
+  closetItems(items, pin).filter((p) => !p.stored || p.id === pin)
 
 type WardrobeGap = { hint: string; action?: string; category?: Category; laundry?: boolean }
 

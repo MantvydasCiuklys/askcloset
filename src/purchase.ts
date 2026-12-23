@@ -359,7 +359,7 @@ function preferences(data: Data) {
 }
 
 function match(candidate: Piece, piece: Piece, preference: number, weather: Weather): Relation[] {
-  if (piece.laundry || piece.tagSuggestion || !compatible(candidate, piece)) return []
+  if (piece.laundry || piece.stored || piece.tagSuggestion || !compatible(candidate, piece)) return []
   const tonal = sameColor(candidate, piece),
     neutral = tone(piece)
   const shared = candidate.style !== 'Any style' && candidate.style === piece.style

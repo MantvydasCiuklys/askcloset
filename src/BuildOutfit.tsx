@@ -6,11 +6,11 @@ import { Collage } from './Outfit'
 import { nextStep, togglePiece } from './outfitBuilder'
 import {
   categories,
+  closetItems,
   keyFor,
   makeLook,
   occasions,
   partOf,
-  stylingItems,
   type Category,
   type Data,
   type Look,
@@ -44,7 +44,7 @@ export function BuildOutfit({ data, original, planned, save, close }: Props) {
   const [query, search] = useState('')
   // The pieces of the outfit come first, so that one can be taken out without a search.
   const items = useMemo(() => {
-    const pool = stylingItems(data.items, original?.ids[0])
+    const pool = closetItems(data.items, original?.ids[0])
     const inside = (p: Piece) => !!original?.ids.includes(p.id)
     return [...pool.filter(inside), ...pool.filter((p) => !inside(p))]
   }, [data.items, original])

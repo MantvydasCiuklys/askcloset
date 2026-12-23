@@ -3,6 +3,7 @@ import { outfitSignature, weatherFit } from './dailyRanking.ts'
 import {
   isPersonal,
   recommend,
+  closetItems,
   stylingItems,
   wardrobeHint,
   type Category,
@@ -206,6 +207,8 @@ function schedule(
   previous?: WeekPlan,
   refresh?: string,
 ): WeekPlan {
+  // An outfit that is already planned can include pieces that were put away since.
+  const closet = closetItems(data.items)
   const wardrobe = stylingItems(data.items)
   const sample = wardrobe.length > 0 && !isPersonal(wardrobe[0])
   const plan: WeekPlan = { days: [], packed: [], reuse, style, sample }
@@ -223,7 +226,7 @@ function schedule(
     return { ...plan, hint: 'Choose between one and seven different dates.' }
   }
 
-  const clean = new Map(wardrobe.filter((p) => !p.laundry).map((p) => [p.id, p]))
+  const clean = new Map(closet.filter((p) => !p.laundry).map((p) => [p.id, p]))
   const missing = !wardrobe.length
     ? 'Add a dress or a top and bottoms, plus shoes, to plan your week.'
     : !clean.size
@@ -248,7 +251,7 @@ function schedule(
     if (existing) {
       const selected = resolve(existing, number, clean)
       if (!selected) {
-        day.hint = existing.ids.some((id) => wardrobe.some((p) => p.id === id && p.laundry))
+        day.hint = existing.ids.some((id) => closet.some((p) => p.id === id && p.laundry))
           ? 'A piece in this plan is in the laundry.'
           : 'This plan uses pieces outside your current wardrobe.'
       }

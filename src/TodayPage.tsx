@@ -1,13 +1,13 @@
 import React from 'react'
 import { View } from 'react-native'
-import { Shirt, WashingMachine } from 'lucide-react-native'
+import { Archive, Shirt, WashingMachine } from 'lucide-react-native'
 import { Clothes, Empty } from './Collection'
 import { DailyCard } from './Outfit'
 import { completeOutfit } from './outfitBase'
 import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
 import { dayLabel as labelForDay } from './planDates'
-import { isPersonal, partOf, wardrobeGap, type Data } from './stylist'
+import { closetItems, isPersonal, partOf, wardrobeGap, type Data } from './stylist'
 import { TodayHeader } from './TodayHeader'
 import { T, Tap, accent, center, lilac, muted, row, spread } from './ui'
 import type { PageState } from './usePageState'
@@ -34,6 +34,11 @@ export function TodayPage(props: Props) {
   const { go, inspect, inspectPlan } = navigate
   const gap = todaySamples ? undefined : wardrobeGap(todayItems, pin ? [pin, ...kept] : kept)
   const washed = todayItems.some((p) => p.laundry)
+  // Everything for a full look is owned, but some of it is out of season.
+  const closet = closetItems(data.items)
+  const away =
+    closet.some((p) => p.stored) &&
+    (!todayItems.length || (!!gap && !gap.laundry && !wardrobeGap(closet)))
   return (
     <>
       {picking ? (
@@ -53,6 +58,7 @@ export function TodayPage(props: Props) {
       {look && (todaySamples || gap?.hint) && (
         <WardrobeGapHint
           gap={gap}
+          away={away ? () => go('Wardrobe') : undefined}
           samples={todaySamples}
           small={small}
           useMine={data.items.some(isPersonal) ? () => refresh(data, style, undefined, []) : undefined}
@@ -106,15 +112,23 @@ export function TodayPage(props: Props) {
         />
       ) : (
         <Empty
-          icon={washed ? WashingMachine : Shirt}
-          title={washed ? 'Everything’s in the laundry' : 'Ready for a new look?'}
-          body={
-            washed
-              ? 'Mark the pieces you’ve washed as clean to get a new look.'
-              : 'Add a top, bottoms and shoes or try a dress with shoes.'
+          icon={away ? Archive : washed ? WashingMachine : Shirt}
+          title={
+            away
+              ? 'Your clothes are put away'
+              : washed
+                ? 'Everything’s in the laundry'
+                : 'Ready for a new look?'
           }
-          label={washed ? 'Review laundry' : 'Add item'}
-          on={washed ? reviewLaundry : add}
+          body={
+            away
+              ? 'Take out what you want to wear this season.'
+              : washed
+                ? 'Mark the pieces you’ve washed as clean to get a new look.'
+                : 'Add a top, bottoms and shoes or try a dress with shoes.'
+          }
+          label={away ? 'Open wardrobe' : washed ? 'Review laundry' : 'Add item'}
+          on={away ? () => go('Wardrobe') : washed ? reviewLaundry : add}
         />
       )}
       {!!todayItems.length && (
@@ -163,10 +177,12 @@ type HintProps = {
   small: boolean
   useMine?: () => void
   page: Pick<PageState, 'add' | 'reviewLaundry' | 'pickBasics'>
+  // Opens the wardrobe when the missing piece is only put away.
+  away?: () => void
 }
 
 // Says what is missing for a full look, or that these are not their own clothes.
-function WardrobeGapHint({ gap, samples, small, useMine, page }: HintProps) {
+function WardrobeGapHint({ gap, away, samples, small, useMine, page }: HintProps) {
   return (
     <View
       style={[
@@ -183,12 +199,28 @@ function WardrobeGapHint({ gap, samples, small, useMine, page }: HintProps) {
     >
       {gap?.laundry ? <WashingMachine size={18} color={accent} /> : <Shirt size={18} color={accent} />}
       <T size={14} f="m" style={{ flex: 1, lineHeight: 20 }}>
-        {samples ? (small ? 'Sample wardrobe' : 'Styling the sample wardrobe') : gap?.hint}
+        {samples
+          ? small
+            ? 'Sample wardrobe'
+            : 'Styling the sample wardrobe'
+          : away
+            ? 'Some of your clothes are put away.'
+            : gap?.hint}
       </T>
       {samples && useMine ? (
         <Tap label="Use mine" hint="Use my wardrobe" on={useMine} style={{ padding: 5 }}>
           <T color={accent} size={14} f="s">
             Use mine
+          </T>
+        </Tap>
+      ) : away && !samples ? (
+        <Tap
+          label="Open wardrobe"
+          on={away}
+          style={{ padding: 5, minHeight: 44, justifyContent: 'center' }}
+        >
+          <T color={accent} size={14} f="s">
+            Open
           </T>
         </Tap>
       ) : (

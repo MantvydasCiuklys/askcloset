@@ -325,7 +325,12 @@ function WardrobeOptions({
         <T f="s">Availability</T>
         <Tags
           active={draft.availability ?? 'Any'}
-          list={['Any', 'Ready to wear', 'In laundry']}
+          list={[
+            'Any',
+            'Ready to wear',
+            'In laundry',
+            ...(items.some((p) => p.stored) ? (['Put away'] as const) : []),
+          ]}
           on={(value) => setDraft({ ...draft, availability: value === 'Any' ? undefined : value })}
         />
       </View>
@@ -717,8 +722,8 @@ export function Clothes({
       )}
       {managing && onLaundry && (
         <LaundrySheet
-          items={items}
-          filtered={laundryScope}
+          items={items.filter((p) => !p.stored)}
+          filtered={laundryScope.filter((p) => !p.stored)}
           restore={managing === 'restore' || inLaundry}
           close={() => manage(undefined)}
           onApply={(ids, laundry) => {

@@ -15,6 +15,7 @@ import {
   importSummary,
   savePiece,
   setLaundry,
+  setStored,
 } from './wardrobeEdits'
 
 type Context = {
@@ -42,6 +43,10 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
       noun + (laundry ? ' in the laundry' : ' ready to wear'),
       true,
     )
+  }
+  function putAway(ids: string[], stored: boolean) {
+    const noun = ids.length === 1 ? '1 item' : ids.length + ' items'
+    reversible(setStored(data, ids, stored), noun + (stored ? ' put away' : ' back in use'), true)
   }
   function updateShopping(shopping: ShoppingEntry[]) {
     const removed = droppedEntries(entries, shopping)
@@ -89,7 +94,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
     }
     if (added && tab === 'Wardrobe') scroller.current?.scrollTo({ y: 0, animated: false })
     // Today already shows the new outfit, and the wardrobe links to it.
-    const wearable = next.items.filter((p) => isPersonal(p) && !p.laundry)
+    const wearable = next.items.filter((p) => isPersonal(p) && !p.laundry && !p.stored)
     notify(
       importSummary(added, pieces.length),
       undefined,
@@ -144,6 +149,7 @@ export function itemActions({ home, saves, navigate, scroller, screenHeight }: C
   }
   return {
     changeLaundry,
+    putAway,
     updateShopping,
     record,
     reopen,

@@ -1,10 +1,11 @@
 import type { Category, Piece, Style } from './stylist.ts'
 import type { WearStats } from './wear.ts'
 
+export type Availability = 'Ready to wear' | 'In laundry' | 'Put away'
 export type WardrobeFilters = {
   color?: string
   style?: Style
-  availability?: 'Ready to wear' | 'In laundry'
+  availability?: Availability
   worn?: typeof restingLabel
   sort?: 'Name A–Z' | 'Most worn' | 'Least worn'
 }
@@ -15,7 +16,10 @@ export type WearLog = ReadonlyMap<string, WearStats>
 const noWears: WearLog = new Map()
 
 export const isResting = (item: Piece, wears: WearLog) =>
-  (wears.get(item.id)?.gap ?? Infinity) >= restingDays
+  !item.stored && (wears.get(item.id)?.gap ?? Infinity) >= restingDays
+
+const available = (p: Piece): Availability =>
+  p.laundry ? 'In laundry' : p.stored ? 'Put away' : 'Ready to wear'
 
 // A log that started last week says nothing about a month without wear.
 export const coversResting = (wears: WearLog, first?: string, today?: string) =>
@@ -120,7 +124,7 @@ export function searchWardrobe(
   const color = filters.color && normalize(filters.color)
   const pool = items.filter((p) => {
     if (category !== 'All' && category !== p.category) return false
-    if (filters.availability && !!p.laundry !== (filters.availability === 'In laundry')) return false
+    if (filters.availability && available(p) !== filters.availability) return false
     if (filters.style && p.style !== filters.style) return false
     if (filters.worn && !isResting(p, wears)) return false
     return !color || normalize(p.color) === color
@@ -130,7 +134,7 @@ export function searchWardrobe(
     let corrected = false
     for (const term of terms) {
       // Only a complete availability keyword should match the entire clean closet.
-      if ((term === 'laundry' && p.laundry) || (term === 'clean' && !p.laundry)) continue
+      if ((term === 'laundry' && p.laundry) || (term === 'clean' && !p.laundry && !p.stored)) continue
       // Match prefixes, not arbitrary substrings. “red” should never find “tailored”.
       if (tokens.some((word) => word.startsWith(term))) continue
       if (!fuzzy || corrected || !tokens.some((word) => near(term, word))) return false
@@ -147,7 +151,8 @@ export function searchWardrobe(
   else if (sort) {
     const days = (p: Piece) => (wears.get(p.id)?.days ?? 0) * (sort === 'Most worn' ? -1 : 1)
     visible.sort((a, b) => days(a) - days(b))
-  }
+  } else if (visible.some((p) => p.stored))
+    visible = [...visible.filter((p) => !p.stored), ...visible.filter((p) => p.stored)]
   return { visible, closeMatches: fallback && !!visible.length }
 }
 
@@ -180,7 +185,7 @@ export function afterWardrobeChange(
     const next = { ...filters }
     if (next.color && added.some((p) => normalize(p.color) !== normalize(next.color!))) delete next.color
     if (next.style && added.some((p) => p.style !== next.style)) delete next.style
-    if (next.availability && added.some((p) => !!p.laundry !== (next.availability === 'In laundry')))
+    if (next.availability && added.some((p) => available(p) !== next.availability))
       delete next.availability
     const type = added.every((p) => p.category === category) ? category : 'All'
     const match = searchWardrobe(added, type, query, next)
@@ -197,6 +202,6 @@ export function afterWardrobeChange(
   const { availability, ...rest } = filters
   // Only release availability when a matching piece moved from dirty to
   // clean (or vice versa). An unrelated rename should keep the search intact.
-  if (items.some((p) => wasVisible.has(p.id) && !!p.laundry !== (availability === 'In laundry')))
+  if (items.some((p) => wasVisible.has(p.id) && available(p) !== availability))
     return { category, query, filters: rest }
 }

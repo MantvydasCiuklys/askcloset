@@ -33,7 +33,7 @@ export function matchLabels(matches: readonly Match[]): LabeledMatch[] {
 
   return matches.map(({ piece, reason }) => {
     const group = groups.get(key(piece.name))!
-    const laundry = piece.laundry ? 'In laundry' : ''
+    const laundry = piece.laundry ? 'In laundry' : piece.stored ? 'Put away' : ''
     if (group.count === 1)
       return { piece, reason, label: [piece.name, laundry].filter(Boolean).join(', ') }
 

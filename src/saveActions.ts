@@ -33,7 +33,7 @@ export function saveActions(home: HomeState, setData: (next: Data) => void) {
   function reversible(next: Data, text: string, restyle = false) {
     change(next)
     if (restyle) {
-      const currentPin = next.items.find((p) => p.id === pin && !p.laundry)
+      const currentPin = next.items.find((p) => p.id === pin && !p.laundry && !p.stored)
       refresh(next, style, currentPin?.id)
     }
     const version = saveAttempt.current

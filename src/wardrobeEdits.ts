@@ -23,6 +23,20 @@ export function setLaundry(data: Data, ids: string[], laundry: boolean): Data {
   }
 }
 
+// Clothes are washed before they are put away, so they come back ready to wear.
+export function setStored(data: Data, ids: string[], stored: boolean): Data {
+  const changed = new Set(ids)
+  const update = (p: Piece) =>
+    changed.has(p.id) ? { ...p, stored: stored || undefined, laundry: undefined } : p
+  return {
+    ...data,
+    items: data.items.map(update),
+    shopping: data.shopping?.map((e) =>
+      changed.has(e.piece.id) ? { ...e, piece: update(e.piece) } : e,
+    ),
+  }
+}
+
 export function toggleSaved(data: Data, look: Look) {
   const saved = data.saved.filter((s) => keyFor(s) !== keyFor(look))
   const added = saved.length === data.saved.length

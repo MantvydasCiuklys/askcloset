@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { Platform, useWindowDimensions, View } from 'react-native'
 import {
+  Archive,
+  ArchiveRestore,
   Box,
   Camera,
   ChevronRight,
@@ -47,6 +49,7 @@ type Props = {
   close: () => void
   styleItem: () => void
   toggleLaundry: () => void
+  toggleStored: () => void
   history: () => void
   openOutfit: (outfit: ItemOutfit) => void
 }
@@ -116,6 +119,7 @@ export function ItemDetails({
   close,
   styleItem,
   toggleLaundry,
+  toggleStored,
   history,
   openOutfit,
 }: Props) {
@@ -196,6 +200,14 @@ export function ItemDetails({
               </T>
             </View>
           )}
+          {item.stored && (
+            <View style={[row, { gap: 7 }]}>
+              <Archive size={17} color={accent} />
+              <T f="s" size={14} color={accent} style={{ flex: 1 }}>
+                Put away · Left out of new outfits
+              </T>
+            </View>
+          )}
           {personal && <WearSummary data={data} item={item} open={history} />}
           {(purchase || personal) && (
             <Tap
@@ -212,6 +224,22 @@ export function ItemDetails({
                 {paid === undefined ? 'Add price' : euro(paid)}
               </T>
               <ChevronRight size={17} color={muted} />
+            </Tap>
+          )}
+          {personal && !item.stored && !item.laundry && (
+            <Tap
+              label="Put away"
+              hint="Leave this out of new outfits until you take it out"
+              on={toggleStored}
+              style={[row, { gap: 10, minHeight: 44 }]}
+            >
+              <Archive size={19} color={accent} />
+              <T f="s" size={15} style={{ flex: 1 }}>
+                Put away
+              </T>
+              <T size={14} color={muted}>
+                Out of season
+              </T>
             </Tap>
           )}
           {!!info && (
@@ -247,12 +275,13 @@ export function ItemDetails({
       <SheetFooter>
         <View style={[row, { gap: 8 }]}>
           <Action
-            label={item.laundry ? 'Mark clean' : 'Style this item'}
-            icon={item.laundry ? WashingMachine : Sparkles}
-            on={item.laundry ? toggleLaundry : styleItem}
+            label={item.laundry ? 'Mark clean' : item.stored ? 'Take out' : 'Style this item'}
+            icon={item.laundry ? WashingMachine : item.stored ? ArchiveRestore : Sparkles}
+            on={item.laundry ? toggleLaundry : item.stored ? toggleStored : styleItem}
             style={{ flex: 1, paddingHorizontal: 7, height: 48 }}
           />
           {!item.laundry &&
+            !item.stored &&
             (split ? (
               <Action
                 secondary

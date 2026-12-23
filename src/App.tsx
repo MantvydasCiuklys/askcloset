@@ -468,6 +468,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             refresh(data, style, item.id, [])
           }}
           toggleLaundry={() => items.changeLaundry([item.id], !item.laundry)}
+          toggleStored={() => items.putAway([item.id], !item.stored)}
           history={() => {
             page.filterHistory(item.id)
             page.setSavedPage('Worn')

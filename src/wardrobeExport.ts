@@ -13,6 +13,7 @@ const columns = [
   'Last worn',
   'Cost per wear (EUR)',
   'In laundry',
+  'Put away',
 ]
 
 const amount = (cents?: number) => (cents === undefined ? '' : (cents / 100).toFixed(2))
@@ -45,6 +46,7 @@ export function wardrobeTable(data: Data) {
       worn?.latest ?? '',
       amount(costPerWear(data, item.id, days)),
       item.laundry ? 'Yes' : 'No',
+      item.stored ? 'Yes' : 'No',
     ]
   })
   return [columns, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
