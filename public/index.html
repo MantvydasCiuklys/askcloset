@@ -55,6 +55,10 @@
       #root {
         height: 100%;
       }
+      /* Long text next to an icon must not squeeze it. */
+      svg {
+        flex-shrink: 0;
+      }
       body {
         margin: 0;
         overflow: hidden;
