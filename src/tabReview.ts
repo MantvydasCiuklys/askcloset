@@ -1,7 +1,9 @@
 import { basicKey, ownedBasicKeys } from './basics.ts'
+import { euro } from './journal.ts'
 import { isPersonal, type Data } from './stylist.ts'
 
-export type TabField = 'name' | 'preference' | 'occasion' | 'weather' | 'wardrobe'
+export type TabField =
+  'name' | 'preference' | 'sizes' | 'budgetCents' | 'occasion' | 'weather' | 'wardrobe'
 export type TabReview = {
   mine: TabField[]
   theirs: TabField[]
@@ -17,15 +19,20 @@ export type TabReview = {
   combinedCount?: number
 }
 
-function fields({ name, preference, occasion, weather, ...wardrobe }: Data) {
-  return { name, preference, occasion, weather, wardrobe }
+function fields({ name, preference, sizes, budgetCents, occasion, weather, ...wardrobe }: Data) {
+  return { name, preference, sizes, budgetCents, occasion, weather, wardrobe }
+}
+
+function show(data: Data, key: Exclude<TabField, 'wardrobe'>) {
+  if (key === 'weather') return Math.round(data.weather.temp) + '°C · ' + data.weather.condition
+  if (key === 'sizes') return Object.values(data.sizes ?? {}).join(', ')
+  if (key === 'budgetCents') return data.budgetCents ? euro(data.budgetCents) : ''
+  return data[key]
 }
 
 function describe(data: Data, key: TabField, changes: TabField[], values: TabReview['mineValues']) {
   changes.push(key)
-  if (key === 'wardrobe') return
-  values[key] =
-    key === 'weather' ? Math.round(data.weather.temp) + '°C · ' + data.weather.condition : data[key]
+  if (key !== 'wardrobe') values[key] = show(data, key)
 }
 
 function fits(data: Data, guest: boolean) {
@@ -134,7 +141,9 @@ export function planTabChanges(
   const [conflict] = review.conflicts
   if (review.conflicts.length > 1 || conflict === 'wardrobe') return { review }
   const { wardrobe, ...settings } = result
-  const combined = { ...settings, ...wardrobe }
+  const combined: Data = { ...settings, ...wardrobe }
+  if (!combined.sizes) delete combined.sizes
+  if (!combined.budgetCents) delete combined.budgetCents
   if (!fits(combined, guest)) return { review }
   const combinedCount = combined.items.filter(isPersonal).length
   if (conflict) {

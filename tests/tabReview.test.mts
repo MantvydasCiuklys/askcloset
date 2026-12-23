@@ -194,3 +194,22 @@ test('combined snapshots respect guest UTF-16 and API UTF-8 limits', () => {
     assert.equal(combined, undefined)
   }
 })
+
+test('sizes and a budget set in one tab combine with clothes added in the other', () => {
+  const base = freshData()
+  const mine: Data = { ...base, sizes: { Tops: 'M', Shoes: '38' }, budgetCents: 15000 }
+  const theirs = prepend(base, tee)
+  const { review, combined } = planTabChanges(base, mine, theirs, true)
+  assert.deepEqual(review.mine, ['sizes', 'budgetCents'])
+  assert.deepEqual(review.mineValues, { sizes: 'M, 38', budgetCents: '€150.00' })
+  assert.deepEqual(combined, { ...theirs, sizes: mine.sizes, budgetCents: 15000 })
+
+  // Clearing the budget in one tab and changing it in the other is a choice.
+  const { budgetCents, ...cleared } = mine
+  const choice = planTabChanges(mine, cleared, { ...mine, budgetCents: 9000 }, true)
+  assert.equal(budgetCents, 15000)
+  assert.deepEqual(choice.review.conflicts, ['budgetCents'])
+  assert.equal(choice.review.mineValues.budgetCents, '')
+  assert.equal(choice.keepTheirs?.budgetCents, 9000)
+  assert.equal(choice.keepMine?.budgetCents, undefined)
+})

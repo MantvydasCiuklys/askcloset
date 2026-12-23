@@ -22,6 +22,8 @@ import {
 const label: Record<TabField, string> = {
   name: 'First name',
   preference: 'Style preference',
+  sizes: 'Sizes',
+  budgetCents: 'Monthly budget',
   occasion: 'Occasion',
   weather: 'Weather',
   wardrobe: 'Wardrobe and outfits',
