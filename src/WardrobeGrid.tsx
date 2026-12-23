@@ -11,9 +11,9 @@ import {
   WashingMachine,
   X,
 } from 'lucide-react-native'
-import { dayLabel } from './planDates'
-import type { Piece } from './stylist'
-import { searchWardrobe } from './wardrobeFilters'
+import { dayLabel, offset } from './planDates'
+import { localDate, type Piece } from './stylist'
+import { searchWardrobe, type WearLog } from './wardrobeFilters'
 import {
   Action,
   Photo,
@@ -422,6 +422,7 @@ type LaundryProps = {
   outfit?: boolean
   // The day each piece is planned for next.
   needed?: ReadonlyMap<string, string>
+  wears?: WearLog
   onApply: (ids: string[], laundry: boolean) => void
   close: () => void
 }
@@ -434,6 +435,7 @@ export function LaundrySheet({
   restore,
   outfit,
   needed,
+  wears,
   onApply,
   close,
 }: LaundryProps) {
@@ -446,12 +448,21 @@ export function LaundrySheet({
     () => new Set(outfit ? filtered.filter((p) => !p.laundry && washedOften(p)).map((p) => p.id) : []),
   )
   // Clothes that are planned soon come first when it is time to do the washing.
-  const { pool, due } = useMemo(() => {
+  // Otherwise the ones worn this week do, since those are likely to need it.
+  const { pool, due, worn } = useMemo(() => {
+    const today = localDate()
+    const since = offset(today, -6)
     const pool = scope.filter((p) => !!p.laundry === cleaning)
     const day = (p: Piece) => needed?.get(p.id) ?? ''
     const due = cleaning ? pool.filter(day).sort((a, b) => day(a).localeCompare(day(b))) : []
-    return { pool: due.length ? [...due, ...pool.filter((p) => !day(p))] : pool, due }
-  }, [scope, cleaning, needed])
+    if (cleaning)
+      return { pool: due.length ? [...due, ...pool.filter((p) => !day(p))] : pool, due, worn: 0 }
+    const last = (p: Piece) => wears?.get(p.id)?.latest ?? ''
+    const recent = pool.filter((p) => last(p) >= since && last(p) <= today)
+    recent.sort((a, b) => last(b).localeCompare(last(a)))
+    const first = new Set(recent)
+    return { pool: [...recent, ...pool.filter((p) => !first.has(p))], due, worn: recent.length }
+  }, [scope, cleaning, needed, wears])
   const { visible, closeMatches } = useMemo(() => searchWardrobe(pool, 'All', query, {}), [pool, query])
   const dirtyCount = cleaning ? pool.length : scope.length - pool.length
   const selected = pool.filter((p) => selection.has(p.id))
@@ -513,7 +524,8 @@ export function LaundrySheet({
           <T size={14} color={muted} style={{ lineHeight: 20 }}>
             {cleaning
               ? 'Select clean pieces to use in outfits again.'
-              : 'Select pieces to leave out of outfits until you mark them clean.'}
+              : 'Select pieces to leave out of outfits until you mark them clean.' +
+                (worn > 0 && worn < pool.length ? ' Recently worn ones come first.' : '')}
           </T>
         )}
         {due.length > 0 && (

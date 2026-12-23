@@ -1,5 +1,6 @@
 """Send the pieces of an outfit that was just worn to the laundry."""
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -50,6 +51,18 @@ def run(browser, size):
         expect(v.button('Select planned piece')).to_have_count(0)
         v.tap('Mark 1 clean')
         assert dirty(v) == ['mine-jeans']
+
+    # Otherwise the clothes worn this week do, the latest first.
+    closet = wardrobe(change=True)
+    closet['worn'] = [{'date': '2026-12-17', 'occasion': 'Work', 'ids': ['mine-sneakers']},
+                      {'date': '2026-12-16', 'occasion': 'Work', 'ids': ['mine-jeans']},
+                      {'date': '2026-11-02', 'occasion': 'Work', 'ids': ['mine-tee']}]
+    with Visit(browser, f'wash-recent-{size[0]}', size, closet) as v:
+        v.tap('Wardrobe', 'Manage laundry')
+        v.page.get_by_text('Recently worn ones come first.').wait_for()
+        choices = v.page.get_by_role('dialog').get_by_role('button', name=re.compile('^Select (White|Blue)'))
+        names = [b.get_attribute('aria-label') for b in choices.all()]
+        assert names[:2] == ['Select White sneakers', 'Select Blue jeans'], names
 
 
 if __name__ == '__main__':

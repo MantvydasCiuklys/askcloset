@@ -728,6 +728,7 @@ export function Clothes({
           filtered={laundryScope.filter((p) => !p.stored)}
           restore={managing === 'restore' || inLaundry}
           needed={overview && neededFor(overview, localDate())}
+          wears={wears}
           close={() => manage(undefined)}
           onApply={(ids, laundry) => {
             manage(undefined)
