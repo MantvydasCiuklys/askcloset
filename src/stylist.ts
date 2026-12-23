@@ -70,7 +70,14 @@ export type Weather = {
   lon?: number
   updated?: number
 }
-export type Look = { ids: string[]; title: string; story: string; occasion: Occasion }
+export type Look = {
+  ids: string[]
+  title: string
+  story: string
+  occasion: Occasion
+  // The title is the owner's own, so a change of pieces keeps it.
+  named?: boolean
+}
 export type Wear = Pick<Look, 'ids' | 'occasion'> & { date: string }
 export type Data = {
   worn?: Wear[]

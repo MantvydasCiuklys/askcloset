@@ -55,7 +55,10 @@ export function BuildOutfit({ data, original, planned, save, close }: Props) {
   const selection = new Set(outfit.map((p) => p.id))
   const tabs = ['All', ...categories.filter((c) => items.some((p) => p.category === c))]
   const step = nextStep(outfit)
-  const look = makeLook(outfit, occasion)
+  const look: Look = {
+    ...makeLook(outfit, occasion),
+    ...(original?.named && { title: original.title, named: true }),
+  }
   const isSaved = (l: Look) => data.saved.some((s) => keyFor(s) === keyFor(l))
   const same = !!original && keyFor(look) === keyFor(original)
   const unchanged = same && occasion === original.occasion

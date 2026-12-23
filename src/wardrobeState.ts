@@ -22,6 +22,7 @@ function restoreLook(value: unknown, saved = false) {
     value.title ??= 'Saved outfit'
     value.story ??= ''
     requireValid(text(value.title) && text(value.story))
+    requireValid(value.named == null || typeof value.named === 'boolean')
   }
 }
 

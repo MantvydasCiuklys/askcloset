@@ -47,6 +47,7 @@ export function LookSheet({
         wear={outfits.wear}
         wash={page.washOutfit}
         edit={() => page.buildOutfit(look)}
+        rename={(name) => outfits.rename(look, name)}
         save={outfits.toggle}
         plan={() => open('plan')}
         confirm={outfits.confirmPlan}

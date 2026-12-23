@@ -44,6 +44,21 @@ def run(browser, size):
         assert sorted(look['ids']) == ['mine-jeans', 'mine-sneakers', 'mine-tee']
         assert look['occasion'] == 'Weekend'
 
+        # The owner's own name stays when the pieces change, and replaces the suggested one.
+        v.tap('White T-shirt & blue jeans', 'Rename outfit')
+        v.page.get_by_label('Outfit name').fill('  Friday   dinner ')
+        v.snapshot('name')
+        v.tap('Save name')
+        expect(v.page.get_by_role('dialog', name='Friday dinner')).to_be_visible()
+        v.snapshot('named')
+        v.tap('Add or remove pieces', 'Select Light blue shirt', 'Save changes')
+        [look] = v.read()['saved']
+        assert look['title'] == 'Friday dinner' and 'mine-shirt' in look['ids'], look
+        v.tap('Friday dinner', 'Rename outfit', 'Use the suggested name', 'Add or remove pieces')
+        v.tap('Select White T-shirt', 'Save changes')
+        [look] = v.read()['saved']
+        assert look['title'] == 'White T-shirt & blue jeans' and 'named' not in look, look
+
         # A planned outfit goes back to its own sheet, where the change is confirmed.
         v.tap('White T-shirt & blue jeans', 'Plan outfit')
         v.page.get_by_role('button', name='Plan for').last.click()

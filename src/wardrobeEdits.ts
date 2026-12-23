@@ -38,6 +38,21 @@ export function replaceSaved(saved: Look[], original: Look | undefined, next: Lo
     .map((s) => (keyFor(s) === key ? next : s))
 }
 
+// One outfit can be saved and planned on several days. It has one name everywhere.
+// Without a name it goes back to the title its pieces suggest.
+export function nameLook(data: Data, look: Look, name: string) {
+  const key = keyFor(look)
+  const title = name.trim().replace(/\s+/g, ' ')
+  function rename(l: Look): Look {
+    if (keyFor(l) !== key) return l
+    if (title) return { ...l, title, named: true }
+    const { named, ...rest } = l
+    return { ...rest, title: makeLook(partOf(data.items, l), l.occasion).title }
+  }
+  const plan = Object.fromEntries(Object.entries(data.plan).map(([day, l]) => [day, rename(l)]))
+  return { next: { ...data, saved: data.saved.map(rename), plan }, look: rename(look) }
+}
+
 // Giving the same rating twice takes it back.
 export function rateLook(data: Data, look: Look, n: number) {
   const key = keyFor(look)

@@ -13,7 +13,7 @@ import {
   type Piece,
   type Wear,
 } from './stylist'
-import { clearPlan, rateLook, replaceSaved, toggleSaved } from './wardrobeEdits'
+import { clearPlan, nameLook, rateLook, replaceSaved, toggleSaved } from './wardrobeEdits'
 import { updateWears, wasWorn, wearOf } from './wear'
 
 export function outfitActions(
@@ -39,6 +39,12 @@ export function outfitActions(
     const saved = replaceSaved(data.saved, original, next)
     if (saved) reversible({ ...data, saved }, 'Outfit updated')
     else toggle(next)
+  }
+  function rename(look: Look, name: string) {
+    const renamed = nameLook(data, look, name)
+    // The open sheet shows the new name as its title, which says enough.
+    setDetail(renamed.look)
+    change(renamed.next)
   }
   function rate(n: number) {
     cancelStyling()
@@ -126,6 +132,7 @@ export function outfitActions(
   return {
     toggle,
     saveBuilt,
+    rename,
     rate,
     chooseOccasion,
     wear,

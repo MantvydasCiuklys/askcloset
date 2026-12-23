@@ -1,8 +1,9 @@
 import { OutfitCardButton } from './OutfitCardButton'
-import React from 'react'
+import React, { useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { CalendarPlus, Heart, Plus, Repeat2, WashingMachine } from 'lucide-react-native'
+import { CalendarPlus, Heart, Pencil, Plus, Repeat2, WashingMachine } from 'lucide-react-native'
 import { fabricLabel } from './fabric'
+import { NameOutfitSheet } from './NameOutfit'
 import { Collage } from './Outfit'
 import { completeOutfit } from './outfitBase'
 import { dayLabel } from './planDates'
@@ -36,6 +37,7 @@ type Props = {
   wear: (look: Look, day?: string) => void
   wash: (look: Look) => void
   edit: () => void
+  rename: (name: string) => void
   save: (look: Look) => void
   plan: () => void
   confirm: (date: string, look: Look) => void
@@ -53,11 +55,13 @@ export function LookDetails({
   wear,
   wash,
   edit,
+  rename,
   save,
   plan,
   confirm,
 }: Props) {
   const { width: w, height: h } = useWindowDimensions()
+  const [naming, name] = useState(false)
   const pieces = partOf(data.items, look)
   const existing = planned && data.plan[planned.day]
   const replacement = !!planned && !!existing && keyFor(existing) !== keyFor(planned.original)
@@ -166,20 +170,36 @@ export function LookDetails({
           </View>
         ))}
         {!picking && !past && (
-          <Tap
-            label="Add or remove pieces"
-            on={edit}
-            style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start' }]}
-          >
-            <Plus size={17} color={accent} />
-            <T f="s" size={14} color={accent}>
-              Add or remove pieces
-            </T>
-          </Tap>
+          <View style={[row, { flexWrap: 'wrap', columnGap: 22 }]}>
+            <Tap label="Add or remove pieces" on={edit} style={[row, { minHeight: 44, gap: 8 }]}>
+              <Plus size={17} color={accent} />
+              <T f="s" size={14} color={accent}>
+                Add or remove pieces
+              </T>
+            </Tap>
+            {(saved || (!!existing && !preview)) && (
+              <Tap label="Rename outfit" on={() => name(true)} style={[row, { minHeight: 44, gap: 8 }]}>
+                <Pencil size={16} color={accent} />
+                <T f="s" size={14} color={accent}>
+                  Rename
+                </T>
+              </Tap>
+            )}
+          </View>
         )}
       </View>
       {!picking && !swapped && (!planned || past || planned.day === today) && (
         <WearAction data={data} look={look} onWear={wear} wash={wash} day={planned?.day} />
+      )}
+      {naming && (
+        <NameOutfitSheet
+          look={look}
+          close={() => name(false)}
+          save={(next) => {
+            name(false)
+            rename(next)
+          }}
+        />
       )}
       <SheetFooter>
         <View style={{ gap: 8 }}>
