@@ -701,6 +701,11 @@ export function Clothes({
             showTotals(false)
             setFilters({ color: name })
           }}
+          resting={() => {
+            showTotals(false)
+            select('All')
+            setFilters({ worn: restingLabel, sort: 'Least worn' })
+          }}
           select={(item) => {
             showTotals(false)
             onItem(item)

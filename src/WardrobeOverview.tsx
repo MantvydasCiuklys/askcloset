@@ -14,6 +14,7 @@ type Props = {
   close: () => void
   category: (name: Category) => void
   color: (name: string) => void
+  resting: () => void
   select: (item: Piece) => void
 }
 
@@ -38,12 +39,17 @@ function Heading({ children }: { children: string }) {
   )
 }
 
-export function WardrobeOverviewSheet({ data, items, close, category, color, select }: Props) {
+export function WardrobeOverviewSheet({ data, items, close, category, color, resting, select }: Props) {
   const today = localDate()
-  const { kinds, colors, paid, logged, recent, best } = useMemo(
-    () => wardrobeOverview(data, items, today),
-    [data, items, today],
-  )
+  const {
+    kinds,
+    colors,
+    paid,
+    logged,
+    recent,
+    best,
+    resting: unworn,
+  } = useMemo(() => wardrobeOverview(data, items, today), [data, items, today])
   // Hiding one or two colors would take as much room as showing them.
   const shown = colors.length > 10 ? 8 : 10
   const most = kinds[0]?.count ?? 1
@@ -62,6 +68,22 @@ export function WardrobeOverviewSheet({ data, items, close, category, color, sel
         <T size={14} color={muted} style={{ lineHeight: 21 }}>
           Open a piece and add what you paid to see its cost per wear here.
         </T>
+      )}
+      {unworn > 0 && (
+        <Tap
+          label={`Show ${unworn} not worn in ${restingDays} days`}
+          on={resting}
+          style={[row, { gap: 12, minHeight: 48, borderRadius: 12 }]}
+          hover={{ backgroundColor: tile }}
+        >
+          <T f="m" size={15} style={{ flex: 1, lineHeight: 21 }}>
+            {unworn === 1 ? '1 piece' : `${unworn} pieces`} not worn in {restingDays} days
+          </T>
+          <T f="s" size={14} color={accent}>
+            Show
+          </T>
+          <ChevronRight size={16} color={accent} />
+        </Tap>
       )}
       <View style={{ gap: 2 }}>
         <Heading>By type</Heading>

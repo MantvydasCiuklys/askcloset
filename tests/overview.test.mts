@@ -33,6 +33,7 @@ test('an overview counts types, colors, prices and recent wear', () => {
   ])
   assert.deepEqual(found.paid, { cents: 7000, count: 2 })
   assert.equal(found.recent, 2)
+  assert.equal(found.resting, 1)
   assert.deepEqual(
     found.best.map(({ item, cents }) => [item.id, cents]),
     [
@@ -48,8 +49,16 @@ test('a purchase speaks for its price, and nothing is guessed', () => {
   const bare = wardrobeOverview({ ...data, worn: undefined }, [jeans], today)
   assert.deepEqual(bare.paid, { cents: 0, count: 0 })
   assert.equal(bare.logged, false)
+  assert.equal(bare.resting, 0)
   assert.deepEqual(bare.best, [])
   // One wear says nothing about value yet, and neither does a free piece.
   const once = { ...data, worn: [wear('2027-03-27', 'tee')] }
   assert.deepEqual(wardrobeOverview(once, items, today).best, [])
+})
+
+test('clothes only count as unworn once the log covers a month, and never in storage', () => {
+  const recent = { ...data, worn: data.worn!.slice(0, 2) }
+  assert.equal(wardrobeOverview(recent, items, today).resting, 0)
+  const stored = items.map((p) => (p === shirt ? { ...p, stored: true as const } : p))
+  assert.equal(wardrobeOverview(data, stored, today).resting, 0)
 })

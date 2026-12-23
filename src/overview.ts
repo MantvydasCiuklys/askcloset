@@ -1,6 +1,6 @@
 import { categories, type Category, type Data, type Piece } from './stylist.ts'
-import { restingDays, wardrobeColors, sameColor } from './wardrobeFilters.ts'
-import { costPerWear, paidFor, wearStats } from './wear.ts'
+import { coversResting, isResting, restingDays, wardrobeColors, sameColor } from './wardrobeFilters.ts'
+import { costPerWear, firstWear, paidFor, wearStats } from './wear.ts'
 
 // What a wardrobe adds up to. Everything here is counted from what the owner
 // entered, so a missing price or an unlogged wear is left out, never guessed.
@@ -23,7 +23,12 @@ export function wardrobeOverview(data: Data, items: Piece[], today: string) {
     })
     .sort((a, b) => a.cents - b.cents)
     .slice(0, 3)
+  // Clothes in storage aren't counted, and neither is a wear log that is still new.
+  const resting = coversResting(wears, firstWear(data.worn), today)
+    ? items.filter((p) => isResting(p, wears)).length
+    : 0
   return {
+    resting,
     kinds: kinds.sort((a, b) => b.count - a.count),
     colors,
     paid: { cents: paid.reduce((sum, cents) => sum + cents, 0), count: paid.length },

@@ -33,6 +33,18 @@ def run(browser, size):
         v.tap('Wardrobe overview, 5 items', 'View White T-shirt')
         v.text('Worn 2 days · €10.00 per wear')
 
+    # Once the log covers a month, clothes that stayed in the closet are one tap away.
+    state = closet()
+    state['worn'].append({'date': '2026-11-02', 'ids': ['boots1', 'jeans1', 'tee1']})
+    with Visit(browser, 'resting-' + str(size[0]), size, state) as v:
+        v.tap('Wardrobe', 'Wardrobe overview, 5 items')
+        v.snapshot('sheet')
+        v.tap('Show 1 not worn in 30 days')
+        expect(v.page.get_by_role('dialog')).to_have_count(0)
+        expect(v.button('White T-shirt')).to_have_count(0)
+        v.text('1 of 5')
+        v.snapshot('shown')
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
