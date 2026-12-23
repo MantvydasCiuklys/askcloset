@@ -22,6 +22,7 @@ import { shoppingLayout } from './shoppingLayout'
 import { ShoppingPanels } from './ShoppingPanels'
 import { ShoppingResult } from './ShoppingResult'
 import { ShoppingToolbar } from './ShoppingToolbar'
+import { sizeFor } from './sizes'
 import { useFindSaving } from './useFindSaving'
 import { useShoppingPanel } from './useShoppingPanel'
 import { useWardrobeCheck } from './useWardrobeCheck'
@@ -151,6 +152,7 @@ export function Shopping({
   const selector = check ? (
     <CheckedPhoto
       shot={check}
+      size={sizeFor(data, check.piece.category)}
       saved={find.savedFind}
       inspect={() => setPanel('store')}
       spin={

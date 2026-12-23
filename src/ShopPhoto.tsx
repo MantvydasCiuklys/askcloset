@@ -112,6 +112,7 @@ export function ChooseGarment({ source, choices, select, crop, close }: ChoosePr
 
 export function CheckedPhoto({
   shot,
+  size,
   saved,
   inspect,
   spin,
@@ -119,6 +120,8 @@ export function CheckedPhoto({
   discard,
 }: {
   shot: Capture
+  // What the owner wears in this kind of clothing.
+  size?: string
   saved: boolean
   inspect: () => void
   spin?: () => void
@@ -129,8 +132,9 @@ export function CheckedPhoto({
   const tiny = w < 380
   const shallow = h < 360 && w >= 545
   const p = shot.piece
-  const size = tiny ? 34 : 40
+  const button = tiny ? 34 : 40
   const tone = basicColors[p.color]
+  const ownSize = size && 'your size ' + size
   const thumb = (
     <View
       style={[
@@ -183,7 +187,10 @@ export function CheckedPhoto({
             />
           )}
           <T lines={1} size={tiny ? 12 : 13} color={muted} style={{ flexShrink: 1 }}>
-            {(w < 430 ? [p.style, p.category] : [p.color, p.style, p.category])
+            {(w < 430
+              ? [!ownSize && p.style, p.category, ownSize]
+              : [p.color, p.style, p.category, ownSize]
+            )
               .filter(Boolean)
               .join(' · ')}
           </T>
@@ -208,10 +215,10 @@ export function CheckedPhoto({
         {details}
       </Tap>
       {canCrop(shot) && (
-        <Round label="Crop store photo" size={size} glyph={16} icon={Crop} on={() => edit(true)} />
+        <Round label="Crop store photo" size={button} glyph={16} icon={Crop} on={() => edit(true)} />
       )}
-      <Round label="Edit detected details" size={size} glyph={16} icon={Pencil} on={() => edit()} />
-      <Round label="Discard check" size={size} glyph={17} icon={X} on={discard} />
+      <Round label="Edit detected details" size={button} glyph={16} icon={Pencil} on={() => edit()} />
+      <Round label="Discard check" size={button} glyph={17} icon={X} on={discard} />
     </View>
   )
 }

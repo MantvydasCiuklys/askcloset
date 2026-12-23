@@ -100,6 +100,8 @@ export type Data = {
   notes?: Record<string, string>
   ratings: Record<string, number>
   name: string
+  // The sizes the owner wears, to have at hand in a store.
+  sizes?: import('./sizes').Sizes
   preference: Style
   weather: Weather
   occasion: Occasion

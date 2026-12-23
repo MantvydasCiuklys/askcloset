@@ -1,0 +1,39 @@
+"""Keep your sizes in the profile and see them while checking an item."""
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+from planner_smoke import Visit, wardrobe
+
+
+def run(browser, size):
+    with Visit(browser, f'sizes-{size[0]}', size, wardrobe()) as v:
+        v.tap('Profile and preferences')
+        field = v.page.get_by_label('Bottoms', exact=True)
+        field.fill(' 28 ')
+        v.snapshot('profile')
+        v.tap('Close', 'Keep editing', 'Save preferences')
+        assert v.read()['sizes'] == {'Bottoms': '28'}
+
+        v.tap('Shopping', 'Describe an item')
+        v.page.get_by_label('Describe the item').fill('green midi skirt')
+        v.button('Check closet' if size[0] < 375 else 'Check my closet').click()
+        v.page.get_by_text('your size 28', exact=False).first.wait_for()
+        v.snapshot('check')
+
+        # An emptied field leaves nothing behind.
+        v.tap('Profile and preferences')
+        expect(field).to_have_value('28')
+        field.fill('')
+        v.tap('Save preferences')
+        assert 'sizes' not in v.read()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
+        try:
+            for size in [(320, 568), (390, 844), (1280, 820)]:
+                run(browser, size)
+        finally:
+            browser.close()

@@ -9,9 +9,12 @@ import { GuestImport } from './GuestImport'
 import { ChoiceField } from './ChoiceField'
 import { DeleteAccount } from './DeleteAccount'
 import { InstallApp } from './InstallApp'
+import { cleanSizes, sizeKinds } from './sizes'
 import { wardrobeTable } from './wardrobeExport'
 import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
 import { useUnsavedSheet } from './sheetDismiss'
+
+const hints = { Tops: 'M', Bottoms: '28', Shoes: '38' }
 
 type Props = {
   account: Account
@@ -49,11 +52,15 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
   }, [leaving])
   const [confirm, show] = useState(false)
   const [note, setNote] = useState('')
-  const dirty = name !== data.name || preference !== data.preference
+  const [sizes, setSizes] = useState(data.sizes ?? {})
+  const dirty =
+    name !== data.name ||
+    preference !== data.preference ||
+    sizeKinds.some((kind) => (sizes[kind] ?? '') !== (data.sizes?.[kind] ?? ''))
   const guard = useUnsavedSheet(dirty, 'your profile edits')
   const personal = data.items.filter(isPersonal).length
   const samples = data.items.length - personal
-  const submit = () => save({ ...data, name: name.trim(), preference })
+  const submit = () => save({ ...data, name: name.trim(), preference, sizes: cleanSizes(sizes) })
   return (
     <>
       {account.kind === 'member' && (
@@ -153,6 +160,30 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
             value={preference}
             onChange={choose}
           />
+        </View>
+      </View>
+      <View style={{ gap: 9 }}>
+        <View style={{ gap: 3 }}>
+          <T f="s" size={15}>
+            Your sizes
+          </T>
+          <T size={14} color={muted} style={{ lineHeight: 20 }}>
+            Shown when you check an item in a store.
+          </T>
+        </View>
+        <View style={[row, { gap: 10 }]}>
+          {sizeKinds.map((kind) => (
+            <View key={kind} style={{ flex: 1, minWidth: 0 }}>
+              <Field
+                label={kind}
+                value={sizes[kind] ?? ''}
+                on={(size) => setSizes({ ...sizes, [kind]: size })}
+                text={hints[kind]}
+                maxLength={12}
+                submit={submit}
+              />
+            </View>
+          ))}
         </View>
       </View>
       <View
