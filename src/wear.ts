@@ -86,6 +86,15 @@ export function updateWears(data: Data, entry: Wear, remove: boolean): Data {
   }
 }
 
+// How often this exact outfit has been worn, and when last.
+export function outfitWears(data: Data, look: Pick<Look, 'ids'>, today: string) {
+  const key = keyFor(look)
+  const days = new Set(
+    data.worn?.filter((entry) => entry.date <= today && keyFor(entry) === key).map((e) => e.date),
+  )
+  return { days: days.size, latest: [...days].sort().at(-1) }
+}
+
 // Shoes shared by two outfits on the same day count as one day of wear.
 // Use UTC calendar dates for gaps so daylight-saving changes don't affect them.
 export type WearStats = { days: number; latest: string; gap: number }

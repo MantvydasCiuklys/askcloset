@@ -8,6 +8,7 @@ import { Collage } from './Outfit'
 import { completeOutfit } from './outfitBase'
 import { dayLabel } from './planDates'
 import { isPersonal, keyFor, partOf, type Data, type Look, type Piece } from './stylist'
+import { outfitWears, wearDate } from './wear'
 import { WearAction } from './WearHistory'
 import {
   Action,
@@ -41,6 +42,22 @@ type Props = {
   save: (look: Look) => void
   plan: () => void
   confirm: (date: string, look: Look) => void
+}
+
+// Helps to avoid the same outfit twice in a row with the same people.
+function LastWorn({ data, look, today }: Pick<Props, 'data' | 'look' | 'today'>) {
+  const { days, latest } = outfitWears(data, look, today)
+  // A first wear today is already on the button below.
+  if (!latest || (days === 1 && latest === today)) return null
+  const { relative, calendar } = wearDate(latest, today)
+  const last = relative ? relative.toLowerCase() : 'on ' + calendar
+  return (
+    <T size={14} color={muted}>
+      {days === 1
+        ? 'Worn once, ' + last
+        : `Worn ${days === 2 ? 'twice' : days + ' times'}, last ${last}`}
+    </T>
+  )
 }
 
 export function LookDetails({
@@ -99,6 +116,7 @@ export function LookDetails({
           inset={compact ? 6 : 10}
         />
       </Collage>
+      <LastWorn data={data} look={look} today={today} />
       <View style={{ gap: compact ? 5 : 12 }}>
         {dirty.length > 0 && (
           <View accessibilityLiveRegion="polite">

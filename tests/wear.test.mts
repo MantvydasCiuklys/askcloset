@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
 import { freshData, makeLook, removePieces, type Data, type Wear } from '../src/stylist.ts'
 import {
+  outfitWears,
   compactWears,
   costPerWear,
   updateWears,
@@ -140,4 +141,18 @@ test('a wear takes the name of its outfit and keeps the occasion it was worn for
   const planned = { ...look, title: 'First day', named: true }
   assert.equal(wornLook({ ...data, saved: [saved], plan: { [day]: planned } }, worn), planned)
   assert.equal(wornLook({ ...data, plan: { [previous]: planned } }, worn).title, look.title)
+})
+
+test('an outfit counts the days it was worn whole, in any order of its pieces', () => {
+  const wears: Wear[] = [
+    { date: '2026-12-10', ids: ['a', 'b', 'c'], occasion: 'Work' },
+    { date: '2026-12-04', ids: ['c', 'b', 'a'], occasion: 'Everyday' },
+    { date: '2026-12-04', ids: ['a', 'b', 'c'], occasion: 'Work' },
+    { date: '2026-12-11', ids: ['a', 'b'], occasion: 'Work' },
+    { date: '2026-12-30', ids: ['a', 'b', 'c'], occasion: 'Work' },
+  ]
+  const data = { ...freshData(), worn: wears }
+  const look = { ids: ['b', 'a', 'c'] }
+  assert.deepEqual(outfitWears(data, look, '2026-12-18'), { days: 2, latest: '2026-12-10' })
+  assert.deepEqual(outfitWears(freshData(), look, '2026-12-18'), { days: 0, latest: undefined })
 })

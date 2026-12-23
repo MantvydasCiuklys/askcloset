@@ -13,6 +13,7 @@ def dirty(v):
 def run(browser, size):
     closet = wardrobe(change=True)
     closet['saved'] = [{'title': 'White and blue', 'ids': ['mine-tee', 'mine-jeans', 'mine-sneakers']}]
+    closet['worn'] = [{'date': '2026-12-08', 'occasion': 'Work', 'ids': closet['saved'][0]['ids']}]
     with Visit(browser, f'wash-{size[0]}', size, closet) as v:
         v.tap('Today')
         expect(v.button('Send to laundry')).to_have_count(0)
@@ -32,6 +33,7 @@ def run(browser, size):
         v.tap('Saved', 'White and blue')
         if v.button('I wore this today').count():
             v.tap('I wore this today', 'White and blue')
+        v.text('Worn twice, last today')
         v.snapshot('details')
         v.tap('Laundry', 'Select Blue jeans', 'Send 2 to laundry')
         assert sorted(dirty(v)) == ['mine-jeans', 'mine-tee']
