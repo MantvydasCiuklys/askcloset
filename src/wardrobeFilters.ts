@@ -1,3 +1,4 @@
+import { searchInEnglish } from './foreignWords.ts'
 import type { Category, Piece, Style } from './stylist.ts'
 import type { WearStats } from './wear.ts'
 
@@ -117,7 +118,7 @@ export function searchWardrobe(
   search: string,
   filters: WardrobeFilters,
   wears = noWears,
-) {
+): { visible: Piece[]; closeMatches: boolean } {
   const terms = words(
     search.replace(/\bin (?:the )?laundry\b/gi, 'laundry').replace(/\bready to wear\b/gi, 'clean'),
   )
@@ -143,6 +144,14 @@ export function searchWardrobe(
     return true
   }
   let visible = terms.length ? pool.filter((p) => matches(p, false)) : pool
+  if (!visible.length && terms.length) {
+    // The app names pieces in English, but people search in their own language too.
+    const english = searchInEnglish(search)
+    if (english && english !== search) {
+      const found = searchWardrobe(items, category, english, filters, wears)
+      if (found.visible.length) return found
+    }
+  }
   const fallback = !visible.length && terms.some((term) => term.length >= 5)
   if (fallback) visible = pool.filter((p) => matches(p, true))
   // The wardrobe is already newest first. Sort only the copy, preserving import order.

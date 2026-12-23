@@ -21,6 +21,13 @@ test('search combines words across name, color, material and style in any order'
   // The owner's own note counts as well.
   const noted = items.map((p) => (p.id === 'tee' ? { ...p, note: 'Arket, size M' } : p))
   assert.deepEqual(ids(browseWardrobe(noted, 'All', 'arket m', {})), ['tee'])
+  // Pieces have English names, but the words may be Lithuanian. The brand still counts.
+  assert.deepEqual(ids(browseWardrobe(noted, 'All', 'balti marškinėliai', {})), ['tee'])
+  assert.deepEqual(ids(browseWardrobe(noted, 'All', 'marškinėliai arket', {})), ['tee'])
+  assert.deepEqual(browseWardrobe(noted, 'All', 'marškinėliai zara', {}), [])
+  // A name in the owner's language is found as it is.
+  const named = items.map((p) => (p.id === 'tee' ? { ...p, name: 'Mano megztinis' } : p))
+  assert.deepEqual(ids(browseWardrobe(named, 'All', 'megztinis', {})), ['tee'])
 })
 
 test('filters combine with category and include only the selected laundry state', () => {

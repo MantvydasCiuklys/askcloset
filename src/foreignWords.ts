@@ -140,11 +140,21 @@ export const garmentsInEnglish = (text: string) => translate(text, garments).wor
 export const fabricsInEnglish = (text: string) => translate(text, fabrics).words.join(' ')
 export const shadesInEnglish = (text: string) => translate(text, shades).words.join(' ')
 
-// The whole phrase, but only if no word of it is left unexplained.
-export function inEnglish(text: string) {
+function parts(text: string) {
   const color = translate(text, shades)
   const fabric = translate(color.rest, fabrics)
   const garment = translate(fabric.rest, garments)
-  if (garment.rest || garment.words.length !== 1) return
-  return [...color.words, ...fabric.words, ...garment.words].join(' ')
+  return { words: [...color.words, ...fabric.words, ...garment.words], garment }
+}
+
+// The whole phrase, but only if no word of it is left unexplained.
+export function inEnglish(text: string) {
+  const { words, garment } = parts(text)
+  return garment.rest || garment.words.length !== 1 ? undefined : words.join(' ')
+}
+
+// For a search, where other words such as a brand still count.
+export function searchInEnglish(text: string) {
+  const { words, garment } = parts(text)
+  return words.length ? [...words, garment.rest].join(' ').trim() : undefined
 }
