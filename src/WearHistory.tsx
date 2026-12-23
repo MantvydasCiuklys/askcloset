@@ -423,7 +423,7 @@ export function WearHistory({ data, view, today, day, rest, select, remove, filt
                 {title}
               </T>
               {items.length > 1 && (
-                <T size={14} color={muted} lines={compact ? 2 : 1} style={{ lineHeight: 19 }}>
+                <T size={14} color={muted} lines={compact ? 3 : 1} style={{ lineHeight: 19 }}>
                   {names}
                 </T>
               )}

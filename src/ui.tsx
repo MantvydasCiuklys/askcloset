@@ -66,6 +66,7 @@ export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' }
 export const spread: ViewStyle = { ...row, justifyContent: 'space-between' }
 export const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' }
 export const font = { r: 'Regular', m: 'Medium', s: 'Semi', b: 'Bold', h: 'Editorial', i: 'Italic' }
+// A line never starts with the dot that separates two details.
 export function T({
   children,
   size = 15,
@@ -100,7 +101,7 @@ export function T({
         style,
       ]}
     >
-      {children}
+      {typeof children === 'string' ? children.replaceAll(' · ', '\u00a0· ') : children}
     </Text>
   )
 }

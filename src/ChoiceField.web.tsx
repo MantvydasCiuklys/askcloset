@@ -12,13 +12,14 @@ export function ChoiceField<V extends string>({
   icon: Icon,
   onChange,
   paired,
+  form,
 }: ChoiceFieldProps<V>) {
   // RN Web dismisses a sheet on document keyup. Escape in a picker can
   // start on an option (or inside the OS popup) and finish on the select.
   const escapeOnClosedField = useRef(false)
   return (
     <label className={paired ? 'choice paired' : 'choice'} style={{ fontFamily: font.m }}>
-      <span>{name}</span>
+      <span style={form ? { fontFamily: font.s, color: ink } : undefined}>{name}</span>
       <span className="choice-field">
         <Icon size={17} color={ink} strokeWidth={1.7} aria-hidden />
         <select

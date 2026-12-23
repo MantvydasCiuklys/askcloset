@@ -171,6 +171,7 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
         </View>
         <View style={sideBySide ? { flex: 1.04 } : row}>
           <ChoiceField
+            form
             name="Preferred style"
             icon={Shirt}
             list={styles}
@@ -216,7 +217,7 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
         <T size={14} color={unclear ? '#904530' : muted} style={{ lineHeight: 20 }}>
           {unclear
             ? 'Enter an amount like 150 or 150.50, or leave it blank.'
-            : 'See what a price would leave when you check an item.'}
+            : 'See what is left of it while you shop.'}
         </T>
       </View>
       <View

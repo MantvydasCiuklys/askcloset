@@ -11,6 +11,8 @@ export type ChoiceFieldProps<V extends string> = {
   onChange: (value: V) => void
   icon: LucideIcon
   paired?: boolean
+  // Between text fields, the name looks like theirs.
+  form?: boolean
 }
 
 // Let each operating system handle selection, dismissal and announcements.
@@ -21,6 +23,7 @@ export function ChoiceField<V extends string>({
   icon: Icon,
   onChange,
   paired,
+  form,
 }: ChoiceFieldProps<V>) {
   const { width, fontScale } = useWindowDimensions()
   const showIcon = Platform.OS === 'ios' && (!paired || width >= 400)
@@ -47,7 +50,7 @@ export function ChoiceField<V extends string>({
         paired && { flexBasis: (showIcon ? 72 : 62) + 85 * fontScale, flexShrink: 1 },
       ]}
     >
-      <T size={14} f="m" color={muted}>
+      <T size={14} f={form ? 's' : 'm'} color={form ? ink : muted}>
         {name}
       </T>
       <View style={{ borderColor: '#dbd8df', borderWidth: 1, borderRadius: 13, minHeight: 48 }}>
