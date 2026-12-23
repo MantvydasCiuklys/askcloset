@@ -39,6 +39,11 @@ export function PhotoPair({ a, b, sample }: { a: Piece; b: Piece; sample: boolea
               .filter(Boolean)
               .join(' · ')}
           </T>
+          {!!p.note && (
+            <T size={14} style={{ lineHeight: 19 }}>
+              {p.note}
+            </T>
+          )}
         </View>
       ))}
     </View>

@@ -34,6 +34,22 @@ def run(browser, size):
         v.tap('Save preferences')
         assert 'sizes' not in v.read()
 
+    # A note on a similar piece at home helps to choose in the shop.
+    closet = wardrobe()
+    closet['items'][1]['note'] = 'Size 29, runs small'
+    with Visit(browser, f'size-note-{size[0]}', size, closet) as v:
+        v.tap('Shopping', 'Describe an item')
+        v.page.get_by_label('Describe the item').fill('black jeans')
+        v.button('Check closet' if size[0] < 375 else 'Check my closet').click()
+        similar = v.button('Compare with Blue jeans')
+        expect(similar).to_contain_text('Size 29, runs small')
+        similar.scroll_into_view_if_needed()
+        v.snapshot('similar')
+        similar.click()
+        v.text('Size 29, runs small')
+        v.snapshot('pair')
+        v.tap('Close')
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

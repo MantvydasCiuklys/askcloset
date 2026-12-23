@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { ArrowRight, ChevronRight } from 'lucide-react-native'
+import { ArrowRight, ChevronRight, StickyNote } from 'lucide-react-native'
 import type { Piece, Category } from './stylist'
 import { matchLabels, type LabeledMatch, type Match } from './matchLabels'
 import { Photo, T, Tap, ink, muted, accent, line, tile, lilac, center, row, spread } from './ui'
@@ -50,11 +50,14 @@ function MatchRow({
   match,
   onSelect,
   preview,
+  noted,
   arrow = true,
 }: {
   match: LabeledMatch
   onSelect: (piece: Piece) => void
   preview?: 'small' | 'wide'
+  // The size or fit of a piece someone already owns helps them pick one in the shop.
+  noted?: boolean
   arrow?: boolean
 }) {
   const { piece, reason, details, label } = match
@@ -87,18 +90,34 @@ function MatchRow({
           {reason}
           {!details && piece.laundry ? ' · In laundry' : ''}
         </T>
+        {noted && !!piece.note && (
+          <View style={[row, { gap: 5 }]}>
+            <StickyNote size={13} color={accent} />
+            <T size={13} lines={1} style={{ flexShrink: 1 }}>
+              {piece.note}
+            </T>
+          </View>
+        )}
       </View>
       {arrow && <ChevronRight size={17} color={preview ? muted : ink} />}
     </Tap>
   )
 }
 
-export function MatchList({ list, onSelect }: { list: Match[]; onSelect: (piece: Piece) => void }) {
+export function MatchList({
+  list,
+  noted,
+  onSelect,
+}: {
+  list: Match[]
+  noted?: boolean
+  onSelect: (piece: Piece) => void
+}) {
   const matches = useMemo(() => matchLabels(list), [list])
   return (
     <>
       {matches.map((match) => (
-        <MatchRow key={match.piece.id} match={match} onSelect={onSelect} />
+        <MatchRow key={match.piece.id} match={match} noted={noted} onSelect={onSelect} />
       ))}
     </>
   )
@@ -185,6 +204,7 @@ export function ShoppingMatches({ similar, pairs, category, canCompare, demo, de
               <MatchRow
                 key={match.piece.id}
                 match={match}
+                noted
                 preview={small ? 'small' : 'wide'}
                 arrow={small || similar.length === 1}
                 onSelect={(p) => detail(p, 'compare')}

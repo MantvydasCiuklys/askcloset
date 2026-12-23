@@ -180,6 +180,7 @@ export function ShoppingPanels(props: Props) {
         <Sheet title={panel === 'pairs' ? 'Pairs well with' : 'Similar pieces'} close={close}>
           <MatchList
             list={panel === 'similar' ? similar : pairs}
+            noted={panel === 'similar'}
             onSelect={(p) => detail(p, panel === 'pairs' ? 'match' : 'compare')}
           />
         </Sheet>
