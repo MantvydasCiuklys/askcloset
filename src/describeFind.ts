@@ -152,6 +152,7 @@ export function describeFind(text: string, category?: Category) {
     .toLowerCase()
     .replace(/[-‐‑–—\s]+/g, ' ')
     .replace(/’/g, "'")
+    .replace(/\bjean (?=(jacket|shirt|skirt|dress|vest)s?\b)/g, 'denim ')
   // "Sneakers with a green heel" are sneakers. A detail names the piece only if nothing else does.
   const named = words.replace(brands, ' ')
   const { basic, approximate, kind } = findShape(named.split(' with ')[0], category) ??

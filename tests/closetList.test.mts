@@ -300,3 +300,8 @@ test('denim without a color is suggested in blue until another color is picked',
   const [gray] = closetList('jeans', [], { [jeans.key]: { color: 'Gray' } }).rows
   assert.deepEqual([gray.piece?.name, gray.status], ['Gray jeans', 'ready'])
 })
+
+test('a jean jacket and a golfas are single pieces', () => {
+  const names = closetList('black jean jacket, golfas juodas, blue jean').rows.map((r) => r.piece?.name)
+  assert.deepEqual(names, ['Black denim jacket', 'Black turtleneck', 'Blue jeans'])
+})

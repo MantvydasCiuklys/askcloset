@@ -126,6 +126,7 @@ function suggest(source: string): Suggestion {
     .replace(/[-‐‑–—\s]+/g, ' ')
     .trim()
     .replace(/[.!]+$/, '')
+    .replace(/\bjean (?=(jacket|shirt|skirt|dress|vest)s?\b)/g, 'denim ')
   const count = text.match(quantity)
   if (count) {
     if (!['1', 'one'].includes(count[1] ?? count[2] ?? count[3])) reasons.push('quantity')

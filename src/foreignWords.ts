@@ -10,6 +10,7 @@ const garments: [string, RegExp][] = [
   ['blouse', /\b(palaidin\w*|\w*blusen?|blusas?|chemisiers?|camicett\w*|bluzk\w*)\b/],
   ['cardigan', /\b(kardigan\w*|\w*strickjacken?|suseg\w* megztin\w*|rebecas?)\b/],
   ['hoodie', /\b(dzemper\w*|kapuzenpullover|sudaderas?|felp[ae]|bluz[ay])\b/],
+  ['turtleneck', /\b(golf(?:as|ai|iuk\w*)|rollkragen\w*|dolcevita|cuello alto)\b/],
   ['sweater', /\b(megztin\w*|\w*pullis?|strick\w*pullover|maglion\w*|maglia|sueters?|swetr?\w*)\b/],
   // These words also mean something else in English. Ask before using them.
   ['maybe hoodie', /\bpull\b/],
