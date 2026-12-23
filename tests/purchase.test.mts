@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { closetList } from '../src/closetList.ts'
 import assert from 'node:assert/strict'
 import { freshData, type Piece } from '../src/stylist.ts'
 import { examples, checkPurchase } from '../src/purchase.ts'
@@ -71,4 +72,14 @@ test('only the selected wardrobe is considered, even if it is small or empty', (
   )
   const empty = checkPurchase(examples[0], data, [])
   assert.deepEqual([empty.similar, empty.pairs, empty.ideas], [[], [], []])
+})
+
+test('a hoodie is shown with flat shoes before heels', () => {
+  const own = closetList('black trousers, black heels, brown loafers').rows.map((r, i) => ({
+    ...r.piece!,
+    id: 'own-' + i,
+  }))
+  const hoodie = { ...closetList('black hoodie').rows[0].piece!, id: 'store' }
+  const [first] = checkPurchase(hoodie, freshData(), own).ideas
+  assert.ok(first.items.some((p) => p.name === 'Brown loafers'))
 })

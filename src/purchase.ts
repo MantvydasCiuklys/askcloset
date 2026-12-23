@@ -304,6 +304,11 @@ const tone = (p: Piece) => quiet.test(shade(p.color)) || easyDenim(p)
 const formal = (p: Piece) =>
   p.style === 'Elegant' || /heels|silk|satin|blazer/i.test(p.name + ' ' + knownFabric(p))
 const athletic = (p: Piece) => /sweatpants|leggings|track pants|gym|running shorts|joggers/i.test(p.name)
+// People do wear a hoodie with heels, but it is not the first outfit to suggest.
+const relaxed = (a: Piece, b: Piece) => {
+  const cozy = (p: Piece) => /hoodie|sweatshirt/i.test(p.name)
+  return (cozy(a) && formal(b)) || (cozy(b) && formal(a))
+}
 const loud = /^(red|pink|purple|yellow|orange|green|lavender|mint|fuchsia|coral)$/i
 function clash(a: Piece, b: Piece) {
   if ((formal(a) && athletic(b)) || (formal(b) && athletic(a))) return true
@@ -398,7 +403,8 @@ function match(candidate: Piece, piece: Piece, preference: number, weather: Weat
     (neutral ? 2 : 0) +
     (tonal ? 1.5 : 0) +
     (shared ? 1.5 : 0) +
-    preference +
+    preference -
+    (relaxed(candidate, piece) ? 4 : 0) +
     weatherFit(piece, weather, 'Everyday') * 9
   return [{ piece, score, reason }]
 }
