@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { Archive, Trash2 } from 'lucide-react-native'
 import { Clothes } from './Collection'
@@ -6,6 +6,7 @@ import { GuestImport } from './GuestImport'
 import type { ItemActions } from './itemActions'
 import { PutAwaySheet } from './PutAway'
 import { RemovePiecesSheet } from './RemovePieces'
+import { forSeason } from './seasonalClothes'
 import type { Data, Piece } from './stylist'
 import { T, Tap, center, ink, muted, paper, row, tile } from './ui'
 import type { PageState } from './usePageState'
@@ -14,6 +15,7 @@ import { WardrobeStart } from './WardrobeStart'
 
 type Props = {
   data: Data
+  today: string
   personal: Piece[]
   samples: Piece[]
   guest: boolean
@@ -29,11 +31,17 @@ type Props = {
 const tool: ViewStyle = { ...row, minHeight: 44, gap: 7, paddingHorizontal: 12 }
 
 export function WardrobePage(props: Props) {
-  const { data, personal, samples, guest, member, small, page, inspect, showOutfits, items } = props
+  const { data, today, personal, samples, guest, member, small, page, inspect, showOutfits, items } =
+    props
   const { browseSamples, setBrowseSamples, open, add } = page
   const [clearing, clear] = useState(false)
   const [storing, store] = useState(false)
   const viewingSamples = !!samples.length && (browseSamples || !personal.length)
+  const unseasonal = useMemo(
+    () => forSeason(personal, false, data, today).length,
+    [personal, data, today],
+  )
+  const putAway = 'Put clothes away' + (unseasonal ? ' · ' + unseasonal + ' out of season' : '')
   const collection = viewingSamples ? samples : personal
   return (
     <View style={{ gap: 17 }}>
@@ -99,10 +107,10 @@ export function WardrobePage(props: Props) {
       )}
       {!viewingSamples && personal.length > 3 && (
         <View style={[row, center, { flexWrap: 'wrap', columnGap: 10 }]}>
-          <Tap label="Put clothes away" on={() => store(true)} style={tool}>
+          <Tap label={putAway} on={() => store(true)} style={tool}>
             <Archive size={16} color={muted} />
             <T f="m" size={14} color={muted}>
-              Put clothes away
+              {putAway}
             </T>
           </Tap>
           <Tap label="Remove several pieces" on={() => clear(true)} style={tool}>
@@ -113,7 +121,15 @@ export function WardrobePage(props: Props) {
           </Tap>
         </View>
       )}
-      {storing && <PutAwaySheet items={personal} apply={items.putAway} close={() => store(false)} />}
+      {storing && (
+        <PutAwaySheet
+          items={personal}
+          data={data}
+          today={today}
+          apply={items.putAway}
+          close={() => store(false)}
+        />
+      )}
       {clearing && (
         <RemovePiecesSheet
           data={data}

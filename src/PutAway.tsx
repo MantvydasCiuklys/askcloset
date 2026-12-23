@@ -1,28 +1,54 @@
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Archive, ArchiveRestore } from 'lucide-react-native'
-import type { Piece } from './stylist'
-import { Action, Sheet, SheetFooter, T, Tap, accent, center, ink, muted, row, spread, tile } from './ui'
+import { forSeason } from './seasonalClothes'
+import type { Data, Piece } from './stylist'
+import {
+  Action,
+  Sheet,
+  SheetFooter,
+  T,
+  Tap,
+  accent,
+  center,
+  ink,
+  lilac,
+  muted,
+  row,
+  spread,
+  tile,
+} from './ui'
 import { searchWardrobe } from './wardrobeFilters'
 import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 
 type Props = {
   items: Piece[]
+  data: Data
+  today: string
   apply: (ids: string[], stored: boolean) => void
   close: () => void
 }
 
 // Winter coats in July. The pieces stay in the wardrobe but not in new outfits.
-export function PutAwaySheet({ items, apply, close }: Props) {
+export function PutAwaySheet({ items, data, today, apply, close }: Props) {
   const { width } = useWindowDimensions()
   const [returning, setReturning] = useState(false)
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState(() => new Set<string>())
   const away = items.filter((p) => p.stored).length
-  const pool = useMemo(() => items.filter((p) => !!p.stored === returning), [items, returning])
+  const seasonal = useMemo(
+    () => forSeason(items, returning, data, today),
+    [items, returning, data, today],
+  )
+  // The suggested pieces come first, so they are easy to look over.
+  const pool = useMemo(
+    () => [...new Set([...seasonal, ...items.filter((p) => !!p.stored === returning)])],
+    [items, returning, seasonal],
+  )
   const { visible, closeMatches } = useMemo(() => searchWardrobe(pool, 'All', query, {}), [pool, query])
   const ids = pool.filter((p) => selection.has(p.id)).map((p) => p.id)
   const count = ids.length
+  const suggested = seasonal.filter((p) => !selection.has(p.id))
   function toggle({ id }: Piece) {
     const next = new Set(selection)
     if (!next.delete(id)) next.add(id)
@@ -62,6 +88,28 @@ export function PutAwaySheet({ items, apply, close }: Props) {
           ? 'Select pieces to use in new outfits again.'
           : 'Select what is out of season. New outfits leave it out, and your saved outfits and plans stay.'}
       </T>
+      {!!suggested.length && !query && (
+        <Tap
+          label={
+            (returning ? 'Select what suits the season, ' : 'Select what is out of season, ') +
+            suggested.length
+          }
+          on={() => setSelection(new Set([...selection, ...suggested.map((p) => p.id)]))}
+          style={[
+            spread,
+            { gap: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: lilac },
+          ]}
+        >
+          <T f="s" size={14} style={{ flex: 1 }}>
+            {returning
+              ? suggested.length + (suggested.length === 1 ? ' suits' : ' suit') + ' the season'
+              : suggested.length + (suggested.length === 1 ? ' looks' : ' look') + ' out of season'}
+          </T>
+          <T f="s" size={14} color={accent}>
+            {suggested.length === 1 ? 'Select' : 'Select all'}
+          </T>
+        </Tap>
+      )}
       {pool.length > 9 && (
         <View style={row}>
           <WardrobeSearch label="Find a piece" query={query} change={setQuery} />

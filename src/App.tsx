@@ -309,6 +309,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           {tab === 'Wardrobe' && (
             <WardrobePage
               data={data}
+              today={day}
               personal={personal}
               samples={samples}
               guest={guest}

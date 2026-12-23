@@ -51,6 +51,19 @@ def run(browser, size):
         expect(v.button('White T-shirt')).to_be_visible()
 
 
+    # Summer clothes are suggested in December, and nothing else is.
+    closet['saved'] = []
+    for index, name in [(0, 'Linen T-shirt'), (2, 'Brown sandals')]:
+        closet['items'][index].update(name=name, material='Linen' if index == 0 else '')
+    with Visit(browser, f'put-away-season-{size[0]}', size, closet) as v:
+        v.tap('Wardrobe', 'Put clothes away · 2 out of season')
+        v.snapshot('suggested')
+        v.tap('Select what is out of season, 2')
+        v.tap('Put away 2')
+        assert away(v) == sorted(closet['items'][i]['id'] for i in (0, 2))
+        expect(v.button('Put clothes away')).to_be_visible()
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))
