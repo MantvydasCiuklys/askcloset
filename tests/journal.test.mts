@@ -8,6 +8,7 @@ import {
   spending,
   sharedProductLink,
   upsertEntry,
+  wishlistText,
   type ShoppingEntry,
 } from '../src/journal.ts'
 import { examples } from '../src/purchase.ts'
@@ -100,4 +101,18 @@ test('large totals are grouped by thousands', () => {
     '€1,000.00',
     '€1,234,567.89',
   ])
+})
+
+test('a shared wishlist lists prices and store links where they are known', () => {
+  const entry = (name: string, more: object) => ({
+    piece: { ...examples[0], name },
+    status: 'wish' as const,
+    date: 1,
+    ...more,
+  })
+  const text = wishlistText([
+    entry('Green skirt', { priceCents: 6000, url: 'https://shop.example/skirt' }),
+    entry('Black bag', { url: 'not a link' }),
+  ])
+  assert.equal(text, 'My wishlist\n• Green skirt · €60.00\n  https://shop.example/skirt\n• Black bag')
 })

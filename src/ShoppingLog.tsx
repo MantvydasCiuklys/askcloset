@@ -7,6 +7,7 @@ import {
   Columns2,
   ExternalLink,
   History,
+  Share2,
   Shirt,
   ShoppingBag,
   Sparkles,
@@ -46,9 +47,11 @@ import {
   savings,
   spending,
   upsertEntry,
+  wishlistText,
   type ShoppingEntry,
 } from './journal'
 import { WishlistComparison } from './WishlistComparison'
+import { shareText } from './shareText'
 import { saveScan } from './scanService'
 import { saveProblem } from './service'
 
@@ -272,6 +275,25 @@ export function RecordSheet({
   )
 }
 
+function ShareWishlist({ entries }: { entries: ShoppingEntry[] }) {
+  const [result, tell] = useState('')
+  async function share() {
+    const outcome = await shareText(wishlistText(entries))
+    tell(outcome === 'copied' ? 'Copied' : outcome === 'failed' ? 'Couldn’t share' : '')
+    setTimeout(() => tell(''), 4000)
+  }
+  return (
+    <Tap label="Share wishlist" on={share} style={[row, { gap: 6, minHeight: 40 }]}>
+      <Share2 size={16} color={accent} />
+      <View accessibilityLiveRegion="polite">
+        <T f="s" size={14} color={accent}>
+          {result || 'Share'}
+        </T>
+      </View>
+    </Tap>
+  )
+}
+
 type JournalProps = {
   data: Data
   entries: ShoppingEntry[]
@@ -353,7 +375,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
             </Tap>
           )}
         </View>
-        {(!!wanted || (!wish && (total.count > 0 || spent > 0))) && (
+        {(wish ? shown.length > 0 : total.count > 0 || spent > 0) && (
           <View style={[row, { gap: 8, flexWrap: 'wrap', flexShrink: 1 }]}>
             {!!wanted && (
               <Total
@@ -363,6 +385,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
                 }
               />
             )}
+            {wish && <ShareWishlist entries={shown} />}
             {!wish && spent > 0 && <Total cents={spent} label="spent this month" />}
             {!wish && total.count > 0 && (
               <Total
@@ -401,7 +424,7 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem }: Jo
                 spread,
                 {
                   gap: 8,
-                  width: width < 830 ? '100%' : '48.8%',
+                  width: width < 830 ? '100%' : width < 1100 ? '48.8%' : '49.3%',
                   padding: 14,
                   borderWidth: 1,
                   borderColor: line,

@@ -41,6 +41,15 @@ def run(browser, size):
         v.text('on your wishlist')
         expect(v.page.get_by_text('in 5 skipped items')).to_have_count(0)
         expect(v.button('Skipped')).to_have_count(0)
+        v.page.evaluate("""() => {
+            const keep = async (text) => { window.sharedText = text.text ?? text }
+            Object.defineProperty(navigator, 'share', { value: keep, configurable: true })
+            Object.defineProperty(navigator, 'clipboard', { value: { writeText: keep } })
+        }""")
+        v.tap('Share wishlist')
+        v.page.wait_for_function('window.sharedText')
+        lines = v.page.evaluate('window.sharedText').split('\n')
+        assert lines[:2] == ['My wishlist', '• Wish find 2 · €450.00'] and len(lines) == 6, lines
 
         v.tap('History', 'View Bought find 3')
         v.button('Edit purchase').wait_for()

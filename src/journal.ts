@@ -222,3 +222,16 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
     reason: 'Look at the outfits and choose the one you would actually wear more often.',
   }
 }
+
+// A wishlist someone else can shop from, with prices and store links where they are known.
+export function wishlistText(entries: ShoppingEntry[]) {
+  return [
+    'My wishlist',
+    ...entries.map(({ piece, priceCents, url }) =>
+      [
+        '• ' + piece.name + (priceCents ? ' · ' + euro(priceCents) : ''),
+        ...(url && productLink(url) ? ['  ' + productLink(url)] : []),
+      ].join('\n'),
+    ),
+  ].join('\n')
+}

@@ -311,7 +311,7 @@ export function TodayHeader({
             {greeting}
             {data.name ? ', ' + data.name : ''}
           </T>
-          <Stars size={compact ? 23 : 39} />
+          {(!compact || available >= 360) && <Stars size={compact ? 23 : 39} />}
         </View>
         <View style={[row, { gap: short ? 10 : 18 }]}>
           <WeatherTrigger
