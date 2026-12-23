@@ -1,5 +1,5 @@
 import { completeOutfit } from './outfitBase.ts'
-import type { Data, Look, Piece, Wear } from './stylist.ts'
+import { keyFor, makeLook, partOf, type Data, type Look, type Piece, type Wear } from './stylist.ts'
 
 export function wearKey(w: Wear) {
   return w.date + ':' + JSON.stringify([...new Set(w.ids)].sort())
@@ -7,6 +7,18 @@ export function wearKey(w: Wear) {
 
 export function wearOf(look: Look, date: string): Wear {
   return { date, ids: [...new Set(look.ids)], occasion: look.occasion }
+}
+
+// A wear only stores its pieces. The name comes from that day's plan or from
+// the saved outfit, so an outfit reads the same wherever it appears.
+export function wornLook(data: Data, entry: Wear): Look {
+  const key = keyFor(entry)
+  const same = [data.plan[entry.date], ...data.saved].filter((l) => l && keyFor(l) === key)
+  const exact = same.find((l) => l.occasion === entry.occasion)
+  if (exact) return exact
+  const look = makeLook(partOf(data.items, entry), entry.occasion)
+  const named = same.find((l) => l.named)
+  return named ? { ...look, title: named.title, named: true } : look
 }
 
 // Two looks can become the same wear when a garment is removed. Keep the

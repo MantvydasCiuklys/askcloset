@@ -15,7 +15,7 @@ def day(v, name):
 def run(browser, size):
     closet = wardrobe(change=True)
     closet['worn'] = [{'date': '2026-12-16', 'ids': ids, 'occasion': 'Work'}]
-    closet['saved'] = [{'title': 'White and blue', 'ids': ids}]
+    closet['saved'] = [{'title': 'White and blue', 'named': True, 'ids': ids}]
     with Visit(browser, f'past-day-{size[0]}', size, closet) as v:
         v.tap('Planner')
         day(v, 'Wednesday, December 16')

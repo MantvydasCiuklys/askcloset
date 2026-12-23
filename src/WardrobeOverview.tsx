@@ -17,8 +17,6 @@ type Props = {
   select: (item: Piece) => void
 }
 
-const shown = 8
-
 function Fact({ value, label }: { value: string; label: string }) {
   return (
     <View style={{ flex: 1, padding: 14, borderRadius: 16, backgroundColor: lilac, gap: 3 }}>
@@ -46,6 +44,8 @@ export function WardrobeOverviewSheet({ data, items, close, category, color, sel
     () => wardrobeOverview(data, items, today),
     [data, items, today],
   )
+  // Hiding one or two colors would take as much room as showing them.
+  const shown = colors.length > 10 ? 8 : 10
   const most = kinds[0]?.count ?? 1
   return (
     <Sheet title="Your wardrobe" close={close}>

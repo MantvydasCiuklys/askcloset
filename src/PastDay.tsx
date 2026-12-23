@@ -3,9 +3,9 @@ import { View } from 'react-native'
 import { ChevronRight, Shirt } from 'lucide-react-native'
 import { BuildOutfit } from './BuildOutfit'
 import { Collage } from './Outfit'
-import { keyFor, makeLook, partOf, type Data, type Look } from './stylist'
+import { keyFor, partOf, type Data, type Look } from './stylist'
 import { Action, T, Tap, accent, center, lilac, muted, row, tile } from './ui'
-import { compactWears, wearStatus } from './wear'
+import { compactWears, wearStatus, wornLook } from './wear'
 
 type Props = {
   data: Data
@@ -27,8 +27,7 @@ export function PastDay({ data, date, view, log }: Props) {
     <>
       {entries.map((entry, i) => {
         const pieces = partOf(data.items, entry)
-        const own = data.saved.find((s) => keyFor(s) === keyFor(entry))
-        const look = own ?? makeLook(pieces, entry.occasion)
+        const look = wornLook(data, entry)
         const partial = wearStatus(pieces) === 'partial'
         const title = pieces.length === 1 ? pieces[0].name : look.title
         return (

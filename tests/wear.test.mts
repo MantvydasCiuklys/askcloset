@@ -12,6 +12,7 @@ import {
   wearOf,
   wearStats,
   wearStatus,
+  wornLook,
 } from '../src/wear.ts'
 
 const tee = basicPiece('tee', 'White', 'tee1')
@@ -127,4 +128,16 @@ test('wear cost uses paid cents per unique day, without inventing unknown prices
   const items = data.items.map((p) => (p.id === shoes.id ? { ...p, paidCents: 3000 } : p))
   assert.equal(costPerWear({ ...data, items }, shoes.id, days), 1500)
   assert.equal(costPerWear({ ...paid, items }, shoes.id, days), 951)
+})
+
+test('a wear takes the name of its outfit and keeps the occasion it was worn for', () => {
+  const saved = { ...look, title: 'Friday uniform', named: true }
+  assert.equal(wornLook(data, worn).title, look.title)
+  assert.equal(wornLook({ ...data, saved: [saved] }, worn), saved)
+  const work = wornLook({ ...data, saved: [saved] }, { ...worn, occasion: 'Work' })
+  assert.equal(work.title, 'Friday uniform')
+  assert.equal(work.occasion, 'Work')
+  const planned = { ...look, title: 'First day', named: true }
+  assert.equal(wornLook({ ...data, saved: [saved], plan: { [day]: planned } }, worn), planned)
+  assert.equal(wornLook({ ...data, plan: { [previous]: planned } }, worn).title, look.title)
 })

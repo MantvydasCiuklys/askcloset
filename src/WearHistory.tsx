@@ -6,6 +6,7 @@ import {
   wearKey,
   wearStats,
   wearOf,
+  wornLook,
   wasWorn,
   wearStatus,
   wearDate,
@@ -13,16 +14,7 @@ import {
   firstWear,
 } from './wear'
 import { coversResting, isResting, restingDays } from './wardrobeFilters'
-import {
-  localDate,
-  makeLook,
-  partOf,
-  isPersonal,
-  type Data,
-  type Look,
-  type Piece,
-  type Wear,
-} from './stylist'
+import { localDate, partOf, isPersonal, type Data, type Look, type Piece, type Wear } from './stylist'
 import { Calendar } from './Calendar'
 import { euro } from './journal'
 import { dayLabel } from './planDates'
@@ -368,14 +360,10 @@ export function WearHistory({ data, view, today, rest, select, remove, filter, c
   const pieces = (entry: Wear) => entry.ids.flatMap((id) => byId.get(id) ?? [])
   function renderRow(entry: Wear, i: number) {
     const start = entries[i - 1]?.date !== entry.date
-    const planned = data.plan[entry.date]
     const items = pieces(entry)
     const key = wearKey(entry)
     const status = wearStatus(items)
-    const look =
-      planned && planned.occasion === entry.occasion && wearKey({ ...planned, date: entry.date }) === key
-        ? planned
-        : makeLook(items, entry.occasion)
+    const look = wornLook(data, entry)
     const title = items.length === 1 ? items[0].name : look.title
     const { relative, calendar } = wearDate(entry.date, now)
     const date = relative ?? calendar
