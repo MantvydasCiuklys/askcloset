@@ -33,6 +33,7 @@ export type Capture = {
     Pick<
       Piece,
       | 'name'
+      | 'paidCents'
       | 'category'
       | 'color'
       | 'style'

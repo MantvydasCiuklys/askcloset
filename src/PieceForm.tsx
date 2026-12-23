@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { View } from 'react-native'
 import { Camera, Check } from 'lucide-react-native'
 import { detectedLabels } from './basicPhotos'
@@ -7,6 +7,7 @@ import { togglePhoto } from './batchDuplicates'
 import { canCrop, type Capture } from './capture'
 import { describeFind } from './describeFind.ts'
 import { CategoryChoice, LabelChoices, PhotoDetails, References } from './PhotoDetails'
+import { euroCents } from './journal'
 import type { photoEdits } from './photoEdits'
 import { PhotoQualityHint } from './PhotoQualityHint'
 import { PhotoIssue, PhotoTools } from './PhotoTools'
@@ -120,6 +121,36 @@ function PieceFooter({ label, narrow, disabled, cropped, save, skip, another }: 
   )
 }
 
+type PriceProps = { cents?: number; update: Update; warn: (unclear: boolean) => void; unclear: boolean }
+
+function PriceField({ cents, update, warn, unclear }: PriceProps) {
+  const [price, set] = useState(cents === undefined ? '' : (cents / 100).toFixed(2))
+  return (
+    <View style={{ gap: 6 }}>
+      <Field
+        label="Price paid (€), optional"
+        value={price}
+        numeric
+        text="79.00"
+        maxLength={12}
+        on={(next) => {
+          set(next)
+          const paidCents = euroCents(next)
+          update({ paidCents })
+          warn(!!next.trim() && paidCents === undefined)
+        }}
+      />
+      {unclear && (
+        <View accessibilityLiveRegion="polite">
+          <T size={14} color="#904530">
+            Enter a price like 79 or 79.95, or leave it blank.
+          </T>
+        </View>
+      )}
+    </View>
+  )
+}
+
 type Props = {
   draft: Piece
   form: PieceDraft
@@ -142,6 +173,7 @@ export function PieceForm(props: Props) {
   const { draft, form, photos, edits, item, check, replace, multiple, width, height } = props
   const { editing, quickReview, source, undo, clean, uncut, needsCutout, updateDetails } = form
   const { batch, entry, pending } = photos
+  const [unclear, warnPrice] = useState(false)
   const offerChoice = entry && (quickReview || entry.review || !entry.included)
   const upright = source?.upright
   const detected =
@@ -239,6 +271,16 @@ export function PieceForm(props: Props) {
       <CategoryChoice active={draft.category} on={changeCategory} />
       {draft.template && <References draft={draft} update={updateDetails} />}
       <PhotoDetails key={editing} draft={draft} update={updateDetails} />
+      {/* Owned pieces keep their price on their own page, or on the purchase. */}
+      {!check && !item && !replace && (
+        <PriceField
+          key={'price' + editing}
+          cents={draft.paidCents}
+          update={updateDetails}
+          unclear={unclear}
+          warn={warnPrice}
+        />
+      )}
       {!check && (
         <Field
           label="Size or note"
@@ -261,7 +303,7 @@ export function PieceForm(props: Props) {
                   : 'Add to wardrobe'
         }
         narrow={width < 380}
-        disabled={!draft.name.trim() || needsCutout}
+        disabled={!draft.name.trim() || needsCutout || unclear}
         cropped={!!entry?.capture?.crop}
         save={props.save}
         skip={

@@ -65,7 +65,13 @@ def run(browser, width):
         tap('Toggle background')
         tap('Toggle background')
         page.get_by_label('Name',exact=True).fill('My blue shirt')
+        # A price can be given right away, but never by accident.
+        price = page.get_by_label('Price paid (€), optional')
+        price.fill('about 40')
+        expect(button('Add to wardrobe')).to_be_disabled()
+        price.fill('39,95')
         tap('Add to wardrobe')
+        expect(button('Price paid')).to_contain_text('€39.95')
         tap('Style this item')
         tap('Wardrobe')
         page.get_by_label('Search wardrobe').fill('My blue')
