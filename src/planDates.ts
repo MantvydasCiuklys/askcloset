@@ -13,6 +13,14 @@ export const dayLabel = (date: string) => weekday(date) + ', ' + shortDate(date)
 export const daysFrom = (start: string, count: number) =>
   Array.from({ length: count }, (_, i) => offset(start, i))
 
+// Every day from today on that has an outfit or a note, soonest first.
+export function upcoming({ plan, notes }: Pick<Data, 'plan' | 'notes'>, today: string) {
+  return [...new Set([...Object.keys(plan), ...Object.keys(notes ?? {})])]
+    .filter((date) => date >= today)
+    .sort()
+    .map((date) => ({ date, look: plan[date] as Look | undefined, note: notes?.[date] }))
+}
+
 // An explicit target from Planner always wins. Scheduling the same outfit again
 // should offer the next open day, even if the original plan was in the past.
 export function initialPlanDate(plan: Data['plan'], look: Look, today: string, another?: string) {

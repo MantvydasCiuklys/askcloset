@@ -27,6 +27,7 @@ import { PackingExtras } from './PackingExtras'
 import { PastDay } from './PastDay'
 import { shareText } from './shareText'
 import { Calendar, dayMark } from './Calendar'
+import { ComingUp } from './ComingUp'
 import { DayNote } from './DayNote'
 import { Collage } from './Outfit'
 import { PlanOutfit } from './PlanOutfit'
@@ -77,6 +78,7 @@ type Props = {
   today: string
   initialDate?: string
   open: (look: Look, date: string) => void
+  backToTop: () => void
   view: (look: Look) => void
   generate: (date: string) => void
   remove: (date: string) => void
@@ -330,6 +332,7 @@ export function WeekPlanner({
   initialDate,
   onPacking,
   open,
+  backToTop,
   view: viewLook,
   generate,
   remove,
@@ -465,6 +468,18 @@ export function WeekPlanner({
       </T>
     </Tap>
   )
+  const ahead = (
+    <ComingUp
+      data={data}
+      today={today}
+      date={date}
+      select={(next) => {
+        select(next)
+        // On a phone the chosen day opens above this list.
+        if (compact) backToTop()
+      }}
+    />
+  )
   return (
     <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
       <View style={[spread, { gap: 8 }]}>
@@ -498,8 +513,11 @@ export function WeekPlanner({
             <WeekStrip data={data} date={date} select={select} />
           </View>
         ) : (
-          <View style={[panel, { padding: 24, width: '41%' }]}>
-            <Calendar data={data} selected={date} on={select} />
+          <View style={{ width: '41%', gap: 22 }}>
+            <View style={[panel, { padding: 24 }]}>
+              <Calendar data={data} selected={date} on={select} />
+            </View>
+            {ahead}
           </View>
         )}
         <View style={{ flexGrow: 1, flexBasis: compact && !sideways ? 'auto' : 0, gap: short ? 8 : 14 }}>
@@ -611,6 +629,7 @@ export function WeekPlanner({
           </View>
         </View>
       </View>
+      {compact && ahead}
       {moving && data.plan[moving] && (
         <PlanOutfit
           data={data}

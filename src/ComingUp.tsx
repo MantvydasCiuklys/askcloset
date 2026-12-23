@@ -1,0 +1,89 @@
+import React, { useState } from 'react'
+import { View } from 'react-native'
+import { StickyNote } from 'lucide-react-native'
+import { Collage } from './Outfit'
+import { dayLabel, offset, upcoming } from './planDates'
+import { partOf, type Data } from './stylist'
+import { T, Tap, accent, center, lilac, muted, row, spread, tile } from './ui'
+
+type Props = {
+  data: Data
+  today: string
+  date: string
+  select: (date: string) => void
+}
+
+// What is still ahead, so nobody has to tap through the calendar to find it.
+export function ComingUp({ data, today, date, select }: Props) {
+  const [all, showAll] = useState(false)
+  const days = upcoming(data, today)
+  // The open day already shows everything about itself.
+  if (!days.some((d) => d.date !== date)) return null
+  // A fifth day takes no more room than a link to it.
+  const shown = days.length === 5 ? 5 : 4
+  const rest = days.length - shown
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[spread, { minHeight: 32, gap: 8 }]}>
+        <T f="s" size={16} heading>
+          Coming up
+        </T>
+        {rest > 0 && (
+          <Tap
+            label={all ? 'Show fewer days' : 'Show all ' + days.length + ' days'}
+            on={() => showAll(!all)}
+            hitSlop={8}
+          >
+            <T f="s" size={14} color={accent}>
+              {all ? 'Show less' : '+' + rest + ' more'}
+            </T>
+          </Tap>
+        )}
+      </View>
+      {(all ? days : days.slice(0, shown)).map(({ date: day, look, note }, i) => {
+        const pieces = look ? partOf(data.items, look) : []
+        const washing = pieces.filter((p) => p.laundry)
+        const when = day === today ? 'Today' : day === offset(today, 1) ? 'Tomorrow' : dayLabel(day)
+        const wash =
+          washing.length > 1
+            ? washing.length + ' pieces in laundry'
+            : washing.length && washing[0].name + ' in laundry'
+        const active = day === date
+        return (
+          <Tap
+            key={day}
+            label={[when, look?.title, note, wash].filter(Boolean).join(', ')}
+            selected={active}
+            on={() => select(day)}
+            style={[
+              row,
+              { gap: 12, padding: 6, borderRadius: 16, backgroundColor: active ? lilac : undefined },
+            ]}
+            hover={active ? undefined : { backgroundColor: tile }}
+          >
+            {pieces.length ? (
+              <Collage items={pieces} tint={i} style={{ width: 76, height: 56, borderRadius: 12 }} />
+            ) : (
+              <View style={[center, { width: 76, height: 56, borderRadius: 12, backgroundColor: tile }]}>
+                <StickyNote size={19} color={accent} />
+              </View>
+            )}
+            <View style={{ flex: 1, gap: 2 }}>
+              <T f="s" size={13} color={accent}>
+                {when}
+              </T>
+              <T f="m" size={15} lines={1}>
+                {look?.title ?? note}
+              </T>
+              {!!(wash || (look && note)) && (
+                <T size={13} color={wash ? '#904530' : muted} lines={1}>
+                  {wash || note}
+                </T>
+              )}
+            </View>
+          </Tap>
+        )
+      })}
+    </View>
+  )
+}

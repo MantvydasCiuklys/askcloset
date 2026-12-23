@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dayLabel, daysFrom, initialPlanDate, swapLocks, targetStatus } from '../src/planDates.ts'
+import {
+  dayLabel,
+  daysFrom,
+  initialPlanDate,
+  swapLocks,
+  targetStatus,
+  upcoming,
+} from '../src/planDates.ts'
 import type { Look } from '../src/stylist.ts'
 
 const outfit: Look = {
@@ -41,4 +48,14 @@ test('pins and locks follow only the swapped garment without importing unrelated
     fixed: undefined,
     kept: ['tee', 'jeans'],
   })
+})
+
+test('what is ahead joins plans and notes by day, and leaves out the past', () => {
+  const notes = { '2026-12-29': 'Over', '2026-12-31': 'Party', '2027-01-02': 'Train' }
+  assert.deepEqual(upcoming({ plan, notes }, '2026-12-30'), [
+    { date: '2026-12-30', look: outfit, note: undefined },
+    { date: '2026-12-31', look: other, note: 'Party' },
+    { date: '2027-01-02', look: undefined, note: 'Train' },
+  ])
+  assert.deepEqual(upcoming({ plan: {} }, '2026-12-30'), [])
 })

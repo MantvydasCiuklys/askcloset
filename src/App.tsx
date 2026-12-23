@@ -333,6 +333,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               basics={pickBasics}
               save={outfits.savePlans}
               open={navigate.inspectPlan}
+              backToTop={() => scroller.current?.scrollTo({ y: 0, animated: false })}
               view={navigate.inspectLook}
               generate={(d) => go('Today', d)}
               remove={outfits.removePlan}
