@@ -468,7 +468,7 @@ export function Clothes({
     setQuery(next.query)
     setFilters(next.filters)
   }, [items, personal, filtered, category, query, filters, visible])
-  const stacked = personal && (w < 380 || (w < 414 && items.length >= 1000))
+  const stacked = personal && (w < 380 || (w < 414 && items.length >= 100))
   const tiny = personal && items.length <= 5 && !filtered
   // Don't ask for another photo of a garment that's just in the wash.
   const hint = tiny ? wardrobeHint(items.map((item) => ({ ...item, laundry: false }))) : undefined
