@@ -190,3 +190,25 @@ test('two words for the same warm layer or sweatshirt count as the same type', (
     assert.ok(result.ideas.every((idea) => !/^Tuck/.test(idea.tip)))
   }
 })
+
+test('a piece you only own in other colors says what would be new', () => {
+  const clothes = (
+    [
+      ['tee', 'White'],
+      ['shirt', 'White'],
+      ['jeans', 'Blue'],
+      ['pants', 'Black'],
+      ['sneakers', 'White'],
+      ['satin', 'Black'],
+    ] as const
+  ).map(([template, color], i) => basicPiece(template, color, 'mine-' + i))
+  const skirt = { ...basicPiece('satin', 'Black', 'find'), color: 'Green', name: 'Green midi skirt' }
+  const { decision } = checkPurchase(skirt, { ...data, items: clothes }, clothes)
+  const answer = decision('both')
+  assert.equal(answer.headline, 'Green would be new.')
+  assert.match(answer.explanation, /closest match is your black midi skirt.*wear green often\?$/)
+  // The same color again is nothing new.
+  const same = { ...basicPiece('satin', 'Black', 'find') }
+  const again = checkPurchase(same, { ...data, items: clothes }, clothes).decision('both')
+  assert.doesNotMatch(again.headline, /new/)
+})

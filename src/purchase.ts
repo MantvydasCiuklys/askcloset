@@ -984,6 +984,23 @@ function decide(
   if (!best) {
     const item = similar[0].piece
     const mismatch = detailDifference(candidate, item)
+    // The same kind of garment in other colors is worth knowing about, but it is
+    // no replacement. Say what would be new instead of only pointing at it.
+    const others = comparisons.filter((c) => c.sameKind)
+    const fresh =
+      others.length > 0 &&
+      others.length === similar.length &&
+      others.every(({ piece, hue }) => !hue && usableColor(piece.color.trim())) &&
+      (!pattern || pattern === 'plain')
+    if (fresh && !mismatch && !item.laundry && !item.stored)
+      return answer(
+        'Think twice',
+        color[0].toUpperCase() + color.slice(1) + ' would be new.',
+        (others.length === 1
+          ? 'The closest match is your ' + garment(item) + ', with no easy swap in these outfits. '
+          : `Your ${others.length} similar pieces come in other colors, with no easy swap in these outfits. `) +
+          `Would you wear ${color} often?`,
+      )
     return answer(
       'Think twice',
       similar.length === 1 ? 'Compare the similar piece first.' : 'Compare the similar pieces first.',
