@@ -453,3 +453,16 @@ test('exact image identity compares the entire vector and keeps zero-vector phot
   assert.notEqual(tops.includes('one'), tops.includes('copy'))
   assert.ok(recommend(data, 'Any style', 'copy', 0, day).every((look) => look.ids.includes('copy')))
 })
+
+test('in the cold trousers come before a skirt, which still works with tights', () => {
+  const legs = pick('knit', 'satin', 'pants', 'dress', 'boots', 'trench')
+  const data: Data = { ...wardrobe(legs), occasion: 'Work', weather: { temp: 1, condition: 'Cloudy' } }
+  const [first] = recommend(data, 'Any style', undefined, 0, day)
+  assert.ok(first.ids.includes('my-pants'))
+  const [skirt] = recommend(data, 'Any style', 'my-satin', 0, day)
+  assert.ok(skirt.ids.includes('my-satin'))
+  assert.match(skirt.story, /warm tights with your skirt/)
+  // Without trousers nothing is missing, only different.
+  data.items = legs.filter((p) => p.id !== 'my-pants')
+  assert.ok(recommend(data, 'Any style', undefined, 0, day)[0].ids.some((id) => /satin|dress/.test(id)))
+})

@@ -114,6 +114,8 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
     if (delicate)
       return note(`${warmth} Keep the ${delicate.noun} dry. Water can mark ${delicate.delicate}.`)
     if (bottom?.noun === 'shorts') return note(`${warmth} Cover your legs before heading out.`)
+    const bare = dress?.noun === 'dress' || bottom?.noun === 'skirt'
+    if (bare && !wet) return note(`${warmth} Wear warm tights with your ${dress?.noun ?? 'skirt'}.`)
     if (wet && layer?.leather) return note(`${warmth} Check the leather care label before going out.`)
     if (wet && shoes) {
       const grip = `Test your ${shoes.noun} for grip${chillyRain ? ' on wet pavement' : ''}.`

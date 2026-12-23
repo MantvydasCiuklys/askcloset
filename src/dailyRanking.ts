@@ -156,6 +156,9 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
       points += 2
     if (highHeels.test(p.name) || isTee || /satin/i.test(p.name)) points -= 2
   }
+  // Skirts and dresses stay possible with tights, but covered legs come first.
+  if (weather.temp < 7 && (p.category === 'Dresses' || /skirt/i.test(p.name)))
+    points -= weather.temp <= 0 ? 4 : 2.5
   if (weather.temp >= 23 && (isTee || /linen|shorts|sandals/i.test(p.name + ' ' + knownFabric(p))))
     points += 1.5
   if (weather.temp >= 32 && /jeans|boots/i.test(p.name)) points -= 2
