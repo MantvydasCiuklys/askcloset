@@ -84,6 +84,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - **Plan my week** fills several days at once for your occasions and forecast. Its packing list takes extras such as a charger and can be shared as text.
 - Tap **Wear today** or log an earlier day to build a history in **Saved → Worn**. It shows what you wear most, what has rested for 30 days and the cost per wear of priced pieces.
 - With four or more finds on the wishlist, sort them by **Best match** to see which would add the most to your wardrobe today, or by price.
+- Set a monthly clothes budget in the profile to see what a price would leave of it while you check an item.
 - **Saved → Shopping** adds up the prices on your wishlist and shares it as text. Choose **I bought it** on a find to move it into your wardrobe. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
 
 ## Run locally

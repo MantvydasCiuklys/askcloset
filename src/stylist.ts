@@ -102,6 +102,8 @@ export type Data = {
   name: string
   // The sizes the owner wears, to have at hand in a store.
   sizes?: import('./sizes').Sizes
+  // What the owner wants to spend on clothes in a month, if they set a limit.
+  budgetCents?: number
   preference: Style
   weather: Weather
   occasion: Occasion

@@ -471,7 +471,12 @@ export function Journal({ data, entries, onChange, onCheck, onScan, onItem, onBu
               />
             )}
             {wish && <ShareWishlist entries={shown} />}
-            {!wish && spent > 0 && <Total cents={spent} label="spent this month" />}
+            {!wish && spent > 0 && (
+              <Total
+                cents={spent}
+                label={(data.budgetCents ? 'of ' + euro(data.budgetCents) : 'spent') + ' this month'}
+              />
+            )}
             {!wish && total.count > 0 && (
               <Total
                 cents={total.cents}

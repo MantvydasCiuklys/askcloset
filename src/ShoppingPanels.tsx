@@ -11,7 +11,7 @@ import {
 } from './checks'
 import { FindValue } from './FindValue'
 import { GarmentScan } from './GarmentScan'
-import type { ShoppingEntry } from './journal'
+import { budgetNote, type ShoppingEntry } from './journal'
 import { OutfitBreakdown } from './OutfitBreakdown'
 import { requirePhotoAccount } from './service'
 import { DescribePanel, DetailsPanel, GarmentPanel, LinkPanel } from './ShoppingCheckPanels'
@@ -141,6 +141,7 @@ export function ShoppingPanels(props: Props) {
           wears={session.estimatedWears}
           similar={demo ? undefined : closest?.piece}
           history={data.worn}
+          budget={(price) => budgetNote(data, candidate.id, price, new Date())}
           close={close}
           apply={(price, estimatedWears) =>
             change({ ...changePrice(session, candidate.id, price), estimatedWears })

@@ -1,8 +1,8 @@
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { Bookmark, CircleMinus, History, Pencil, Plus, Tag } from 'lucide-react-native'
-import { Action, Round, T, Tap, row, ink, center } from './ui'
-import { euro } from './journal'
+import { Bookmark, CircleMinus, History, Pencil, Plus, Tag, Wallet } from 'lucide-react-native'
+import { Action, Round, T, Tap, accent, muted, row, ink, center } from './ui'
+import { euro, type budgetNote } from './journal'
 import { perWear } from './wearEstimate'
 
 type Props = {
@@ -13,6 +13,7 @@ type Props = {
   skip: () => void
   journal: () => void
   paid?: { price?: number; wears?: number; estimate: () => void; buy: () => void }
+  budget?: ReturnType<typeof budgetNote>
 }
 
 export function DecisionActions({
@@ -88,7 +89,27 @@ export function DecisionActions({
   )
 }
 
-export function FindActions({ status, changed, wish, skip, journal, paid, secondaryOnly }: Props) {
+export function Budget({ over, text }: NonNullable<Props['budget']>) {
+  return (
+    <View style={[row, { gap: 7 }]} accessibilityLiveRegion="polite">
+      <Wallet size={16} color={over ? '#904530' : accent} />
+      <T f="m" size={14} color={over ? '#904530' : muted} style={{ flexShrink: 1 }}>
+        {text}
+      </T>
+    </View>
+  )
+}
+
+export function FindActions({
+  status,
+  changed,
+  wish,
+  skip,
+  journal,
+  paid,
+  budget,
+  secondaryOnly,
+}: Props) {
   const { width } = useWindowDimensions()
   const tiny = width < 365
   const spread = secondaryOnly || width < 920
@@ -160,6 +181,7 @@ export function FindActions({ status, changed, wish, skip, journal, paid, second
           {secondaryOnly && history}
         </View>
       )}
+      {budget && <Budget {...budget} />}
     </View>
   )
 }

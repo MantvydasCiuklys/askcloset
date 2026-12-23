@@ -36,6 +36,7 @@ export function restoreWardrobe(data: unknown, guest = false): Data {
   for (const [key, fallback] of Object.entries(defaults)) data[key] ??= fallback
   requireValid(text(data.name) && text(data.firstDay))
   requireValid(data.sizes == null || (record(data.sizes) && Object.values(data.sizes).every(text)))
+  requireValid(data.budgetCents == null || Number.isFinite(data.budgetCents))
   requireValid(oneOf(data.preference, styles) && oneOf(data.occasion, occasions))
   requireValid(record(data.ratings) && Object.values(data.ratings).every(Number.isFinite))
   const weather = data.weather

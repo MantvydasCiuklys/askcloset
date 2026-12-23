@@ -52,7 +52,7 @@ def check(browser, width, height, touch):
             key('End')
             key('Enter')
         expect(pref).to_have_value('Streetwear')
-        for size in ['Tops', 'Bottoms', 'Shoes']:
+        for size in ['Tops', 'Bottoms', 'Shoes', 'Monthly clothes budget (€)']:
             key('Tab')
             expect(v.page.get_by_label(size, exact=True)).to_be_focused()
         key('Tab')

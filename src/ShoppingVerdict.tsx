@@ -5,6 +5,7 @@ import { checkPrice, type Session } from './checks'
 import { Comparison } from './Comparison'
 import { DecisionActions, FindActions } from './FindActions'
 import { FirstCheck } from './FirstCheck'
+import type { budgetNote } from './journal'
 import type { Focus } from './purchase'
 import type { ShoppingLayout } from './shoppingLayout'
 import { ShoppingMatches } from './ShoppingMatches'
@@ -24,6 +25,7 @@ export type VerdictProps = {
   setSession: React.Dispatch<React.SetStateAction<Session>>
   guest: boolean
   preference: Style
+  budget?: ReturnType<typeof budgetNote>
   source: ReactNode
   header: ReactNode
   quickSave: ReactNode
@@ -57,6 +59,7 @@ export function ShoppingVerdict({
   openJournal,
   metrics,
   recentChecks,
+  budget,
 }: VerdictProps & { metrics: ReactNode; recentChecks: ReactNode }) {
   const { w, stack, quickStart, sideBar, resultView, wideResult, shortResult } = layout
   const { check } = session
@@ -73,6 +76,7 @@ export function ShoppingVerdict({
       wish={() => setPanel('wish')}
       skip={saving.skip}
       journal={openJournal}
+      budget={budget}
       paid={
         check && {
           price: checkPrice(session, existing),

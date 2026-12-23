@@ -64,6 +64,17 @@ export function spending(entries: ShoppingEntry[], now: Date) {
   )
 }
 
+// How a price sits with the monthly budget, before the shopper pays it.
+export function budgetNote(data: Data, id: string, price: number | undefined, now: Date) {
+  const { budgetCents: budget, shopping = [] } = data
+  if (!budget || price === undefined) return
+  const others = shopping.filter((e) => e.piece.id !== id)
+  const left = budget - spending(others, now) - price
+  return left < 0
+    ? { over: true, text: euro(-left) + ' over your budget this month' }
+    : { over: false, text: 'Leaves ' + euro(left) + ' of your budget this month' }
+}
+
 // Browsers may send a retailer URL in the text field alongside the product name.
 export function sharedProductLink(query: string) {
   const values = new URLSearchParams(query)

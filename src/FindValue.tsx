@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Check, Tag } from 'lucide-react-native'
-import { euro } from './journal'
+import { Budget } from './FindActions'
+import { euro, type budgetNote } from './journal'
 import { wearStats } from './wear'
 import { localDate, type Data, type Piece } from './stylist'
 import { perWear, wearEstimate } from './wearEstimate'
@@ -30,6 +31,7 @@ type Props = {
   wears?: number
   similar?: Piece
   history?: Data['worn']
+  budget?: (price: number) => ReturnType<typeof budgetNote>
   apply: (price?: number, wears?: number) => void
   close: () => void
 }
@@ -44,7 +46,7 @@ export function FindValue(props: Props) {
 
 // The shopper supplies both inputs. Offer logged days only for a comparable
 // personal piece. A possible outfit is never counted as a wear.
-function Estimate({ piece, price, wears: initial, similar, history, apply, close }: Props) {
+function Estimate({ piece, price, wears: initial, similar, history, budget, apply, close }: Props) {
   const { width, height } = useWindowDimensions()
   const short = height < 510
   const across = short && width >= 545
@@ -54,6 +56,7 @@ function Estimate({ piece, price, wears: initial, similar, history, apply, close
   const [times, setTimes] = useState(initial?.toString() ?? '')
   const estimate = wearEstimate(text, times)
   const { cents, wears, error } = estimate
+  const note = cents === undefined ? undefined : budget?.(cents)
   const today = localDate()
   const actual = useMemo(
     () => (similar ? wearStats(history, today).get(similar.id)?.days : undefined),
@@ -141,6 +144,7 @@ function Estimate({ piece, price, wears: initial, similar, history, apply, close
           </T>
         </View>
       )}
+      {note && <Budget {...note} />}
     </View>
   )
   const ranges = (

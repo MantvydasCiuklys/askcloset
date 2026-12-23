@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  budgetNote,
   euro,
   euroCents,
   productLink,
@@ -14,6 +15,7 @@ import {
   type ShoppingEntry,
 } from '../src/journal.ts'
 import { examples } from '../src/purchase.ts'
+import { freshData } from '../src/stylist.ts'
 
 test('euro entries support comma or point and reject invalid or ambiguous values', () => {
   assert.equal(euroCents(' 79 '), 7900)
@@ -149,4 +151,28 @@ test('a wishlist sorts by what suits the wardrobe and by price', () => {
   assert.deepEqual(ids('Newest'), ['covered', 'few', 'many', 'unknown'])
   assert.deepEqual(ids('Best match'), ['many', 'few', 'unknown', 'covered'])
   assert.deepEqual(ids('Price'), ['covered', 'unknown', 'many', 'few'])
+})
+
+test('a price is weighed against what is left of this month’s budget', () => {
+  const now = new Date(2026, 11, 18, 12)
+  const bought = (id: string, priceCents: number, month = 11): ShoppingEntry => ({
+    piece: { ...examples[0], id },
+    status: 'bought',
+    date: new Date(2026, month, 5, 12).getTime(),
+    priceCents,
+  })
+  const shopping = [bought('a', 4000), bought('b', 9000, 10)]
+  const data = { ...freshData(), shopping, budgetCents: 10000 }
+  assert.deepEqual(budgetNote(data, 'new', 5000, now), {
+    over: false,
+    text: 'Leaves €10.00 of your budget this month',
+  })
+  assert.deepEqual(budgetNote(data, 'new', 8050, now), {
+    over: true,
+    text: '€20.50 over your budget this month',
+  })
+  // Checking a purchase again must not count it twice.
+  assert.equal(budgetNote(data, 'a', 4000, now)?.text, 'Leaves €60.00 of your budget this month')
+  assert.equal(budgetNote(data, 'new', undefined, now), undefined)
+  assert.equal(budgetNote({ ...data, budgetCents: undefined }, 'new', 100, now), undefined)
 })

@@ -7,10 +7,17 @@ import type { RecoveredSelection } from './pickerRecovery'
 import { useFindPhoto } from './useFindPhoto'
 import { PhotoProgress } from './PhotoProgress'
 import type { BasicChoice } from './basics'
-import type { ShoppingEntry } from './journal'
+import { budgetNote, type ShoppingEntry } from './journal'
 import { T, accent, lilac, center, row, dialogOrientation } from './ui'
 
-import { shoppingHome, orderedChecks, switchCheck, forgetChecks, type Session } from './checks'
+import {
+  checkPrice,
+  shoppingHome,
+  orderedChecks,
+  switchCheck,
+  forgetChecks,
+  type Session,
+} from './checks'
 import { CheckedPhoto } from './ShopPhoto'
 import { PhotoDrop } from './PhotoDrop'
 import { RecentChecks } from './ShoppingHeader'
@@ -263,6 +270,9 @@ export function Shopping({
           setSession={setSession}
           guest={guest}
           preference={data.preference}
+          budget={
+            check && budgetNote(data, check.piece.id, checkPrice(session, find.existing), new Date())
+          }
           selector={selector}
           source={source}
           header={header}

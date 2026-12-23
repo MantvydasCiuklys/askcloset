@@ -9,6 +9,7 @@ import { GuestImport } from './GuestImport'
 import { ChoiceField } from './ChoiceField'
 import { DeleteAccount } from './DeleteAccount'
 import { InstallApp } from './InstallApp'
+import { euroCents } from './journal'
 import { cleanSizes, sizeKinds } from './sizes'
 import { wardrobeTable } from './wardrobeExport'
 import { Action, Field, Sheet, SheetFooter, T, Tap, accent, line, muted, row, spread } from './ui'
@@ -53,14 +54,30 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
   const [confirm, show] = useState(false)
   const [note, setNote] = useState('')
   const [sizes, setSizes] = useState(data.sizes ?? {})
+  const [budget, setBudget] = useState(
+    data.budgetCents === undefined ? '' : (data.budgetCents / 100).toFixed(2),
+  )
+  const budgetCents = euroCents(budget)
+  const unclear = !!budget.trim() && budgetCents === undefined
   const dirty =
     name !== data.name ||
     preference !== data.preference ||
+    unclear ||
+    (budgetCents || undefined) !== data.budgetCents ||
     sizeKinds.some((kind) => (sizes[kind] ?? '') !== (data.sizes?.[kind] ?? ''))
   const guard = useUnsavedSheet(dirty, 'your profile edits')
   const personal = data.items.filter(isPersonal).length
   const samples = data.items.length - personal
-  const submit = () => save({ ...data, name: name.trim(), preference, sizes: cleanSizes(sizes) })
+  const submit = () => {
+    if (unclear) return
+    save({
+      ...data,
+      name: name.trim(),
+      preference,
+      sizes: cleanSizes(sizes),
+      budgetCents: budgetCents || undefined,
+    })
+  }
   return (
     <>
       {account.kind === 'member' && (
@@ -186,6 +203,22 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
           ))}
         </View>
       </View>
+      <View style={{ gap: 6 }}>
+        <Field
+          label="Monthly clothes budget (€)"
+          value={budget}
+          on={setBudget}
+          numeric
+          text="Optional"
+          maxLength={12}
+          submit={submit}
+        />
+        <T size={14} color={unclear ? '#904530' : muted} style={{ lineHeight: 20 }}>
+          {unclear
+            ? 'Enter an amount like 150 or 150.50, or leave it blank.'
+            : 'See what a price would leave when you check an item.'}
+        </T>
+      </View>
       <View
         style={{ borderTopColor: line, borderTopWidth: 1, paddingTop: height < 510 ? 10 : 15, gap: 8 }}
       >
@@ -243,7 +276,7 @@ export function Profile({ data, account, close, save, clear, bring, canLeave, re
         )}
       </View>
       <SheetFooter>
-        <Action label="Save preferences" icon={Check} on={submit} />
+        <Action label="Save preferences" icon={Check} on={submit} disabled={unclear} />
       </SheetFooter>
       {confirm && (
         <Sheet title="Clear sample wardrobe?" close={() => show(false)} width={425}>

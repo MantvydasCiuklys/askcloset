@@ -199,6 +199,8 @@ export const Volume2: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/volume-2.js').default
 export const VolumeX: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/volume-x.js').default
+export const Wallet: LucideIcon =
+  require('../node_modules/lucide-react-native/dist/esm/icons/wallet.js').default
 export const WashingMachine: LucideIcon =
   require('../node_modules/lucide-react-native/dist/esm/icons/washing-machine.js').default
 export const X: LucideIcon = require('../node_modules/lucide-react-native/dist/esm/icons/x.js').default
