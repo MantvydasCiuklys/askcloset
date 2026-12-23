@@ -216,6 +216,7 @@ export function PieceForm(props: Props) {
         comparison={comparison}
         editing={editing}
         compact={compactReview}
+        short={height < 500}
       />
       {nameFirst && nameFields}
       {offerChoice && entry?.duplicate && !undo && (

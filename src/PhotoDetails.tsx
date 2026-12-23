@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import { ArrowLeft, Check } from 'lucide-react-native'
 import { basicCatalog } from './basics'
-import { basicColors } from './basicColors'
+import { basicColors, knownColor } from './basicColors'
 import { ColorSwatches, shownColors } from './ColorSwatches'
 import { describeItem } from './describeItem'
 import { sameTypeAndColor } from './purchase'
@@ -32,7 +32,7 @@ export function CategoryChoice({
   active,
   on,
 }: {
-  active: Piece['category']
+  active?: Piece['category']
   on: (next: Piece['category']) => void
 }) {
   return (
@@ -119,9 +119,7 @@ export function LabelChoices({ draft, update, choices }: DetailsProps & { choice
 
 export function PhotoDetails({ draft, update }: DetailsProps) {
   const suffix = useRef<string | undefined>(undefined)
-  const shade = Object.keys(basicColors).find(
-    (name) => name.toLowerCase() === draft.color.trim().toLowerCase(),
-  )
+  const shade = knownColor(draft.color)
   function changeColor(color: string) {
     const old = draft.color.trim()
     if (old)
@@ -279,14 +277,14 @@ export function DescribeItem({
     name !== (initial?.name ?? '') || initialDetails !== edits,
     'your new item details',
   )
-  const [accepted, allow] = useState<string>()
   const draft = describeItem(id, name, edits)
   const duplicate = owned.find(
     (item) =>
       (item.category === draft.category && item.name.toLowerCase() === name.trim().toLowerCase()) ||
       sameTypeAndColor(draft, item),
   )
-  const allowed = !duplicate || accepted === duplicate.id
+  // Until the name or a tap says what it is, no category is a better guess than another.
+  const recognized = !!(edits.category || draft.template || draft.category !== 'Tops')
   function update({ name: renamed, ...patch }: Partial<Piece>) {
     if (renamed !== undefined) setName(renamed)
     setEdits((prev) => ({ ...prev, ...patch }))
@@ -315,13 +313,13 @@ export function DescribeItem({
       </View>
       <Field label="Name" value={name} on={setName} text="Navy wool blazer" />
       <CategoryChoice
-        active={draft.category}
+        active={recognized ? draft.category : undefined}
         on={(category) => {
-          if (category !== draft.category)
+          if (!recognized || category !== draft.category)
             setEdits(({ template, ...details }) => ({ ...details, category }))
         }}
       />
-      <References draft={draft} update={update} />
+      {recognized && <References draft={draft} update={update} />}
       <PhotoDetails draft={draft} update={update} />
       <SheetFooter>
         <View style={{ gap: 9 }}>
@@ -331,26 +329,21 @@ export function DescribeItem({
                 <Photo item={duplicate} />
               </View>
               <T size={13} style={{ flex: 1 }}>
-                Similar item in your wardrobe · {duplicate.name}
+                You already have a similar one · {duplicate.name}
               </T>
-              <Tap
-                label="Keep both"
-                selected={allowed}
-                on={() => allow(allowed ? undefined : duplicate.id)}
-                style={[row, { gap: 3, minHeight: 42 }]}
-              >
-                {allowed && <Check size={16} color={accent} />}
-                <T f="s" size={14} color={accent}>
-                  Keep both
-                </T>
-              </Tap>
             </View>
           )}
           <Action
             icon={Check}
-            label="Add to wardrobe"
-            caption={name.trim() && !draft.template ? 'Pick a reference image' : undefined}
-            disabled={!name.trim() || !draft.template || !allowed}
+            label={duplicate ? 'Add anyway' : 'Add to wardrobe'}
+            caption={
+              !name.trim() || draft.template
+                ? undefined
+                : recognized
+                  ? 'Pick a reference image'
+                  : 'Choose a category'
+            }
+            disabled={!name.trim() || !draft.template}
             on={() =>
               save({
                 ...draft,

@@ -143,7 +143,7 @@ function ListInput({
 }
 
 function blocked(item: ClosetRow) {
-  return item.status === 'owned' || item.status === 'repeat' || !item.piece
+  return !item.piece
 }
 function included(item: ClosetRow, picks: Picks) {
   return !blocked(item) && (picks[item.key] ?? item.status === 'ready')
@@ -151,11 +151,13 @@ function included(item: ClosetRow, picks: Picks) {
 
 function Entry({
   item,
+  typed,
   active,
   toggle,
   edit,
 }: {
   item: ClosetRow
+  typed?: string
   active: boolean
   toggle: () => void
   edit: () => void
@@ -224,6 +226,11 @@ function Entry({
               {detail}
             </T>
           )}
+          {item.status === 'review' && !!typed && (
+            <T size={13} color={muted} lines={1}>
+              You typed: {typed}
+            </T>
+          )}
         </View>
       </Tap>
       <Round
@@ -240,12 +247,14 @@ function Entry({
 
 function EditEntry({
   item,
+  typed,
   change,
   apply,
   cancel,
   clash,
 }: {
   item: ClosetRow
+  typed?: string
   change: (edit: ClosetEdit) => void
   apply: () => void
   cancel: () => void
@@ -280,6 +289,11 @@ function EditEntry({
               )}
             </View>
           </View>
+          {!!typed && (
+            <T size={13} color={muted} lines={2}>
+              You typed: {typed}
+            </T>
+          )}
           {!!item.material && (
             <View
               style={[row, { marginVertical: split ? -6 : 0, justifyContent: 'space-between', gap: 8 }]}
@@ -326,7 +340,7 @@ function EditEntry({
         </View>
       </View>
       <SheetFooter>
-        <Action label="Include in list" icon={Check} on={apply} disabled={blocked(item) || clash} />
+        <Action label="Include in list" icon={Check} on={apply} disabled={blocked(item)} />
       </SheetFooter>
     </>
   )
@@ -340,7 +354,7 @@ export function ClosetList({ owned, back, save }: Props) {
   const [review, show] = useState(false)
   const [editing, edit] = useState<{ key: string; details: ClosetEdit }>()
   const { text, edits, picks } = draft
-  const { rows } = useMemo(() => closetList(text, owned, edits), [text, owned, edits])
+  const { rows, typed } = useMemo(() => closetList(text, owned, edits), [text, owned, edits])
   const selected = rows.filter((item) => included(item, picks))
   const page = editing ? 'edit' : review ? 'review' : 'input'
   const cancel = () => edit(undefined)
@@ -395,6 +409,7 @@ export function ClosetList({ owned, back, save }: Props) {
         return (
           <EditEntry
             item={item}
+            typed={typed?.[item.number - 1]}
             cancel={cancel}
             clash={clash}
             change={(patch) => edit({ key, details: { ...details, ...patch } })}
@@ -435,6 +450,7 @@ export function ClosetList({ owned, back, save }: Props) {
             <Entry
               key={item.key}
               item={item}
+              typed={typed?.[item.number - 1]}
               active={included(item, picks)}
               edit={() => edit({ key: item.key, details: edits[item.key] ?? {} })}
               toggle={() =>

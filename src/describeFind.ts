@@ -1,5 +1,5 @@
 import { basicCatalog, basicName, basicPiece, type Basic } from './basics.ts'
-import { basicColors } from './basicColors.ts'
+import { aliases, basicColors } from './basicColors.ts'
 import { fabricsInEnglish, garmentsInEnglish, shadesInEnglish } from './foreignWords.ts'
 import { namedKind } from './kinds.ts'
 import type { Category, Piece } from './stylist.ts'
@@ -57,37 +57,6 @@ const names: [string, RegExp, RegExp?][] = [
   ['utility', /(?!)/, /\b(vests?|gilets?|waistcoats?|overshirts?|shackets?|fleeces?|coveralls?)\b/],
 ]
 
-const aliases: Record<string, string> = {
-  grey: 'Gray',
-  'navy blue': 'Navy',
-  'dark blue': 'Navy',
-  'sky blue': 'Light blue',
-  'baby blue': 'Light blue',
-  'off white': 'Cream',
-  'olive green': 'Olive',
-  'dark red': 'Burgundy',
-  'wine red': 'Burgundy',
-  wine: 'Burgundy',
-  bordeaux: 'Burgundy',
-  mustard: 'Yellow',
-  rust: 'Orange',
-  terracotta: 'Orange',
-  taupe: 'Beige',
-  sand: 'Beige',
-  nude: 'Beige',
-  ecru: 'Cream',
-  oatmeal: 'Cream',
-  chocolate: 'Brown',
-  cognac: 'Tan',
-  sage: 'Green',
-  emerald: 'Green',
-  turquoise: 'Teal',
-  indigo: 'Navy',
-  violet: 'Purple',
-  plum: 'Purple',
-  fuchsia: 'Pink',
-  blush: 'Pink',
-}
 const colors = new Map(Object.keys(basicColors).map((color) => [color.toLowerCase(), color]))
 const shades = new RegExp(
   '\\b(' + [...Object.keys(aliases), ...colors.keys()].join('|').replace(/ /g, '[-‐‑–—\\s]+') + ')\\b',

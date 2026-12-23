@@ -116,3 +116,23 @@ test('wear history finds resting pieces and sorts by days worn', () => {
   assert.equal(coversResting(wears, '2026-12-01', '2026-12-22'), false)
   assert.equal(coversResting(new Map(), firstWear([]), '2026-12-22'), false)
 })
+
+test('grey and gray are one color, and a slip in a short word still finds the piece', () => {
+  const [first, second] = freshData().items
+  const items = [
+    { ...first, color: 'Gray' },
+    { ...second, color: 'grey' },
+  ]
+  assert.equal(wardrobeColors(items).filter((color) => /gr[ae]y/i.test(color)).length, 1)
+  assert.equal(browseWardrobe(items, 'All', '', { color: 'Grey' }).length, 2)
+
+  const coat = {
+    ...first,
+    id: 'coat',
+    name: 'Camel coat',
+    color: 'Camel',
+    category: 'Outerwear' as const,
+  }
+  assert.deepEqual(ids(browseWardrobe([coat], 'All', 'caot', {})), ['coat'])
+  assert.deepEqual(browseWardrobe([coat], 'All', 'boat', {}), [])
+})

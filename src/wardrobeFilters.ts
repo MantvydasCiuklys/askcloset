@@ -31,6 +31,7 @@ function normalize(value: string) {
     .trim()
     .toLowerCase()
     .replace(/[-‐‑–]/g, ' ')
+    .replace(/\bgrey\b/g, 'gray')
 }
 
 export const sameColor = (a: string, b: string) => normalize(a) === normalize(b)
@@ -50,6 +51,7 @@ for (const words of [
   ['tee', 'tshirt'],
   ['gray', 'grey'],
   ['sweater', 'jumper', 'pullover'],
+  ['hoodie', 'hoody'],
   ['sneaker', 'trainer'],
   ['trouser', 'pant', 'slack'],
   ['cami', 'camisole'],
@@ -100,7 +102,9 @@ function searchTerms(p: Piece) {
 
 // Permit one transposed, missing or mistyped letter, only if there are no direct results.
 function near(term: string, word: string) {
-  if (term.length < 5 || term.length > 32 || Math.abs(term.length - word.length) > 1) return false
+  // Four letters say less, so the first one and the length have to be right.
+  if (term.length === 4 && (term[0] !== word[0] || word.length !== 4)) return false
+  if (term.length < 4 || term.length > 32 || Math.abs(term.length - word.length) > 1) return false
   let i = 0
   while (term[i] === word[i] && i < term.length) i++
   if (term.length !== word.length) {
@@ -152,7 +156,7 @@ export function searchWardrobe(
       if (found.visible.length) return found
     }
   }
-  const fallback = !visible.length && terms.some((term) => term.length >= 5)
+  const fallback = !visible.length && terms.some((term) => term.length >= 4)
   if (fallback) visible = pool.filter((p) => matches(p, true))
   // The wardrobe is already newest first. Sort only the copy, preserving import order.
   const { sort } = filters

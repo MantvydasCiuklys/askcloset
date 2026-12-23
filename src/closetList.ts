@@ -20,8 +20,8 @@ export const closetListLimit = 30
 export const closetTextLimit = 4000
 
 const messages = {
-  owned: 'You already have a piece like this.',
-  repeat: 'Already listed above.',
+  owned: 'You already have one like this. Select it if you own two.',
+  repeat: 'Already listed above. Select it if you own two.',
   unknown: 'Choose an item type.',
   approximate: 'Closest shape. Check the type.',
   color: 'Choose a color.',
@@ -166,6 +166,12 @@ function suggest(source: string): Suggestion {
   return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind, paidCents, assumed }
 }
 
+// Links and text that looks private are not repeated on screen.
+const shown = (source: string) =>
+  /[\0@?#=<>]|:\/\/|\b(?:order|invoice|tracking|shipping|delivery|address|email|sku)\b/i.test(source)
+    ? undefined
+    : source
+
 function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   const basic = edit.basic ? basicCatalog.find((b) => b.template === edit.basic?.template) : row.basic
   const color =
@@ -199,7 +205,13 @@ export function closetList(
   input: string,
   owned: Piece[] = [],
   edits: Record<string, ClosetEdit> = {},
-): { rows: ClosetRow[]; error?: string } {
+): {
+  rows: ClosetRow[]
+  // What was typed for each row, for display beside the match. It stays apart from the
+  // rows because typed text must never reach a saved piece.
+  typed?: (string | undefined)[]
+  error?: string
+} {
   if (input.length > closetTextLimit)
     return { rows: [], error: 'Paste up to 4,000 characters at a time.' }
   const items = entries(input)
@@ -262,5 +274,5 @@ export function closetList(
                 : '',
     }
   })
-  return { rows }
+  return { rows, typed: items.map(shown) }
 }

@@ -166,7 +166,7 @@ test('addresses, order metadata, URL credentials and unknown prose cannot become
 })
 
 test('limits reject a full batch without silently losing the final row', () => {
-  assert.deepEqual(closetList(' \n ; , '), { rows: [] })
+  assert.deepEqual(closetList(' \n ; , ').rows, [])
   const max = Array(closetListLimit).fill('Red tee').join(', ')
   assert.equal(closetList(max).rows.length, closetListLimit)
   assert.equal(closetList('red tee'.padEnd(closetTextLimit)).rows[0].status, 'ready')
@@ -307,4 +307,12 @@ test('denim without a color is taken as blue until another color is picked', () 
 test('a jean jacket and a golfas are single pieces', () => {
   const names = closetList('black jean jacket, golfas juodas, blue jean').rows.map((r) => r.piece?.name)
   assert.deepEqual(names, ['Black denim jacket', 'Black turtleneck', 'Blue jeans'])
+})
+
+test('what was typed is shown beside its match, except links and private-looking text', () => {
+  const { rows, typed } = closetList(
+    'kimno, navy wool blazer, https://example.com/black-boots?ref=1, order 1234',
+  )
+  assert.deepEqual(typed, ['kimno', 'navy wool blazer', undefined, undefined])
+  assert.doesNotMatch(JSON.stringify(rows), /kimno/)
 })

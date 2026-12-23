@@ -14,7 +14,7 @@ import {
 } from 'lucide-react-native'
 import type { Capture } from './capture'
 import { canCrop } from './capture'
-import { basicColors } from './basicColors'
+import { basicColors, knownColor } from './basicColors'
 import type { Category, Piece } from './stylist'
 import { ScanMap } from './ScanMap'
 import { PhotoQualityHint } from './PhotoQualityHint'
@@ -133,7 +133,7 @@ export function CheckedPhoto({
   const shallow = h < 360 && w >= 545
   const p = shot.piece
   const button = tiny ? 34 : 40
-  const tone = basicColors[p.color]
+  const tone = basicColors[knownColor(p.color) ?? p.color]
   const ownSize = size && 'your size ' + size
   const thumb = (
     <View

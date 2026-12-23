@@ -15,7 +15,7 @@ import {
   Trash2,
   WashingMachine,
 } from 'lucide-react-native'
-import { basicColors } from './basicColors'
+import { basicColors, knownColor } from './basicColors'
 import { fabricLabel } from './fabric'
 import { euro, type ShoppingEntry } from './journal'
 import { itemOutfits, type ItemOutfit } from './itemOutfits'
@@ -150,7 +150,7 @@ export function ItemDetails({
   const paid = purchase ? purchase.priceCents : item.paidCents
   const Heading = purchase ? ShoppingBag : Tag
   const model = Platform.OS === 'web' && personal
-  const tone = basicColors[item.color]
+  const tone = basicColors[knownColor(item.color) ?? item.color]
   const description = [item.color, item.category, item.style, fabricLabel(item)]
     .filter(Boolean)
     .join(' · ')

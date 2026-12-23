@@ -1,5 +1,5 @@
 import type { CardImage, CardNode, CardScene, CardText } from './cardScene.ts'
-import { basicColors, sameIllustration } from './basicColors.ts'
+import { basicColors, knownColor, sameIllustration } from './basicColors.ts'
 import { layout } from './collageLayout.ts'
 import { occasions, type Occasion, type Piece } from './stylist.ts'
 
@@ -185,7 +185,11 @@ export function outfitCard(source: OutfitCardSource, color: CardColor, compare: 
       : 'Wardrobe photos'
   text(footer, 20, 410, 228, 38, 11, 'm', soft)
   const swatches = [
-    ...new Set(all.map((p) => basicColors[p.color]).filter((hex) => typeof hex === 'string')),
+    ...new Set(
+      all
+        .map((p) => basicColors[knownColor(p.color) ?? p.color])
+        .filter((hex) => typeof hex === 'string'),
+    ),
   ].slice(0, 6)
   swatches.forEach((hex, i) => {
     const left = 340 - 16 * (swatches.length - i)

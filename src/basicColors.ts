@@ -32,6 +32,48 @@ export const basicColors: Record<string, string> = {
   Lilac: '#b499d8',
 }
 
+// Everyday names for the shades above.
+export const aliases: Record<string, string> = {
+  grey: 'Gray',
+  'navy blue': 'Navy',
+  'dark blue': 'Navy',
+  'sky blue': 'Light blue',
+  'baby blue': 'Light blue',
+  'off white': 'Cream',
+  'olive green': 'Olive',
+  'dark red': 'Burgundy',
+  'wine red': 'Burgundy',
+  wine: 'Burgundy',
+  bordeaux: 'Burgundy',
+  mustard: 'Yellow',
+  rust: 'Orange',
+  terracotta: 'Orange',
+  taupe: 'Beige',
+  sand: 'Beige',
+  nude: 'Beige',
+  ecru: 'Cream',
+  oatmeal: 'Cream',
+  chocolate: 'Brown',
+  cognac: 'Tan',
+  sage: 'Green',
+  emerald: 'Green',
+  turquoise: 'Teal',
+  indigo: 'Navy',
+  violet: 'Purple',
+  plum: 'Purple',
+  fuchsia: 'Pink',
+  blush: 'Pink',
+}
+
+// The listed shade a typed color stands for, such as Gray for "grey".
+export function knownColor(label: string): string | undefined {
+  const name = label
+    .trim()
+    .toLowerCase()
+    .replace(/[-‐‑–—\s]+/g, ' ')
+  return Object.keys(basicColors).find((color) => color.toLowerCase() === name) ?? aliases[name]
+}
+
 // Original shade, midtone and contrast calibrated on the bundled cutouts.
 // Map the original lightness to the selected color while preserving the alpha
 // channel, drape and fabric detail. Never transform an uploaded photo.
@@ -60,7 +102,7 @@ const tones: Record<string, [string, number, number]> = {
 }
 export function tintFor(template: string, color: string) {
   const tone = tones[template]
-  const key = Object.keys(basicColors).find((name) => name.toLowerCase() === color.trim().toLowerCase())
+  const key = knownColor(color)
   if (!tone || !key || key === tone[0]) return
   const hex = basicColors[key]
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))

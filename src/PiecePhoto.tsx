@@ -17,9 +17,20 @@ type Props = {
   // The row of this piece in its batch.
   editing?: number
   compact?: boolean
+  // A phone on its side, where the picture would push the form out of view.
+  short?: boolean
 }
 
-export function PiecePhoto({ draft, clean, undo, undoPhoto, comparison, editing, compact }: Props) {
+export function PiecePhoto({
+  draft,
+  clean,
+  undo,
+  undoPhoto,
+  comparison,
+  editing,
+  compact,
+  short,
+}: Props) {
   return comparison && editing !== undefined ? (
     <View style={{ gap: 9 }}>
       <SimilarPhotos previous={comparison} item={draft} number={editing + 1} />
@@ -31,9 +42,9 @@ export function PiecePhoto({ draft, clean, undo, undoPhoto, comparison, editing,
     <View
       style={{
         backgroundColor: tile,
-        height: compact ? 116 : 174,
+        height: short ? 84 : compact ? 116 : 174,
         borderRadius: 17,
-        padding: compact ? 7 : 12,
+        padding: compact || short ? 7 : 12,
         marginTop: compact ? -8 : undefined,
       }}
     >
