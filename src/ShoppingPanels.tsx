@@ -22,12 +22,13 @@ import type { SuggestedPick } from './ShoppingNextSteps'
 import { RepeatPurchase } from './ShoppingPair'
 import { PairIn3D, SideBySide, WornTogether, swapFor } from './ShoppingPairPanels'
 import { ClearChecks, ComparisonScope, ShoppingGuide } from './ShoppingSheets'
-import type { Category, Data, Look, Piece } from './stylist'
+import { localDate, type Category, type Data, type Look, type Piece } from './stylist'
 import type { FindSaving } from './useFindSaving'
 import type { ShoppingPanel } from './useShoppingPanel'
 import type { WardrobeCheck } from './useWardrobeCheck'
 import { WishlistComparison } from './WishlistComparison'
 import { Sheet } from './ui'
+import { pieceWorn } from './wear'
 
 type Props = {
   data: Data
@@ -138,6 +139,7 @@ export function ShoppingPanels(props: Props) {
         <RepeatPurchase
           candidate={candidate}
           owned={active}
+          worn={pieceWorn(data, active.id, localDate())}
           close={close}
           inspect={inspect}
           buy={() => setPanel('bought')}
@@ -207,6 +209,7 @@ export function ShoppingPanels(props: Props) {
           active={active}
           comparison={comparison}
           swappable={swappable}
+          worn={pieceWorn(data, active.id, localDate())}
           showLook={showLook}
           open3d={() => setPanel('compare3d')}
           close={close}
@@ -262,6 +265,8 @@ export function ShoppingPanels(props: Props) {
           demo={demo}
           comparisonCount={find.comparisonCount}
           similarCount={similar.length}
+          closest={similar[0]?.piece}
+          compare={(piece) => panels.detail(piece, 'compare')}
           pick={suggestedPick}
           show={showLook}
           close={close}

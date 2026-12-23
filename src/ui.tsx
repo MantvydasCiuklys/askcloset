@@ -253,10 +253,12 @@ export function Round({
   active,
   fill,
   plain = false,
+  disabled,
 }: {
   on: () => void
   label: string
   icon: LucideIcon
+  disabled?: boolean
   size?: number
   glyph?: number
   style?: StyleProp<ViewStyle>
@@ -270,6 +272,7 @@ export function Round({
       label={label}
       on={on}
       selected={active}
+      disabled={disabled}
       hitSlop={Math.max(0, (44 - size) / 2)}
       hover={{ backgroundColor: active ? '#e4d7f8' : '#f3f2f5' }}
       style={[

@@ -5,6 +5,7 @@ import { freshData, makeLook, removePieces, type Data, type Wear } from '../src/
 import {
   lastWorn,
   outfitWears,
+  pieceWorn,
   compactWears,
   costPerWear,
   updateWears,
@@ -159,4 +160,16 @@ test('an outfit counts the days it was worn whole, in any order of its pieces', 
   assert.equal(lastWorn(data, look, '2026-12-18'), 'Worn Dec 10')
   assert.equal(lastWorn(data, look, '2026-12-11'), 'Worn yesterday')
   assert.equal(lastWorn(freshData(), look, '2026-12-18'), undefined)
+})
+
+test('a piece says how much it is worn, and nothing before its first wear', () => {
+  const data = freshData()
+  data.worn = [
+    { date: '2026-12-10', ids: ['tee'] },
+    { date: '2026-12-16', ids: ['tee', 'jeans'] },
+    { date: '2026-12-22', ids: ['jeans'] },
+  ]
+  assert.equal(pieceWorn(data, 'tee', '2026-12-22'), 'Worn 2 days, last Dec 16')
+  assert.equal(pieceWorn(data, 'jeans', '2026-12-23'), 'Worn 2 days, last yesterday')
+  assert.equal(pieceWorn(data, 'shirt', '2026-12-22'), undefined)
 })

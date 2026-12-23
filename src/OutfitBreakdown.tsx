@@ -1,7 +1,7 @@
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
 import { Check, ChevronRight, Shirt } from 'lucide-react-native'
-import { Action, Sheet, T, Tap, accent, muted, tile, lilac, row, line, spread } from './ui'
+import { Action, Photo, Sheet, T, Tap, accent, muted, tile, lilac, row, line, spread } from './ui'
 import { Collage } from './Outfit'
 import { garment, type Coverage, type Decision, type Idea } from './purchase'
 import type { Piece } from './stylist'
@@ -11,6 +11,9 @@ type Props = {
   decision: Decision
   comparisonCount: number
   similarCount: number
+  // The most similar piece already owned, which is often what the verdict is about.
+  closest?: Piece
+  compare: (piece: Piece) => void
   pick?: { label: string; on: () => void }
   demo: boolean
   show: (look: Idea, replace?: Piece, usingOwned?: boolean) => void
@@ -22,6 +25,8 @@ export function OutfitBreakdown({
   decision,
   comparisonCount,
   similarCount,
+  closest,
+  compare,
   pick,
   demo,
   show,
@@ -63,6 +68,36 @@ export function OutfitBreakdown({
           {decision.explanation}
         </T>
       </View>
+      {closest && (
+        <Tap
+          label={'Compare with ' + closest.name}
+          on={() => compare(closest)}
+          style={[
+            row,
+            {
+              gap: 12,
+              padding: 10,
+              paddingRight: 14,
+              borderWidth: 1,
+              borderColor: line,
+              borderRadius: 17,
+            },
+          ]}
+        >
+          <View style={{ width: 52, height: 52, padding: 5, borderRadius: 11, backgroundColor: tile }}>
+            <Photo item={closest} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T size={13} color={muted}>
+              {demo ? 'Most similar in the sample wardrobe' : 'Most similar piece you own'}
+            </T>
+            <T f="s" size={15}>
+              {closest.name}
+            </T>
+          </View>
+          <ChevronRight size={17} color={muted} />
+        </Tap>
+      )}
       {pick && <Action {...pick} />}
       {!!complete && canCompare && (
         <View style={{ gap: 12, padding: 16, backgroundColor: lilac, borderRadius: 17 }}>
@@ -70,19 +105,21 @@ export function OutfitBreakdown({
             {summary}
           </T>
           {/* One part per outfit, filled when something owned can take the find's place. */}
-          <View style={[row, { gap: 5 }]} aria-hidden>
-            {Array.from({ length: complete }, (_, index) => (
-              <View
-                key={index}
-                style={{
-                  flex: 1,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: index < covered ? accent : '#dcd2ee',
-                }}
-              />
-            ))}
-          </View>
+          {covered > 0 && (
+            <View style={[row, { gap: 5 }]} aria-hidden>
+              {Array.from({ length: complete }, (_, index) => (
+                <View
+                  key={index}
+                  style={{
+                    flex: 1,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: index < covered ? accent : '#dcd2ee',
+                  }}
+                />
+              ))}
+            </View>
+          )}
         </View>
       )}
       {rows.length ? (

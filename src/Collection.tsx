@@ -606,7 +606,7 @@ export function Clothes({
           <View style={[row, { gap: 8, width: w < 920 ? '100%' : 455 }]}>
             <WardrobeSearch query={query} change={setQuery} />
             <Tap
-              label="Filter and sort wardrobe"
+              label="Filters and sorting"
               on={() => edit(true)}
               style={[
                 row,

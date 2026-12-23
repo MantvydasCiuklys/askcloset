@@ -212,7 +212,7 @@ function Estimate({ piece, price, wears: initial, similar, history, budget, appl
   )
   const hint = (
     <T color={muted} size={across ? 13 : 14} style={{ lineHeight: across ? 18 : 20 }}>
-      Save the find to keep its price. Expected wears stay in this check.
+      Kept for this check. Save the find to keep its price.
     </T>
   )
   return (
@@ -238,7 +238,9 @@ function Estimate({ piece, price, wears: initial, similar, history, budget, appl
       )}
       <SheetFooter>
         <Action
-          label={removing ? 'Remove price' : !dirty && price !== undefined ? 'Done' : 'Save estimate'}
+          label={
+            removing ? 'Remove price' : !dirty && price !== undefined ? 'Done' : 'Use this estimate'
+          }
           icon={removing ? Tag : Check}
           on={submit}
           disabled={!!error || (cents === undefined && !removing)}

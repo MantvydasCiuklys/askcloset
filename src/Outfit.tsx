@@ -461,7 +461,8 @@ export function DailyCard(props: TodayProps) {
             {!small && plan}
           </View>
         )}
-        <View style={[spread, { gap: 6 }]}>
+        {/* Says the new outfit's name after “New look”. */}
+        <View accessibilityLiveRegion="polite" style={[spread, { gap: 6 }]}>
           <T
             f="h"
             heading={2}

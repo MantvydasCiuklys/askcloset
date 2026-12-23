@@ -262,7 +262,9 @@ export function RecordSheet({
                 outfit +
                 ' outfit to your wishlist. Price and store link are optional.'
               : wish
-                ? 'Save the find for later. Add a price or a link if you like.'
+                ? editing
+                  ? 'Update the price or store link.'
+                  : 'Save the find for later. Add a price or a link if you like.'
                 : 'Save this find to your history. Add a price to include it in the skipped total.'}
         {!!pendingModel && ' This saves the front photo and 3D model.'}
       </T>

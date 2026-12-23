@@ -24,12 +24,13 @@ type Props = {
 
 const web = Platform.OS === 'web'
 
-// One dot a day: the accent color for a plan, green for what was worn, and
-// amber for a note on a day that has neither.
+// One mark a day: an accent dot for a plan, a green bar for what was worn, and an
+// amber dot for a note on a day that has neither. The bar differs without its color.
 export function dayMark(data: Props['data'], date: string, worn: boolean, active: boolean) {
   const planned = !!data.plan[date]
   const note = !!data.notes?.[date]
   return {
+    bar: worn && !planned,
     color: planned ? (active ? '#d9c2ff' : accent) : worn ? '#2f9a72' : note ? '#d08a1d' : undefined,
     label: [planned ? 'outfit planned' : worn && 'outfit worn', note && 'has a note']
       .filter(Boolean)
@@ -214,7 +215,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                             position: 'absolute',
                             bottom: dense ? 2 : 3,
                             height: dense ? 4 : 5,
-                            width: dense ? 4 : 5,
+                            width: mark.bar ? (dense ? 9 : 12) : dense ? 4 : 5,
                             borderRadius: 5,
                             backgroundColor: mark.color,
                           }}

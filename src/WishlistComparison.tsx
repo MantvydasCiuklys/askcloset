@@ -252,7 +252,7 @@ export function WishlistComparison({
         {onCheck ? (
           <Action label="Check again" icon={Sparkles} on={() => onCheck(entry)} />
         ) : (
-          <Action label="Back to my check" on={close} secondary />
+          <Action label="Back to my check" on={close} />
         )}
       </Sheet>
     )
@@ -391,6 +391,11 @@ export function WishlistComparison({
             ))}
           </View>
         )}
+        {count > 0 && (
+          <T color={muted} size={13} style={{ lineHeight: 18 }}>
+            New outfits are the ones no similar piece you have could complete.
+          </T>
+        )}
         {finds.some((f) => f.best) && (
           <View style={[row, { gap, alignItems: 'stretch' }]}>
             {finds.map(({ entry, best, outfits }, i) =>
@@ -430,12 +435,7 @@ export function WishlistComparison({
         {basics && !demo && finds.some((f) => !f.hasCategory || f.coverage.complete < 2) && (
           <Action label="Pick basics to compare" on={basics} />
         )}
-        {current && <Action label="Back to my check" on={close} secondary />}
-        {!!count && (
-          <T color={muted} size={13} style={{ lineHeight: 18 }}>
-            New outfits are the ones no similar piece you have could complete.
-          </T>
-        )}
+        {current && <Action label="Back to my check" on={close} />}
       </View>
     </Sheet>
   )

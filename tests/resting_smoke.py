@@ -26,7 +26,7 @@ def run(browser, size):
             expect(v.button(name)).to_be_visible()
         expect(v.button('White T-shirt')).to_have_count(0)
         v.snapshot('wardrobe')
-        v.tap('Filter and sort wardrobe')
+        v.tap('Filters and sorting')
         v.snapshot('filters')
         v.tap('Any time', 'Most worn', 'Show 5 items')
         v.snapshot('sorted')

@@ -35,7 +35,7 @@ def run(browser, size):
         assert away(v) == ['mine-jeans', 'mine-tee']
         v.tap('Undo')
         assert away(v) == []
-        v.tap('Put clothes away', 'Select Blue jeans', 'Put away 1', 'Filter and sort wardrobe', 'Put away')
+        v.tap('Put clothes away', 'Select Blue jeans', 'Put away 1', 'Filters and sorting', 'Put away')
         v.tap('Show 1 item')
         expect(v.button('White T-shirt')).to_have_count(0)
         v.tap('Put clothes away')

@@ -309,7 +309,10 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
         `It adds ${more.coverage.uncovered} new ${more.coverage.uncovered === 1 ? 'outfit' : 'outfits'}. ` +
         (less.coverage.uncovered
           ? `The other one adds ${less.coverage.uncovered}.`
-          : 'The other one adds none, because similar pieces you own already work in its outfits.'),
+          : 'The other one adds none, because similar pieces you own already work in its outfits.') +
+        (a.decision.verdict === 'Think twice' && b.decision.verdict === 'Think twice'
+          ? ' You may not need either.'
+          : ''),
     }
   if (more.coverage.uncovered === less.coverage.uncovered) {
     const pa = a.entry.priceCents,

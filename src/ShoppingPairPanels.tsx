@@ -75,12 +75,18 @@ export function PairIn3D({ find, active, pending, swappable, selected, showLook,
   )
 }
 
-type SideBySideProps = PairProps & { comparison: Match; swappable?: Swap; open3d: () => void }
+type SideBySideProps = PairProps & {
+  comparison: Match
+  swappable?: Swap
+  worn?: string
+  open3d: () => void
+}
 export function SideBySide({
   find,
   active,
   comparison,
   swappable,
+  worn,
   showLook,
   open3d,
   close,
@@ -88,7 +94,7 @@ export function SideBySide({
   const { candidate, demo, scannedFind, result } = find
   return (
     <Sheet title="Side by side" close={close}>
-      <PhotoPair a={candidate} b={active} sample={demo} />
+      <PhotoPair a={candidate} b={active} sample={demo} worn={worn} />
       <T color={muted} style={{ lineHeight: 22 }}>
         {active.laundry
           ? comparison.reason + '. This piece is currently in the laundry.'

@@ -95,6 +95,15 @@ export function outfitWears(data: Data, look: Pick<Look, 'ids'>, today: string) 
   return { days: days.size, latest: [...days].sort().at(-1) }
 }
 
+// How much a piece is really worn, for deciding whether to buy another like it.
+export function pieceWorn(data: Data, id: string, today: string) {
+  const stats = wearStats(data.worn, today).get(id)
+  if (!stats) return
+  const { relative, calendar } = wearDate(stats.latest, today)
+  const last = relative?.toLowerCase() ?? calendar
+  return stats.days === 1 ? 'Worn once, ' + last : `Worn ${stats.days} days, last ${last}`
+}
+
 // Short enough to sit beside the occasion of a saved outfit.
 export function lastWorn(data: Data, look: Pick<Look, 'ids'>, today: string) {
   const { latest } = outfitWears(data, look, today)

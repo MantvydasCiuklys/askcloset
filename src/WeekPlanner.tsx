@@ -178,7 +178,7 @@ function WeekStrip({
                   style={{
                     position: 'absolute',
                     bottom: 5,
-                    width: 5,
+                    width: mark.bar ? 12 : 5,
                     height: 5,
                     borderRadius: 5,
                     backgroundColor: mark.color,
@@ -515,7 +515,7 @@ export function WeekPlanner({
   )
   return (
     <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
-      <View style={[spread, { gap: 8 }]}>
+      <View style={[spread, { gap: 8, flexWrap: width < 300 ? 'wrap' : 'nowrap' }]}>
         <T
           heading
           f="h"
@@ -1219,15 +1219,18 @@ function DayCard({
             </T>
             <ChevronDown size={14} color={muted} />
           </Tap>
-          {!!day.alternatives.length && (
-            <Round
-              label={'Refresh ' + longDate(date)}
-              icon={RefreshCw}
-              size={34}
-              glyph={15}
-              on={refresh}
-            />
-          )}
+          <Round
+            label={
+              day.alternatives.length
+                ? 'Refresh ' + longDate(date)
+                : 'No other look for ' + longDate(date)
+            }
+            disabled={!day.alternatives.length}
+            icon={RefreshCw}
+            size={34}
+            glyph={15}
+            on={refresh}
+          />
         </View>
       )}
       {!!note && (

@@ -24,7 +24,7 @@ def run(browser, width):
         page.goto(os.getenv("FORMA_URL", "http://127.0.0.1:3000/"))
         tap("Wardrobe")
         tap("Tops")
-        tap("Filter and sort wardrobe")
+        tap("Filters and sorting")
         tap("Light blue")
         tap("Classic")
         capture("filters")
@@ -40,7 +40,7 @@ def run(browser, width):
         expect(search).to_have_value("")
         expect(button("Belted trench")).to_be_visible()
 
-        tap("Filter and sort wardrobe")
+        tap("Filters and sorting")
         tap("Ready to wear")
         tap("Black")
         tap("Reset filters")
