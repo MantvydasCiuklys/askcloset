@@ -6,6 +6,8 @@ import type { Data } from './stylist'
 
 export type SaveIssue = SaveError['kind'] | 'retrying'
 
+const retryDelays = [5, 15, 60, 300]
+
 type Options = {
   initial: Data
   data: Data
@@ -19,6 +21,7 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
     issue === 'tab' || issue === 'local' || (issue === 'retrying' && hasVolatileEdits()),
   )
   const saveAttempt = useRef(0)
+  const failures = useRef(0)
   async function store(next: Data, retry = false, removedPhotos: string[] = []) {
     const current = ++saveAttempt.current
     try {
@@ -28,7 +31,10 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
       } else {
         await persist(next, removedPhotos)
       }
-      if (current === saveAttempt.current) setIssue(undefined)
+      if (current === saveAttempt.current) {
+        failures.current = 0
+        setIssue(undefined)
+      }
       return current === saveAttempt.current && !hasPendingSync()
     } catch (error) {
       if (current === saveAttempt.current) {
@@ -51,8 +57,14 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
       void store(data, true)
     }
     if (Platform.OS === 'web') {
+      // A weak signal can drop one save without the browser ever going offline.
+      const wait = retryDelays[Math.min(failures.current++, retryDelays.length - 1)]
+      const timer = setTimeout(reconnect, wait * 1000)
       window.addEventListener('online', reconnect)
-      return () => window.removeEventListener('online', reconnect)
+      return () => {
+        clearTimeout(timer)
+        window.removeEventListener('online', reconnect)
+      }
     }
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') reconnect()

@@ -263,6 +263,8 @@ static class WardrobeApi
 
     // Only a matching revision can overwrite a snapshot. Equal retries are safe
     // after lost responses. A stale first save cannot replace a transferred closet.
+    // The client names the revision of each save up front. When a response gets
+    // lost, its next save lists that revision among its own and is not a conflict.
     static async Task<IResult> SaveAccount(NpgsqlDataSource db, HttpContext ctx, JsonElement state)
     {
         var match = ctx.Request.Headers.IfMatch.ToString();
@@ -271,20 +273,28 @@ static class WardrobeApi
         if (create ? match != "" : match.Length != 38 || match[0] != '"' ||
             match[^1] != '"' || !Guid.TryParseExact(match[1..^1], "D", out revision))
             return Results.StatusCode(428);
+        if (!Guid.TryParseExact(ctx.Request.Headers["X-Revision"].ToString(), "D", out var next)) next = Guid.NewGuid();
+        var own = ctx.Request.Headers["X-Own-Revisions"].ToString().Split(',', 100)
+            .Select(id => Guid.TryParseExact(id, "D", out var known) ? known : Guid.Empty)
+            .Where(id => id != Guid.Empty).ToArray();
 
         await using var q = db.CreateCommand(create ? """
-            insert into wardrobes(owner,content,revision) values ($1,$2::jsonb,gen_random_uuid())
-            on conflict(owner) do update set content=excluded.content
-            where wardrobes.content=excluded.content
+            insert into wardrobes(owner,content,revision) values ($1,$2::jsonb,$3)
+            on conflict(owner) do update set content=excluded.content,
+                revision=case when wardrobes.content=excluded.content then wardrobes.revision
+                    else excluded.revision end
+            where wardrobes.content=excluded.content or wardrobes.revision=any($4)
             returning revision
             """ : """
             update wardrobes set content=$2::jsonb,
-                revision=case when content=$2::jsonb then revision else gen_random_uuid() end
-            where owner=$1 and (revision=$3 or content=$2::jsonb)
+                revision=case when content=$2::jsonb then revision else $3 end
+            where owner=$1 and (revision=$5 or revision=any($4) or content=$2::jsonb)
             returning revision
             """);
         q.Parameters.AddWithValue((string)ctx.Items["owner"]!);
         q.Parameters.AddWithValue(state.GetRawText());
+        q.Parameters.AddWithValue(next);
+        q.Parameters.AddWithValue(own);
         if (!create) q.Parameters.AddWithValue(revision);
         if (await q.ExecuteScalarAsync() is not Guid updated) return Results.StatusCode(412);
         ctx.Response.Headers.ETag = $"\"{updated}\"";

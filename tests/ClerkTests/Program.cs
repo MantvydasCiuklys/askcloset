@@ -288,6 +288,27 @@ try {
     Check(first.Headers.ETag != null, "Missing initial revision.");
     await Expect(fresh.PutAsJsonAsync("state", Closet("first")), 204);
     await Expect(fresh.PutAsJsonAsync("state", Closet("later")), 412);
+
+    // A shopper whose replies got lost can keep saving. Another device still can't overwrite that.
+    using var phone = Client(app, Jwt("user_Phone"));
+    using var laptop = Client(app, Jwt("user_Phone"));
+    async Task<HttpResponseMessage> Put(HttpClient client, string name, string? match, Guid next, params Guid[] own) {
+        using var request = new HttpRequestMessage(HttpMethod.Put, "state") { Content = JsonContent.Create(Closet(name)) };
+        if (match == null) request.Headers.Add("If-None-Match", "*");
+        else request.Headers.Add("If-Match", match);
+        request.Headers.Add("X-Revision", next.ToString());
+        request.Headers.Add("X-Own-Revisions", string.Join(',', own.Append(next)));
+        return await client.SendAsync(request);
+    }
+    Guid one = Guid.NewGuid(), two = Guid.NewGuid(), three = Guid.NewGuid();
+    var saved = await Expect(Put(phone, "one", null, one), 204);
+    Check(saved.Headers.ETag!.Tag == $"\"{one}\"", "Chosen revision ignored.");
+    await Expect(Put(phone, "two", null, two, one), 204);
+    await Expect(Put(phone, "three", $"\"{one}\"", three, two), 204);
+    await Expect(Put(laptop, "stale", $"\"{two}\"", Guid.NewGuid()), 412);
+    await Expect(Put(laptop, "laptop", $"\"{three}\"", Guid.NewGuid()), 204);
+    await Expect(Put(phone, "four", $"\"{one}\"", Guid.NewGuid(), two, three), 412);
+    Check(await Name(phone) == "laptop", "A lost reply overwrote another device.");
     var upload = await Expect(fresh.PostAsJsonAsync("photos", new { image = Convert.ToBase64String(new byte[]{255,216,255,1}) }), 200);
     var fileId = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     var stored = "photos/" + fileId;

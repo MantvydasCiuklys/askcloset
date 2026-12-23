@@ -7,6 +7,7 @@ import { createWardrobeSync, SaveError } from './wardrobeSync'
 import { createPhotoCache } from './photoCache'
 import { photoHeaders, photoPath, readPhoto } from './photoResponse'
 import { decodeGuestCatalog } from './guestChoices'
+import { createRevisions } from './revisions'
 import { restoreWardrobe } from './wardrobeState'
 import { MEDIA_REMOVALS, mediaId, removalIds } from './mediaCleanup'
 import { UPLOAD_PREFIX, uploadReceipts } from './uploadCleanup'
@@ -53,7 +54,7 @@ export function prepareAccount() {
       const member = account.kind === 'member'
       // Keep the base revision next to a pending edit. A second device, tab or
       // completed transfer may have changed the remote closet in the meantime.
-      let revision: string | null = null
+      const revisions = createRevisions(() => Crypto.randomUUID())
       wardrobe = createWardrobeSync(
         {
           getItem: async (key, compareOnly) => {
@@ -65,19 +66,12 @@ export function prepareAccount() {
               (!compareOnly && !(await AsyncStorage.getItem(prefix + 'forma-sync-pending')))
             )
               return saved
-            const edit = JSON.parse(saved)
-            if (
-              typeof edit?.snapshot !== 'string' ||
-              (edit.revision !== null && (typeof edit.revision !== 'string' || !edit.revision))
-            )
-              throw new Error('Invalid pending wardrobe data.')
-            if (!compareOnly) revision = edit.revision
-            return edit.snapshot
+            return revisions.unpack(saved, !compareOnly)
           },
           setItem: (key, value) =>
             AsyncStorage.setItem(
               prefix + key,
-              member && key === 'forma-state' ? JSON.stringify({ revision, snapshot: value }) : value,
+              member && key === 'forma-state' ? revisions.pack(value) : value,
             ),
           removeItem: (key) => AsyncStorage.removeItem(prefix + key),
         },
@@ -86,21 +80,19 @@ export function prepareAccount() {
           if (account.kind === 'demo') return null
           const response = await api('/state')
           const state = await response.json()
-          revision = response.headers.get('etag')
-          if (member && state !== null && !revision) throw new Error('Missing wardrobe revision.')
+          revisions.adopt(response.headers.get('etag'))
+          if (member && state !== null && !revisions.base())
+            throw new Error('Missing wardrobe revision.')
           return state
         },
         async (snapshot) => {
           if (account.kind === 'demo') return
-          const condition: Record<string, string> = {}
-          if (member) {
-            if (revision) condition['If-Match'] = revision
-            else condition['If-None-Match'] = '*'
-          }
-          const response = await api('/state', 'PUT', snapshot, condition)
+          if (!member) return void (await api('/state', 'PUT', snapshot))
+          const save = revisions.request()
+          const response = await api('/state', 'PUT', snapshot, save.headers)
           const acknowledged = response.headers.get('etag')
-          if (member && !acknowledged) throw new Error('Missing saved wardrobe revision.')
-          revision = acknowledged
+          if (!acknowledged) throw new Error('Missing saved wardrobe revision.')
+          save.saved(acknowledged)
         },
         member,
         {
