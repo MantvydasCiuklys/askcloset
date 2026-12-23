@@ -9,6 +9,7 @@ import {
   sortWishes,
   spending,
   sharedProductLink,
+  untried,
   upsertEntry,
   waited,
   wishlistText,
@@ -16,6 +17,37 @@ import {
 } from '../src/journal.ts'
 import { examples } from '../src/purchase.ts'
 import { freshData } from '../src/stylist.ts'
+
+test('a purchase nobody has worn is brought up while it may still go back', () => {
+  const now = new Date(2026, 11, 18, 9)
+  const [boots, bag] = examples.map((p, i) => ({ ...p, id: 'buy-' + i }))
+  const bought = (piece: typeof boots, day: number): ShoppingEntry => ({
+    piece,
+    status: 'bought',
+    date: new Date(2026, 11, day, 23).getTime(),
+  })
+  const worn = [{ ids: ['other'], occasion: 'Work' as const, date: '2026-12-15' }]
+  const data = {
+    ...freshData(),
+    items: [boots, bag],
+    shopping: [bought(boots, 8), bought(bag, 3)],
+    worn,
+    plan: {},
+  }
+  assert.deepEqual(untried(data, now), { piece: bag, days: 15 })
+  const wears = (id: string) => [...worn, { ids: [id], occasion: 'Work' as const, date: '2026-12-16' }]
+  assert.equal(untried({ ...data, worn: wears('buy-1') }, now)?.piece, boots)
+  // Without a wear history nothing is known, and a few days are too soon to ask.
+  assert.equal(untried({ ...data, worn: [] }, now), undefined)
+  assert.equal(untried({ ...data, shopping: [bought(boots, 14)] }, now), undefined)
+  // Planned, put away or no longer owned.
+  const look = { ids: ['buy-0'], title: '', story: '', occasion: 'Work' as const }
+  const one = { ...data, shopping: [bought(boots, 8)] }
+  assert.equal(untried({ ...one, plan: { '2026-12-20': look } }, now), undefined)
+  assert.equal(untried({ ...one, plan: { '2026-12-10': look } }, now)?.piece, boots)
+  assert.equal(untried({ ...one, items: [{ ...boots, stored: true }] }, now), undefined)
+  assert.equal(untried({ ...one, items: [bag] }, now), undefined)
+})
 
 test('euro entries support comma or point and reject invalid or ambiguous values', () => {
   assert.equal(euroCents(' 79 '), 7900)

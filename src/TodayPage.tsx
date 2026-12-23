@@ -4,6 +4,7 @@ import { Archive, Shirt, WashingMachine } from 'lucide-react-native'
 import { Clothes, Empty } from './Collection'
 import { DailyCard } from './Outfit'
 import { completeOutfit } from './outfitBase'
+import { untried } from './journal'
 import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
 import { dayLabel as labelForDay } from './planDates'
@@ -12,6 +13,7 @@ import { TodayHeader } from './TodayHeader'
 import { T, Tap, accent, center, lilac, muted, row, spread } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
+import { Untried } from './Untried'
 import type { WeatherUpdate } from './weatherStatus'
 
 type Props = {
@@ -39,6 +41,7 @@ export function TodayPage(props: Props) {
   const away =
     closet.some((p) => p.stored) &&
     (!todayItems.length || (!!gap && !gap.laundry && !wardrobeGap(closet)))
+  const fresh = untried(data, now)
   return (
     <>
       {picking ? (
@@ -130,6 +133,9 @@ export function TodayPage(props: Props) {
           label={away ? 'Open wardrobe' : washed ? 'Review laundry' : 'Add item'}
           on={away ? () => go('Wardrobe') : washed ? reviewLaundry : add}
         />
+      )}
+      {!picking && !todaySamples && fresh && (
+        <Untried piece={fresh.piece} days={fresh.days} on={() => inspect(fresh.piece)} />
       )}
       {!!todayItems.length && (
         <Clothes

@@ -1,3 +1,4 @@
+import { shiftDay } from './calendarDays.ts'
 import { isPersonal, localDate, type Data, type Occasion, type Piece } from './stylist.ts'
 import { checkPurchase, examples, garment, type Decision, type Focus } from './purchase.ts'
 
@@ -62,6 +63,33 @@ export function spending(entries: ShoppingEntry[], now: Date) {
       status === 'bought' && localDate(new Date(date)).startsWith(month) ? sum + (priceCents ?? 0) : sum,
     0,
   )
+}
+
+// A recent purchase that has stayed in the closet while others were worn. Most stores
+// stop taking returns after two to four weeks. Someone who doesn't log what they wear
+// would see everything here, so they see nothing.
+export function untried(data: Data, now: Date) {
+  const today = localDate(now)
+  const month = shiftDay(today, -30)
+  const worn = (data.worn ?? []).filter((w) => w.date <= today)
+  if (!worn.some((w) => w.date >= month)) return
+  const planned = Object.entries(data.plan).filter(([date]) => date >= today)
+  const due = (data.shopping ?? []).flatMap(({ status, date, piece: { id } }) => {
+    const piece = data.items.find((p) => p.id === id)
+    const days = (Date.parse(today) - Date.parse(localDate(new Date(date)))) / 86400000
+    return status === 'bought' &&
+      piece &&
+      !piece.laundry &&
+      !piece.stored &&
+      days >= 5 &&
+      days <= 28 &&
+      !worn.some((w) => w.ids.includes(id)) &&
+      !planned.some(([, look]) => look.ids.includes(id))
+      ? [{ piece, days }]
+      : []
+  })
+  // The earliest one has the least time left.
+  return due.sort((a, b) => b.days - a.days)[0]
 }
 
 // How a price sits with the monthly budget, before the shopper pays it.
