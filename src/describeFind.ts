@@ -141,6 +141,27 @@ export function describeFind(text: string, category?: Category) {
   return { basic, approximate, color, material }
 }
 
+// Things people wear that the illustrations don't cover. A photo can check any of them.
+const unpictured: [string, RegExp][] = [
+  ['a scarf', /\b(scarf|scarves|shawls?|bandanas?)\b/],
+  ['a belt', /\bbelts?\b/],
+  ['a hat', /\b(hats?|caps?|beanies?|berets?|fedoras?)\b/],
+  ['gloves', /\b(gloves?|mittens?)\b/],
+  ['swimwear', /\b(swimsuits?|swimwear|swim ?shorts|bikinis?|trunks)\b/],
+  ['socks or tights', /\b(socks?|tights|stockings|hosiery|pantyhose)\b/],
+  ['a watch', /\bwatch(?:es)?\b/],
+  ['jewelry', /\b(necklaces?|bracelets?|rings?|pendants?|brooch(?:es)?|jewell?e?ry)\b/],
+  ['a tie', /\b(neck|bow)?ties?\b/],
+  ['sleepwear', /\b(pyjamas?|pajamas?|nightgowns?|bathrobes?)\b/],
+  ['underwear', /\b(underwear|bras?|bralettes?|briefs|boxers|lingerie)\b/],
+  ['a wallet', /\b(wallets?|card ?holders?)\b/],
+  ['a kimono', /\bkimonos?\b/],
+]
+export function withoutPicture(text: string) {
+  const words = (text + ' ' + garmentsInEnglish(text)).toLowerCase()
+  return unpictured.find(([, pattern]) => pattern.test(words))?.[0]
+}
+
 // A text description can specify more colors than the starter palette.
 // Keep the template’s shape and default style, never its image features.
 export function describedPiece(basic: Basic, color: string, id: string, material?: string): Piece {

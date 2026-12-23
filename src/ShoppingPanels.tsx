@@ -111,7 +111,14 @@ export function ShoppingPanels(props: Props) {
         />
       )}
       {(panel === 'describe' || panel === 'describeEdit') && (
-        <DescribePanel panels={panels} session={session} existing={existing} openAtTop={openAtTop} />
+        <DescribePanel
+          panels={panels}
+          session={session}
+          existing={existing}
+          openAtTop={openAtTop}
+          guest={guest}
+          usePhoto={() => (guest ? requirePhotoAccount() : pick(false, panels.draftUrl))}
+        />
       )}
       {(panel === 'link' || session.shared !== undefined) && (
         <LinkPanel

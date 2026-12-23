@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describedPrice, describeFind } from '../src/describeFind.ts'
+import { describedPrice, describeFind, withoutPicture } from '../src/describeFind.ts'
 
 test('a price needs a euro sign or word, and is never cut out of a longer number', () => {
   for (const [text, price] of [
@@ -44,4 +44,15 @@ test('everyday words for shapes and shades are understood', () => {
     )
   }
   assert.equal(describeFind('khaki scarf').basic, undefined)
+})
+
+test('things without an illustration are named, so a photo can be suggested', () => {
+  for (const [text, name] of [
+    ['blue silk scarf', 'a scarf'],
+    ['rudas diržas', 'a belt'],
+    ['Strumpfhose schwarz', 'socks or tights'],
+    ['black swim shorts', 'swimwear'],
+    ['something blue', undefined],
+  ] as const)
+    assert.equal(withoutPicture(text), name, text)
 })

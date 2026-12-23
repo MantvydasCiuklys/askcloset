@@ -18,8 +18,11 @@ type DescribeProps = {
   session: Session
   existing?: ShoppingEntry
   openAtTop: (next: Session) => void
+  guest: boolean
+  usePhoto: () => void
 }
-export function DescribePanel({ panels, session, existing, openAtTop }: DescribeProps) {
+export function DescribePanel(props: DescribeProps) {
+  const { panels, session, existing, openAtTop, guest, usePhoto } = props
   const { check } = session
   const { panel, setPanel, draftUrl, draftWords, close } = panels
   return (
@@ -27,6 +30,8 @@ export function DescribePanel({ panels, session, existing, openAtTop }: Describe
       close={draftUrl && panel === 'describe' ? () => setPanel('link') : close}
       productUrl={panel === 'describe' ? draftUrl : undefined}
       productWords={draftWords}
+      guest={guest}
+      onPhoto={usePhoto}
       initial={panel === 'describeEdit' ? check?.piece : undefined}
       initialPrice={panel === 'describeEdit' ? checkPrice(session, existing) : undefined}
       onCheck={(piece, priceCents) => {

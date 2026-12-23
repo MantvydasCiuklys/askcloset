@@ -54,6 +54,26 @@ const garments: [string, RegExp][] = [
     /\b(akiniai nuo saules|saules akiniai|sonnenbrillen?|lunettes de soleil|gafas de sol|occhiali da sole|okulary przeciwsloneczne)\b/,
   ],
   ['earrings', /\b(auskar\w*|ohrringe?|boucles d'? ?oreilles?|pendientes|orecchini|kolczyki)\b/],
+  // These have no illustration, but knowing them helps to suggest a photo.
+  [
+    'scarf',
+    /\b(salik\w*|skar(?:a|os|eles?)|schals?|halstuch|echarpes?|foulards?|bufandas?|sciarp[ae]|szalik\w*)\b/,
+  ],
+  ['belt', /\b(dirz\w*|\w*gurtel|ceintures?|cinturon(?:es)?|cintur[ae]|pasek|paski)\b/],
+  ['hat', /\b(kepur\w*|skrybel\w*|mutzen?|bonnets?|casquettes?|gorr[ao]s?|cappell[oi]|czapk\w*)\b/],
+  ['gloves', /\b(pirstin\w*|handschuhe?|gants?|guantes?|guanti|rekawiczk\w*)\b/],
+  [
+    'socks',
+    /\b(kojin\w*|pedkeln\w*|socken|strumpf\w*|chaussettes?|collants?|calcetin(?:es)?|calzin[oi]|skarpet\w*|rajstopy)\b/,
+  ],
+  [
+    'swimsuit',
+    /\b(maudym\w*|badeanzuge?|badehosen?|maillots? de bain|banadores?|costum[ei] da bagno|stroj kapielowy)\b/,
+  ],
+  [
+    'underwear',
+    /\b(liemenel\w*|unterwasche|unterhosen?|soutien ?gorge|sujetador(?:es)?|reggisen[oi]|biustonosz\w*)\b/,
+  ],
 ]
 const shades: [string, RegExp][] = [
   [

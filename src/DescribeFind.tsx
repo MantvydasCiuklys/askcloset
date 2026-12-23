@@ -1,10 +1,16 @@
 import React, { useState } from 'react'
 import { Platform, TextInput, View, useWindowDimensions } from 'react-native'
 import * as Crypto from 'expo-crypto'
-import { ArrowRight, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
+import { ArrowRight, Camera, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
 import { basicCatalog, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
-import { describeFind, describedPiece, describedPrice, setFindColor } from './describeFind.ts'
+import {
+  describeFind,
+  describedPiece,
+  describedPrice,
+  setFindColor,
+  withoutPicture,
+} from './describeFind.ts'
 import { productHint } from './productHint'
 import { euroCents } from './journal.ts'
 import type { Piece } from './stylist'
@@ -36,6 +42,9 @@ type Props = {
   productWords?: string
   initialPrice?: number
   onCheck: (piece: Piece, priceCents?: number) => void
+  // Asks a guest to sign in first.
+  guest: boolean
+  onPhoto: () => void
   close: () => void
 }
 
@@ -90,7 +99,15 @@ export function DescribeFind(props: Props) {
   )
 }
 
-function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCheck }: Props) {
+function DescriptionForm({
+  initial,
+  productUrl,
+  productWords,
+  initialPrice,
+  onCheck,
+  guest,
+  onPhoto,
+}: Props) {
   const { width } = useWindowDimensions()
   const tiny = width < 375
   const [originalText] = useState(() => {
@@ -116,6 +133,7 @@ function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCh
   const [more, showMore] = useState(false)
   const [allColors, showColors] = useState(false)
   const { basic, approximate, color, material } = describeFind(text)
+  const other = basic ? undefined : withoutPicture(text)
   const cents = euroCents(price)
   const invalid = !!price.trim() && cents === undefined
   const selected = basic && !more
@@ -173,9 +191,28 @@ function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCh
           <Round icon={X} size={38} glyph={16} plain label="Clear description" on={() => setText('')} />
         )}
       </View>
+      {!!other && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{ gap: 12, padding: 14, borderRadius: 18, backgroundColor: lilac }}
+        >
+          <T size={15} style={{ lineHeight: 21 }}>
+            We don’t have an illustration of {other} yet. A photo works for any piece.
+          </T>
+          <Action label={guest ? 'Sign in for photos' : 'Use a photo'} icon={Camera} on={onPhoto} />
+        </View>
+      )}
       <View style={{ gap: 6 }}>
         <View style={spread}>
-          <T f="s">{selected ? (approximate ? 'Closest shape' : 'Reference image') : 'Pick a type'}</T>
+          <T f="s">
+            {selected
+              ? approximate
+                ? 'Closest shape'
+                : 'Reference image'
+              : other
+                ? 'Or pick a type'
+                : 'Pick a type'}
+          </T>
           <Expand
             text={
               more ? 'Show less' : selected ? 'Change type' : 'All ' + basicCatalog.length + ' types'
@@ -212,7 +249,7 @@ function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCh
               )}
             </View>
           </View>
-        ) : (
+        ) : other && !more ? null : (
           <View style={[row, { flexWrap: 'wrap', rowGap: 10, marginHorizontal: -4 }]}>
             {basicCatalog.slice(0, more ? basicCatalog.length : 8).map((b) => (
               <Tap
@@ -240,68 +277,70 @@ function DescriptionForm({ initial, productUrl, productWords, initialPrice, onCh
           </View>
         )}
       </View>
-      <View style={{ gap: 5 }}>
-        <View style={spread}>
-          <T f="s">{color ? 'Color · ' + color : 'Choose a color'}</T>
-          <Expand
-            text={allColors ? 'Fewer colors' : 'More colors'}
-            open={allColors}
-            on={() => showColors(!allColors)}
-          />
-        </View>
-        <View style={[row, { flexWrap: 'wrap', marginHorizontal: -3 }]}>
-          {colors.map((shade) => (
-            <Tap
-              key={shade}
-              label={'Color: ' + shade}
-              selected={shade === color}
-              on={() => setText(setFindColor(text, shade))}
-              style={[center, { width: '12.5%', minHeight: 42 }]}
-            >
-              <View
-                style={[
-                  center,
-                  {
-                    padding: 2,
-                    borderWidth: 2,
-                    borderRadius: 24,
-                    borderColor: shade === color ? accent : 'transparent',
-                  },
-                ]}
+      {(!other || more) && (
+        <View style={{ gap: 5 }}>
+          <View style={spread}>
+            <T f="s">{color ? 'Color · ' + color : 'Choose a color'}</T>
+            <Expand
+              text={allColors ? 'Fewer colors' : 'More colors'}
+              open={allColors}
+              on={() => showColors(!allColors)}
+            />
+          </View>
+          <View style={[row, { flexWrap: 'wrap', marginHorizontal: -3 }]}>
+            {colors.map((shade) => (
+              <Tap
+                key={shade}
+                label={'Color: ' + shade}
+                selected={shade === color}
+                on={() => setText(setFindColor(text, shade))}
+                style={[center, { width: '12.5%', minHeight: 42 }]}
               >
                 <View
-                  style={{
-                    width: tiny ? 24 : 28,
-                    height: tiny ? 24 : 28,
-                    borderRadius: 16,
-                    backgroundColor: basicColors[shade],
-                    borderWidth: 1,
-                    borderColor: '#281f3122',
-                  }}
-                />
-                {shade === color && (
+                  style={[
+                    center,
+                    {
+                      padding: 2,
+                      borderWidth: 2,
+                      borderRadius: 24,
+                      borderColor: shade === color ? accent : 'transparent',
+                    },
+                  ]}
+                >
                   <View
-                    style={[
-                      center,
-                      {
-                        position: 'absolute',
-                        right: -3,
-                        top: -3,
-                        width: 15,
-                        height: 15,
-                        backgroundColor: accent,
-                        borderRadius: 10,
-                      },
-                    ]}
-                  >
-                    <Check size={11} color={paper} strokeWidth={3} />
-                  </View>
-                )}
-              </View>
-            </Tap>
-          ))}
+                    style={{
+                      width: tiny ? 24 : 28,
+                      height: tiny ? 24 : 28,
+                      borderRadius: 16,
+                      backgroundColor: basicColors[shade],
+                      borderWidth: 1,
+                      borderColor: '#281f3122',
+                    }}
+                  />
+                  {shade === color && (
+                    <View
+                      style={[
+                        center,
+                        {
+                          position: 'absolute',
+                          right: -3,
+                          top: -3,
+                          width: 15,
+                          height: 15,
+                          backgroundColor: accent,
+                          borderRadius: 10,
+                        },
+                      ]}
+                    >
+                      <Check size={11} color={paper} strokeWidth={3} />
+                    </View>
+                  )}
+                </View>
+              </Tap>
+            ))}
+          </View>
         </View>
-      </View>
+      )}
       <SheetFooter>
         <View style={{ gap: 8 }}>
           {invalid && (

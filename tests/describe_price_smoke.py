@@ -27,6 +27,16 @@ def run(browser, size):
         v.page.get_by_text('€49.95').first.wait_for()
         v.snapshot('result')
 
+        # No illustration fits a scarf, so the sheet points to a photo instead of a T-shirt.
+        v.tap('Back to shopping', 'Describe an item')
+        item.fill('blue silk scarf')
+        v.text('We don’t have an illustration of a scarf yet. A photo works for any piece.')
+        v.button('Sign in for photos').wait_for()
+        expect(v.button('Type: T-shirt')).to_have_count(0)
+        v.snapshot('photo')
+        v.tap('All 21 types', 'Type: T-shirt')
+        expect(item).to_have_value('Blue silk T-shirt')
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
