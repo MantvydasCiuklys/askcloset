@@ -69,7 +69,7 @@ export const warmCoat = (p: Piece) =>
 export function heavyInHeat(p: Piece) {
   return (
     warmCoat(p) ||
-    /sweater|jumper|cardigan|sweatshirt|hoodie|fleece/i.test(p.name) ||
+    /sweater|jumper|cardigan|sweatshirt|hoodie|fleece|(?:turtle|polo|roll)[ -]?neck/i.test(p.name) ||
     (!p.materialEstimated && /wool|cashmere|fleece/i.test(p.name + ' ' + knownFabric(p))) ||
     (['Tops', 'Bottoms', 'Dresses', 'Outerwear'].includes(p.category) && /leather/i.test(knownFabric(p)))
   )
@@ -92,7 +92,11 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
   if ((wet || temp < 7) && p.category === 'Shoes' && highHeels.test(p.name)) return -3
   if (temp < 12 && /shorts|tank top|crop top|sundress|sleeveless|mini ?skirt/i.test(p.name)) return -3
   if (temp < 7 || condition === 'Snowy') {
-    if (tee.test(p.name) || /slip dress|(?:thin|sheer|summer) (?:dress|skirt)/i.test(p.name)) return -3
+    if (
+      tee.test(p.name) ||
+      /\bpolo(?: shirt)?$|slip dress|(?:thin|sheer|summer) (?:dress|skirt)/i.test(p.name)
+    )
+      return -3
     if (!p.materialEstimated && /satin|silk|linen/i.test(description)) return -3
   }
   if (

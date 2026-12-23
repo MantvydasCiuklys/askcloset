@@ -7,17 +7,17 @@ import type { Category, Occasion, Piece, Weather } from './stylist.ts'
 // brand names or an entire receipt. Never copy them into the stylist's voice.
 const terms: Record<Category, [RegExp, string]> = {
   Tops: [
-    /\b(t[ ‐‑-]?shirt|tee|tank top|crop top|shirt|sweater|jumper|cardigan|hoodie|blouse|sweatshirt)\b/,
+    /\b(t[ ‐‑-]?shirt|tee|tank top|crop top|polo shirt|shirt|turtleneck|camisole|bodysuit|sweater|jumper|cardigan|hoodie|blouse|sweatshirt)\b/,
     'top',
   ],
   Bottoms: [/\b(jeans|trousers|pants|chinos|shorts|leggings|skirt|sweatpants|joggers)\b/, 'bottoms'],
   Outerwear: [
-    /\b(blazer|trench coat|trench|bomber|jacket|coat|parka|raincoat|puffer|shell|windbreaker)\b/,
+    /\b(blazer|trench coat|trench|bomber|jacket|coat|parka|raincoat|peacoat|overcoat|puffer|shell|windbreaker|anorak|vest|waistcoat|overshirt|fleece)\b/,
     'outer layer',
   ],
-  Dresses: [/\b(dress|jumpsuit)\b/, 'one-piece'],
+  Dresses: [/\b(dress|jumpsuit|romper)\b/, 'one-piece'],
   Shoes: [
-    /\b(sneakers|trainers|heels|boots|booties|loafers|sandals|slides|slippers|flip[ -]?flops|flats|pumps|stilettos|wellies)\b/,
+    /\b(sneakers|trainers|heels|boots|booties|loafers|brogues|mules|espadrilles|moccasins|wedges|sandals|slides|slippers|flip[ -]?flops|flats|pumps|stilettos|wellies)\b/,
     'shoes',
   ],
   Bags: [/\b(tote|backpack|handbag|clutch)\b/, 'bag'],
@@ -204,7 +204,11 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
         `Wear the ${layer.label} over your ${base.label} to dress up the ${bottom.label}.`,
         'Polished denim',
       )
-    if (['jacket', 'blazer', 'trench', 'trench coat', 'bomber', 'coat'].includes(layer.noun))
+    if (
+      ['jacket', 'blazer', 'trench', 'trench coat', 'bomber', 'coat', 'overcoat', 'peacoat'].includes(
+        layer.noun,
+      )
+    )
       return note(`Wear the ${layer.label} open to show your ${base.label} underneath.`)
   }
 

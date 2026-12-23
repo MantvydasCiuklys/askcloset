@@ -4,6 +4,7 @@ import { ArrowRight, Link2, PencilLine, Plus, Upload, X } from 'lucide-react-nat
 import * as Crypto from 'expo-crypto'
 import type { Check } from './checks'
 import { euro, pastedLink, productLink, type ShoppingEntry } from './journal'
+import { looksDifferent } from './kinds'
 import { linkMatches, type LinkMatch } from './linkMatches'
 import { productHint } from './productHint'
 import { describedPiece } from './describeFind'
@@ -209,7 +210,9 @@ function ProductForm({
               </View>
               <View style={{ flex: 1, gap: 5 }}>
                 <T f="m" size={13} color={muted}>
-                  {hint.approximate || hint.kind ? 'Closest shape' : 'Suggested from the link'}
+                  {hint.approximate || looksDifferent(hint.kind)
+                    ? 'Closest shape'
+                    : 'Suggested from the link'}
                 </T>
                 <T f="s" size={tiny ? 16 : 18}>
                   {hint.text}

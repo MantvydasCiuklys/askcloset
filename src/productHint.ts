@@ -30,7 +30,8 @@ export function productHint(input: string, clue = '') {
     const named = findShades(words).length
     const shade = named === 1 ? color : named ? undefined : hinted
     const name = kind ?? (basic.label === 'T-shirt' ? basic.label : basic.label.toLowerCase())
-    const phrase = [shade, material?.toLowerCase(), name].filter(Boolean).join(' ')
+    const fabric = material?.toLowerCase() ?? ''
+    const phrase = [shade, !name.includes(fabric) && fabric, name].filter(Boolean).join(' ')
     const text = phrase.charAt(0).toUpperCase() + phrase.slice(1)
     return { basic, color: shade, material, approximate, kind, text }
   }

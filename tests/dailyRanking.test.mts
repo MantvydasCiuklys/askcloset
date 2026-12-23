@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { basicCatalog, basicPiece } from '../src/basics.ts'
+import { weatherFit } from '../src/dailyRanking.ts'
 import { planWeek } from '../src/weekPlan.ts'
 import {
   freshData,
@@ -509,4 +510,18 @@ test('a coat goes to dinner before a puffer, and a warm day skips the hoodie', (
   assert.ok(best('Date night', 3).includes('coat'))
   assert.ok(!best('Weekend', 24).includes('hoodie'))
   assert.ok(best('Weekend', 10).includes('hoodie'))
+})
+
+test('a turtleneck waits for cooler days and a polo shirt for warmer ones', () => {
+  const top = (name: string) => ({
+    ...freshData().items.find((p) => p.id === 'shirt')!,
+    name,
+    material: '',
+  })
+  const fit = (name: string, temp: number) =>
+    weatherFit(top(name), { ...freshData().weather, temp, condition: 'Cloudy' }, 'Everyday')
+  assert.ok(fit('Black turtleneck', 27) < 0)
+  assert.equal(fit('Black turtleneck', 3), 0)
+  assert.ok(fit('Navy polo shirt', 3) < 0)
+  assert.equal(fit('Navy polo shirt', 27), 0)
 })

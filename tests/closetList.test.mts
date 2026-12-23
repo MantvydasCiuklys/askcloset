@@ -254,3 +254,18 @@ test('a piece keeps the name the owner gave its type, whatever the picture shows
   owned[0].name = 'Black hoodie'
   assert.equal(closetList('black hoodie', owned).rows[0].status, 'owned')
 })
+
+test('a suit is listed as two pieces, and a linen shirt is not a second plain one', () => {
+  assert.equal(
+    closetList('gray suit', []).rows[0].message,
+    'List the jacket and trousers as separate pieces.',
+  )
+  const { rows } = closetList('white shirt, white linen shirt', [])
+  assert.deepEqual(
+    rows.map((r) => [r.status, r.piece?.name, r.message]),
+    [
+      ['ready', 'White shirt', ''],
+      ['ready', 'White linen shirt', ''],
+    ],
+  )
+})

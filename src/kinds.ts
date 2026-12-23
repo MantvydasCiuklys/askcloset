@@ -63,9 +63,16 @@ export const kinds: [string, string, RegExp][] = [
   ['tee', 'camisole', /\b(camisoles?|camis?)\b/],
   ['tee', 'polo shirt', /\bpolo\b/],
   ['tee', 'bodysuit', /\bbodysuits?\b/],
+  ['shirt', 'linen shirt', /\blinen (button (down|up) )?shirts?\b/],
+  ['shirt', 'denim shirt', /\bdenim shirts?\b/],
+  ['shirt', 'flannel shirt', /\bflannel shirts?\b/],
   ['shirt', 'blouse', /\bblouses?\b/],
   ['hoops', 'earrings', /(?<!hoop )\bearrings?\b/],
 ]
+
+// The illustration shows these well, so there is nothing to explain about it.
+const pictured = new Set(['linen shirt', 'denim shirt', 'flannel shirt', 'chinos'])
+export const looksDifferent = (kind?: string) => !!kind && !pictured.has(kind)
 
 export function namedKind(template: string, name: string) {
   const words = name.toLowerCase().replace(/[-‐‑–—\s]+/g, ' ')

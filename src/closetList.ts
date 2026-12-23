@@ -5,8 +5,10 @@ import {
   describedPiece,
   findShades,
   setFindColor,
+  wholeSuit,
   withoutPicture,
 } from './describeFind.ts'
+import { looksDifferent } from './kinds.ts'
 import { inEnglish } from './foreignWords.ts'
 import { productHint } from './productHint.ts'
 import { isPersonal, type Piece } from './stylist.ts'
@@ -220,10 +222,12 @@ export function closetList(
       reasons,
       message:
         reasons[0] === 'unknown' && missing
-          ? 'No illustration of ' + missing + ' yet. Add a photo of it later.'
+          ? missing === wholeSuit
+            ? 'List the jacket and trousers as separate pieces.'
+            : `No illustration of ${missing} yet. Add a photo ${missing.startsWith('a ') || missing.startsWith('an ') ? 'of it ' : ''}later.`
           : reasons.length
             ? messages[reasons[0]]
-            : kind
+            : looksDifferent(kind)
               ? 'Shown as the closest shape.'
               : '',
     }

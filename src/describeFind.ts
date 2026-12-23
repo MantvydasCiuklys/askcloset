@@ -144,6 +144,7 @@ export function describeFind(text: string, category?: Category) {
   return { basic, approximate, kind, color, material }
 }
 
+export const wholeSuit = 'a whole suit'
 // Things people wear that the illustrations don't cover. A photo can check any of them.
 const unpictured: [string, RegExp][] = [
   ['a scarf', /\b(scarf|scarves|shawls?|bandanas?)\b/],
@@ -159,6 +160,9 @@ const unpictured: [string, RegExp][] = [
   ['underwear', /\b(underwear|bras?|bralettes?|briefs|boxers|lingerie)\b/],
   ['a wallet', /\b(wallets?|card ?holders?)\b/],
   ['a kimono', /\bkimonos?\b/],
+  ['flip-flops or slippers', /\b(flip[ -]?flops?|slides|sliders|slippers?|clogs?|crocs)\b/],
+  ['an umbrella', /\bumbrellas?\b/],
+  [wholeSuit, /\b(track ?)?suits?\b/],
 ]
 export function withoutPicture(text: string) {
   const words = (text + ' ' + garmentsInEnglish(text)).toLowerCase()

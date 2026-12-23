@@ -50,6 +50,8 @@ test('everyday words for shapes and shades are understood', () => {
 test('things without an illustration are named, so a photo can be suggested', () => {
   for (const [text, name] of [
     ['blue silk scarf', 'a scarf'],
+    ['black flip-flops', 'flip-flops or slippers'],
+    ['gray suit', 'a whole suit'],
     ['rudas diržas', 'a belt'],
     ['Strumpfhose schwarz', 'socks or tights'],
     ['black swim shorts', 'swimwear'],

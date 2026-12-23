@@ -11,6 +11,7 @@ import {
   setFindColor,
   withoutPicture,
 } from './describeFind.ts'
+import { looksDifferent } from './kinds'
 import { productHint } from './productHint'
 import { euroCents } from './journal.ts'
 import type { Piece } from './stylist'
@@ -212,7 +213,7 @@ function DescriptionForm({
         <View style={spread}>
           <T f="s">
             {selected
-              ? approximate || kind
+              ? approximate || looksDifferent(kind)
                 ? 'Closest shape'
                 : 'Reference image'
               : other
