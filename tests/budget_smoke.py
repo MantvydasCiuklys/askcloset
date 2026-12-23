@@ -39,7 +39,7 @@ def run(browser, size):
         v.snapshot('over')
         price.fill('45')
         v.text('Leaves €25.00 of your budget this month')
-        v.tap('Apply to check')
+        v.tap('Save estimate')
         note = v.page.get_by_text('Leaves €25.00 of your budget this month')
         note.scroll_into_view_if_needed()
         expect(note).to_be_visible()

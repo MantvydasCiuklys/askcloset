@@ -179,7 +179,7 @@ def run(browser, url, w, h):
         tap("Check linked item")
         tap("Cost per wear" if w >= 365 else "Price check, cost per wear")
         field("Price (€)").fill("42")
-        tap("Apply to check")
+        tap("Save estimate")
         tap("Back to shopping")
         tap("Check a product link")
         product.fill(link)

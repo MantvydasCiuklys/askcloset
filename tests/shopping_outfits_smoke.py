@@ -43,7 +43,7 @@ def run(browser, width):
         tap("Why?")
         visible("How it compares")
         visible("Example comparison")
-        visible("No swap")
+        visible("A similar piece from the sample wardrobe works in all 5 outfits, too.")
         shot("sample-breakdown")
         tap("Close")
         photo("Upload photo",["shopping/cherry"])

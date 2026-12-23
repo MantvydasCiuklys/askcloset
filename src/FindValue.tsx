@@ -238,7 +238,7 @@ function Estimate({ piece, price, wears: initial, similar, history, budget, appl
       )}
       <SheetFooter>
         <Action
-          label={removing ? 'Remove price' : !dirty && price !== undefined ? 'Done' : 'Apply to check'}
+          label={removing ? 'Remove price' : !dirty && price !== undefined ? 'Done' : 'Save estimate'}
           icon={removing ? Tag : Check}
           on={submit}
           disabled={!!error || (cents === undefined && !removing)}

@@ -1,9 +1,9 @@
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { Check, ChevronRight, Layers, Shirt } from 'lucide-react-native'
-import { Action, Sheet, T, Tap, accent, ink, muted, tile, lilac, row, line, spread, center } from './ui'
+import { Check, ChevronRight, Shirt } from 'lucide-react-native'
+import { Action, Sheet, T, Tap, accent, muted, tile, lilac, row, line, spread } from './ui'
 import { Collage } from './Outfit'
-import type { Coverage, Decision, Idea } from './purchase'
+import { garment, type Coverage, type Decision, type Idea } from './purchase'
 import type { Piece } from './stylist'
 
 type Props = {
@@ -29,13 +29,19 @@ export function OutfitBreakdown({
 }: Props) {
   const { width } = useWindowDimensions()
   const tiny = width < 375
-  const { complete, covered, uncovered, rows } = coverage
+  const { complete, covered, rows } = coverage
   const canCompare = !!comparisonCount || !!similarCount
-  const counts = [
-    { label: complete === 1 ? 'Outfit' : 'Outfits', value: complete },
-    { label: 'Can swap', value: covered },
-    { label: 'No swap', value: uncovered },
-  ]
+  const own = demo ? 'the sample wardrobe' : 'what you own'
+  const summary =
+    covered === complete
+      ? complete === 1
+        ? `A similar piece from ${own} works in this outfit, too.`
+        : `A similar piece from ${own} works in all ${complete} outfits, too.`
+      : covered
+        ? `A similar piece from ${own} works in ${covered} of ${complete} outfits.`
+        : similarCount
+          ? `You’d need the new piece for ${complete === 1 ? 'this outfit' : `all ${complete} outfits`}.`
+          : `Nothing similar in ${own}, so ${complete === 1 ? 'this outfit is' : `all ${complete} outfits are`} new.`
   return (
     <Sheet title="How it compares" close={close} width={564}>
       <View style={{ gap: 8 }}>
@@ -59,30 +65,25 @@ export function OutfitBreakdown({
       </View>
       {pick && <Action {...pick} />}
       {!!complete && canCompare && (
-        <>
-          <View style={[row, { paddingVertical: 16, backgroundColor: lilac, borderRadius: 17 }]}>
-            {counts.map(({ label, value }, index) => (
+        <View style={{ gap: 12, padding: 16, backgroundColor: lilac, borderRadius: 17 }}>
+          <T f="s" size={15} style={{ lineHeight: 21 }}>
+            {summary}
+          </T>
+          {/* One part per outfit, filled when something owned can take the find's place. */}
+          <View style={[row, { gap: 5 }]} aria-hidden>
+            {Array.from({ length: complete }, (_, index) => (
               <View
-                key={label}
-                style={[
-                  center,
-                  { flex: 1, borderLeftWidth: index ? 1 : 0, borderColor: '#dcd2ee', gap: 4 },
-                ]}
-              >
-                <T f="h" size={27} color={index === 1 ? accent : ink}>
-                  {value}
-                </T>
-                <T f="m" size={tiny ? 12 : 14}>
-                  {label}
-                </T>
-              </View>
+                key={index}
+                style={{
+                  flex: 1,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: index < covered ? accent : '#dcd2ee',
+                }}
+              />
             ))}
           </View>
-          <T color={muted} size={14} style={{ lineHeight: 20 }}>
-            A swap replaces the store item with a similar piece from {demo ? 'the sample' : 'your'}{' '}
-            wardrobe. Each complete outfit counts once.
-          </T>
-        </>
+        </View>
       )}
       {rows.length ? (
         <View>
@@ -90,10 +91,12 @@ export function OutfitBreakdown({
             const replacement =
               alternatives.find((p) => p.id === decision.alternative?.id) ?? alternatives[0]
             const text = replacement
-              ? 'Try ' + replacement.name.toLowerCase()
-              : canCompare
-                ? 'No compatible swap'
-                : 'View outfit'
+              ? 'Try ' + (demo ? 'the ' : 'your ') + garment(replacement)
+              : 'With ' +
+                idea.items
+                  .slice(1, 3)
+                  .map((p) => garment(p))
+                  .join(' and ')
             return (
               <Tap
                 key={idea.occasion}
@@ -114,12 +117,7 @@ export function OutfitBreakdown({
                     {idea.occasion}
                   </T>
                   <View style={[row, { gap: 5, alignItems: 'flex-start' }]}>
-                    {ready &&
-                      (replacement ? (
-                        <Check color="#24634d" size={15} />
-                      ) : (
-                        <Layers color={muted} size={15} />
-                      ))}
+                    {ready && !!replacement && <Check color="#24634d" size={15} />}
                     <T
                       color={ready && replacement ? '#24634d' : muted}
                       style={{ flex: 1, lineHeight: 18 }}
