@@ -480,6 +480,7 @@ export function WeekPlanner({
       }}
     />
   )
+  const pickLabel = existing ? 'Pick another outfit' : 'Pick an outfit'
   return (
     <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
       <View style={[spread, { gap: 8 }]}>
@@ -617,10 +618,10 @@ export function WeekPlanner({
             />
           )}
           <View style={[spread, { gap: 6 }]}>
-            {look && !existing && (
-              <Tap label="Pick an outfit" on={() => generate(date)} style={link}>
+            {look && date >= today && (
+              <Tap label={pickLabel} on={() => generate(date)} style={link}>
                 <T f="s" size={14} color={accent}>
-                  Pick an outfit
+                  {pickLabel}
                 </T>
                 <ChevronRight size={16} color={accent} />
               </Tap>

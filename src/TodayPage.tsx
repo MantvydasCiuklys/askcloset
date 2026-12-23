@@ -7,6 +7,7 @@ import { completeOutfit } from './outfitBase'
 import { untried } from './journal'
 import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
+import { PickSaved } from './PickSaved'
 import { dayLabel as labelForDay } from './planDates'
 import { closetItems, isPersonal, partOf, wardrobeGap, type Data } from './stylist'
 import { TodayHeader } from './TodayHeader'
@@ -45,7 +46,17 @@ export function TodayPage(props: Props) {
   return (
     <>
       {picking ? (
-        <PickingHeader day={picking} small={small} cancel={() => go('Planner', picking)} />
+        <PickingHeader day={picking} small={small} cancel={() => go('Planner', picking)}>
+          <PickSaved
+            data={data}
+            day={picking}
+            today={day}
+            pick={(saved) => {
+              cancelStyling()
+              outfits.confirmPlan(picking, saved)
+            }}
+          />
+        </PickingHeader>
       ) : (
         <TodayHeader
           shown={look}
@@ -153,7 +164,14 @@ export function TodayPage(props: Props) {
   )
 }
 
-function PickingHeader({ day, small, cancel }: { day: string; small: boolean; cancel: () => void }) {
+type PickingProps = {
+  day: string
+  small: boolean
+  cancel: () => void
+  children: React.ReactNode
+}
+
+function PickingHeader({ day, small, cancel, children }: PickingProps) {
   return (
     <View style={[spread, { marginBottom: small ? 12 : 18, gap: 10 }]}>
       <View style={{ flex: 1, gap: 5 }}>
@@ -163,6 +181,7 @@ function PickingHeader({ day, small, cancel }: { day: string; small: boolean; ca
         <T color={muted} size={14}>
           Using your current weather setting
         </T>
+        {children}
       </View>
       <Tap
         on={cancel}
