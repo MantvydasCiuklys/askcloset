@@ -539,3 +539,21 @@ test('a plain coat beats a raincoat in snow, and a warm one beats both', () => {
   assert.ok(fit(warm) > fit(plain))
   assert.ok(fit(plain) > fit(rain))
 })
+
+test('on a warm day light clothes and shoes go before a hoodie and boots', () => {
+  const clothes = [
+    { ...basicPiece('knit', 'Gray', 'hoodie'), name: 'Gray hoodie' },
+    basicPiece('tee', 'White', 'tee'),
+    basicPiece('jeans', 'Blue', 'jeans'),
+    basicPiece('boots', 'Black', 'boots'),
+    basicPiece('sneakers', 'White', 'sneakers'),
+  ]
+  const warm = { ...freshData(), items: clothes, weather: { temp: 24, condition: 'Sunny' as const } }
+  assert.deepEqual(new Set(recommend(warm)[0].ids), new Set(['tee', 'jeans', 'sneakers']))
+  // They are still there when nothing lighter is.
+  const only = clothes.filter((p) => p.id !== 'tee' && p.id !== 'sneakers')
+  assert.deepEqual(
+    new Set(recommend({ ...warm, items: only })[0].ids),
+    new Set(['hoodie', 'jeans', 'boots']),
+  )
+})

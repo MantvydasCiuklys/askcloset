@@ -672,7 +672,7 @@ function ideasFor(
       const choice = ranked(category).find(
         ({ piece }) =>
           !((night || rainy || occasion === 'Work') && /sunglasses/i.test(piece.name)) &&
-          weatherFit(piece, weather, occasion) >= 0 &&
+          weatherFit(piece, weather, occasion) > -1 &&
           picked.every((p) => compatible(p, piece)),
       )
       if (choice) picked.push(choice.piece)

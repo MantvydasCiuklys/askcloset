@@ -38,8 +38,8 @@ function suitsWeather(pieces: Piece[], look: Look, weather: Weather) {
   const colder = { ...weather, temp: weather.temp - 5 }
   return pieces.every(
     (p) =>
-      weatherFit(withEnglishName(p), weather, look.occasion) >= 0 &&
-      (covered || weatherFit(withEnglishName(p), colder, look.occasion) >= 0),
+      weatherFit(withEnglishName(p), weather, look.occasion) > -1 &&
+      (covered || weatherFit(withEnglishName(p), colder, look.occasion) > -1),
   )
 }
 

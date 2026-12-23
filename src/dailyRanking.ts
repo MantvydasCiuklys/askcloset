@@ -110,6 +110,9 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
     return -3
   if (temp >= 25 && heavyInHeat(p)) return -3
   if (temp >= 32 && !wet && isBoot(p)) return -3
+  // Still wearable on a warm day, but lighter clothes and shoes go first.
+  if (temp >= 23 && heavyInHeat(p)) return -1
+  if (temp >= 23 && !wet && isBoot(p)) return -0.5
   if (temp > 22 && p.category === 'Outerwear' && !(wet && rainLayer.test(p.name))) return -3
   if (condition === 'Rainy' && isRainBoot(p)) return 1
   if (
