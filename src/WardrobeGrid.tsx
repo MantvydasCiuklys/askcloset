@@ -404,7 +404,7 @@ const WardrobeTile = React.memo(function WardrobeTile({
                 : item.stored
                   ? 'Put away'
                   : item.template
-                    ? 'Basic · ' + item.category
+                    ? item.category
                     : item.category}
             </T>
           )}

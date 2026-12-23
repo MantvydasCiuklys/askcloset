@@ -244,7 +244,7 @@ export function WishlistComparison({
                   '.'
                 : finds[index].hasCategory
                   ? 'No similar, available piece fit this combination.'
-                  : 'Add a piece in this category to check for substitutes.'}
+                  : 'Add a piece in this category to see if something similar works.'}
             </T>
           </>
         )}
@@ -320,7 +320,7 @@ export function WishlistComparison({
           <View
             style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: line, paddingVertical: 4 }}
           >
-            {['Similar pieces', 'Looks with shoes', 'No substitute'].map((metric, j) => (
+            {['Similar pieces', 'Outfits', 'New outfits'].map((metric, j) => (
               <View style={[row, center, { minHeight: j === 0 ? 38 : 29 }]} key={metric}>
                 {finds.map(({ entry, hasCategory, coverage, similar }, i) => {
                   const value =
@@ -417,8 +417,7 @@ export function WishlistComparison({
         {current && <Action label="Back to my check" on={close} secondary />}
         {!!count && (
           <T color={muted} size={13} style={{ lineHeight: 18 }}>
-            “No substitute” counts looks with shoes where no similar, available piece could replace the
-            find.
+            New outfits are the ones no similar piece you have could complete.
           </T>
         )}
       </View>

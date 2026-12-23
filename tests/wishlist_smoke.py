@@ -84,8 +84,7 @@ def run(browser, width):
         visible("Sample wardrobe · 23 items")
         visible("€79.00")
         visible("€99.50")
-        visible("Looks with shoes")
-        visible("No substitute")
+        visible("New outfits")
         visible("Example comparison")
         no_personal_verdict()
         assert page.evaluate("document.documentElement.scrollWidth") <= width

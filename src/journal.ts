@@ -193,7 +193,9 @@ export function reviewWish(data: Data, entry: ShoppingEntry) {
   const count =
     covered < complete ? covered + ' of ' + complete : complete === 2 ? 'both' : 'all ' + complete
   const looks = complete === 1 ? 'this outfit' : count + ' outfits'
-  return { verdict, reason: 'You can recreate ' + looks + ' with ' + withWhat + '.' }
+  const owned = withWhat[0].toUpperCase() + withWhat.slice(1)
+  const works = /[^s]s$|own$/.test(withWhat) ? ' already work in ' : ' already works in '
+  return { verdict, reason: owned + works + looks + '.' }
 }
 
 // What each saved find would add today, for telling a long wishlist apart.
@@ -278,7 +280,7 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
   if (!a.coverage.uncovered && !b.coverage.uncovered)
     return {
       title: 'Try the similar pieces first.',
-      reason: 'Every complete outfit shown has a substitute in this wardrobe.',
+      reason: 'Pieces in this wardrobe already work in every outfit shown.',
     }
   if (finds.some((f) => f.similar.some((s) => s.piece.laundry)))
     return {
@@ -302,16 +304,10 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
     return {
       title: 'Our pick · ' + label(more),
       reason:
-        'We found no substitute for this pick in ' +
-        more.coverage.uncovered +
-        (more.coverage.uncovered === 1 ? ' look. ' : ' looks. ') +
+        `It adds ${more.coverage.uncovered} new ${more.coverage.uncovered === 1 ? 'outfit' : 'outfits'}. ` +
         (less.coverage.uncovered
-          ? 'The other item has ' +
-            less.coverage.uncovered +
-            (less.coverage.uncovered === 1 ? ' such look.' : ' such looks.')
-          : 'You can recreate ' +
-            (less.coverage.complete === 2 ? 'both' : 'all ' + less.coverage.complete) +
-            ' looks for the other item.'),
+          ? `The other one adds ${less.coverage.uncovered}.`
+          : 'The other one adds none, because similar pieces you own already work in its outfits.'),
     }
   if (more.coverage.uncovered === less.coverage.uncovered) {
     const pa = a.entry.priceCents,
@@ -329,7 +325,7 @@ function weigh(finds: Find[], wardrobe: Piece[]) {
           label(pa < pb ? a : b) +
           ' · ' +
           euro(Math.abs(pa - pb)) +
-          ' less. Both have the same number of looks without a substitute.',
+          ' less. Both add the same number of new outfits.',
       }
   }
   return {

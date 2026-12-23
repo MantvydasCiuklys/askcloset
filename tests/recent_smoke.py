@@ -135,7 +135,7 @@ def run(browser, width):
         assert not any(p.get("photo") for p in updated["items"])
         visible("My wardrobe · 4 items")
         expect(first).to_have_value("25.00")
-        visible("Looks with shoes")
+        visible("New outfits")
         page.reload()
         empty_checks()
         verify_wishlist()

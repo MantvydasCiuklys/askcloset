@@ -358,13 +358,7 @@ export function ShoppingLook({
                   {garment.name}
                 </T>
                 <T color={i || wearing ? muted : accent} size={13}>
-                  {!i && !wearing
-                    ? 'New piece'
-                    : sample
-                      ? 'Sample'
-                      : garment.template
-                        ? 'Basic'
-                        : 'Owned'}
+                  {!i && !wearing ? 'New piece' : sample ? 'Sample' : 'Owned'}
                 </T>
               </View>
             </>
