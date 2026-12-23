@@ -64,6 +64,28 @@ export function saveActions(home: HomeState, setData: (next: Data) => void) {
     void store(next, true)
     notify(combined ? 'Wardrobe changes saved' : 'Using the saved wardrobe')
   }
+  // Unlike a second tab, another device isn't in front of the owner. Leave the
+  // page as it is unless it shows something that is gone.
+  function adoptAccountChanges(next: Data, combined: boolean) {
+    const wearable = new Set(next.items.flatMap((p) => (p.laundry || p.stored ? [] : p.id)))
+    const { item, detail } = page
+    setData(next)
+    if (combined) void store(next)
+    page.setSession((s) =>
+      forgetChecks(
+        s,
+        staleEntries(data.shopping ?? [], next).map(({ piece }) => piece.id),
+      ),
+    )
+    if (
+      styling.looks.some((look) => look.ids.some((id) => !wearable.has(id))) ||
+      (!styling.looks.length && wearable.size) ||
+      detail?.ids.some((id) => !wearable.has(id)) ||
+      (item && !next.items.some((p) => p.id === item.id))
+    )
+      refresh(next, style, pin && wearable.has(pin) ? pin : undefined)
+    notify(combined ? 'Combined with changes from another device' : 'Updated from another device')
+  }
   function changeWeather(weather: Weather) {
     const next = { ...data, weather }
     change(next)
@@ -74,6 +96,6 @@ export function saveActions(home: HomeState, setData: (next: Data) => void) {
     refresh(next, next.preference, undefined)
     notify('Preferences saved')
   }
-  return { change, reversible, adoptTabChanges, changeWeather, savePreferences }
+  return { change, reversible, adoptTabChanges, adoptAccountChanges, changeWeather, savePreferences }
 }
 export type SaveActions = ReturnType<typeof saveActions>

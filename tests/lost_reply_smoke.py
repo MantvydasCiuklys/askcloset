@@ -64,7 +64,6 @@ def run(browser):
     page.route('**/*', cloud.handle)
     page.goto(url)
     waiting = page.get_by_text('Changes saved on this device. Waiting to sync.')
-    conflict = page.get_by_text('Your account wardrobe changed elsewhere', exact=False)
 
     def rename(name):
         page.get_by_role('button', name='Profile and preferences', exact=True).click()
@@ -90,10 +89,12 @@ def run(browser):
     page.wait_for_function("!Object.keys(localStorage).some((k) => k.endsWith('forma-sync-pending'))")
 
     # An edit from another device is still never overwritten.
-    cloud.state, cloud.revision = {**cloud.state, 'name': 'Laptop'}, 'laptop'
+    cloud.state, cloud.revision = {**cloud.state, 'budgetCents': 5000}, 'laptop'
     rename('Phone')
-    expect(conflict).to_be_visible()
-    assert cloud.state['name'] == 'Laptop' and cloud.refused == 1
+    expect(page.get_by_text('Combined with changes from another device')).to_be_visible()
+    page.wait_for_function("!Object.keys(localStorage).some((k) => k.endsWith('forma-sync-pending'))")
+    assert (cloud.state['name'], cloud.state['budgetCents']) == ('Phone', 5000)
+    assert cloud.refused == 1
     page.close()
 
 

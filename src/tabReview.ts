@@ -35,7 +35,7 @@ function describe(data: Data, key: TabField, changes: TabField[], values: TabRev
   if (key !== 'wardrobe') values[key] = show(data, key)
 }
 
-function fits(data: Data, guest: boolean) {
+export function fits(data: Data, guest: boolean) {
   const json = JSON.stringify(data)
   return guest
     ? json.length <= 2 * 1024 * 1024

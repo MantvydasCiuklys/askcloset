@@ -88,3 +88,21 @@ test('edits stored before revisions were chosen still open, and broken ones do n
   ])
     assert.throws(() => phone.unpack(broken, true))
 })
+
+test('the starting copy is used only with the revision it belongs to', () => {
+  const phone = device('phone')
+  phone.adopt('"a"', '{"name":"A"}')
+  const edit = phone.pack('mine')
+  const copy = phone.packCopy()!
+  const reopened = device('later')
+  reopened.unpack(edit, true)
+  reopened.unpackCopy(copy)
+  assert.equal(reopened.copy(), '{"name":"A"}')
+  reopened.adopt('"b"')
+  reopened.unpackCopy(copy)
+  assert.equal(reopened.copy(), undefined)
+  for (const broken of [null, '', '{', '[]']) assert.doesNotThrow(() => reopened.unpackCopy(broken))
+  const save = phone.request()
+  save.saved('"c"', 'mine')
+  assert.equal(phone.copy(), 'mine')
+})

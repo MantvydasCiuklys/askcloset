@@ -3,7 +3,8 @@ import { createMediaCleanup, references } from './mediaCleanup.ts'
 import { createUploadCleanup } from './uploadCleanup.ts'
 import { restoreWardrobe } from './wardrobeState.ts'
 import { createTabLock } from './tabLock.ts'
-import { planTabChanges, type TabReview } from './tabReview.ts'
+import { mergeWardrobes } from './mergeWardrobes.ts'
+import { fits, planTabChanges, type TabReview } from './tabReview.ts'
 import { removedMedia } from './removedMedia.ts'
 
 const DEVICE = 'forma-device'
@@ -49,6 +50,10 @@ export function createWardrobeSync(
     getAllKeys?: () => Promise<readonly string[]>
     locks?: LockManager | null
     localTabs?: boolean
+    // Reads the account without accepting it as the basis for the next save.
+    peek?: () => Promise<{ state: unknown; changed: boolean; adopt: () => void }>
+    // The account wardrobe that the current edits started from.
+    common?: () => string | undefined
   } = {},
 ) {
   const tabs =
@@ -93,11 +98,11 @@ export function createWardrobeSync(
       }
     })
   }
-  function network(operation: () => Promise<void>) {
+  function network<T>(operation: () => Promise<T>) {
     return pushes(async () => {
       if (!tabs || options.guest) return operation()
       try {
-        await tabs('push', operation, () => {
+        return await tabs('push', operation, () => {
           throw new SaveError('sync')
         })
       } catch (error) {
@@ -235,6 +240,36 @@ export function createWardrobeSync(
   async function abandonUpload(id: string) {
     await uploads?.abandon(id)
     await retryUploads(id)
+  }
+
+  // Take over what another device saved. With edits waiting here, both sets are
+  // combined if they touch different things. Resolves to false if the owner has
+  // to choose. `apply` runs in the same step that accepts the account copy, so
+  // an edit can't slip in between and overwrite it.
+  function catchUp(apply: (data: Data, combined: boolean) => void): Promise<boolean> {
+    return network(async () => {
+      if (!account || !options.peek || latest === undefined) return false
+      const before = latest
+      const remote = await options.peek()
+      // A newer edit is on its way to the server and will come back here if needed.
+      if (latest !== before) return true
+      if (!remote.changed) return !pending
+      if (remote.state === null) return false
+      const theirs = restoreWardrobe(remote.state)
+      if (!hasPendingSync()) {
+        remote.adopt()
+        latest = durable = JSON.stringify(theirs)
+        apply(theirs, false)
+        return true
+      }
+      const common = options.common?.()
+      const merged =
+        common && mergeWardrobes(restoreWardrobe(JSON.parse(common)), JSON.parse(before), theirs)
+      if (!merged || !fits(merged, false)) return false
+      remote.adopt()
+      apply(merged, true)
+      return true
+    })
   }
 
   async function discardPending() {
@@ -447,6 +482,7 @@ export function createWardrobeSync(
     reviewTabChanges,
     resolveTabChanges,
     discardPending,
+    catchUp,
     device: () => token,
     createdUpload: uploads?.created,
     abandonUpload,

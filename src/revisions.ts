@@ -11,14 +11,30 @@ const limit = 40
 export function createRevisions(newId: () => string) {
   let base: string | null = null
   let tried: string[] = []
+  // The wardrobe at the base revision, to tell what changed on each device.
+  let copy: string | undefined
 
   return {
     // An account copy that was just read replaces everything known before it.
-    adopt(revision: string | null) {
+    adopt(revision: string | null, snapshot?: string) {
       base = revision
       tried = []
+      copy = snapshot
     },
     base: () => base,
+    // Stored beside a pending edit. A copy of any other revision is of no use.
+    packCopy: () =>
+      base && copy ? JSON.stringify({ revision: base, snapshot: copy } satisfies Stored) : undefined,
+    unpackCopy(saved: string | null) {
+      try {
+        const stored = JSON.parse(saved ?? 'null')
+        if (base && stored?.revision === base && typeof stored.snapshot === 'string')
+          copy = stored.snapshot
+      } catch {
+        // Without it, a conflict asks the owner as before.
+      }
+    },
+    copy: () => copy,
     // Every edit gets its revision when it is stored, so it survives a restart.
     pack(snapshot: string) {
       tried = [...tried, newId()].slice(-limit)
@@ -37,6 +53,7 @@ export function createRevisions(newId: () => string) {
       if (resume) {
         base = edit.revision
         tried = edit.tried ?? []
+        copy = undefined
       }
       return edit.snapshot
     },
@@ -50,8 +67,9 @@ export function createRevisions(newId: () => string) {
       return {
         headers,
         // Edits stored while this one was on its way keep their own revisions.
-        saved(revision: string) {
+        saved(revision: string, snapshot?: string) {
           base = revision
+          copy = snapshot
           tried = sent ? tried.slice(tried.indexOf(sent) + 1) : tried
         },
       }

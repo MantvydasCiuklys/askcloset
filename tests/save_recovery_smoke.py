@@ -115,7 +115,8 @@ def run(browser, size):
             tap('Discard and reload')
         tap('Profile and preferences')
         expect(name).to_have_value('Mia')
-        assert calls == ['GET','PUT','PUT','GET'],calls
+        # A refused save first reads the account copy to see if the edits can be combined.
+        assert calls == ['GET','PUT','PUT','GET','GET'],calls
         assert not errors, errors
         print('Recovery and conflict passed',size,flush=True)
     except Exception:

@@ -18,6 +18,8 @@ export { SaveError } from './wardrobeSync'
 export type { TabField, TabReview } from './tabReview'
 
 const root = process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web' ? '' : 'http://localhost:3000')
+// The account wardrobe that a pending edit started from.
+const COMMON = 'forma-sync-base'
 let access: Account | undefined
 let starting: Promise<Account> | undefined
 let wardrobe: ReturnType<typeof createWardrobeSync>
@@ -55,6 +57,7 @@ export function prepareAccount() {
       // Keep the base revision next to a pending edit. A second device, tab or
       // completed transfer may have changed the remote closet in the meantime.
       const revisions = createRevisions(() => Crypto.randomUUID())
+      let commonStored: string | null = null
       wardrobe = createWardrobeSync(
         {
           getItem: async (key, compareOnly) => {
@@ -66,21 +69,40 @@ export function prepareAccount() {
               (!compareOnly && !(await AsyncStorage.getItem(prefix + 'forma-sync-pending')))
             )
               return saved
-            return revisions.unpack(saved, !compareOnly)
+            const snapshot = revisions.unpack(saved, !compareOnly)
+            if (!compareOnly) revisions.unpackCopy(await AsyncStorage.getItem(prefix + COMMON))
+            return snapshot
           },
-          setItem: (key, value) =>
-            AsyncStorage.setItem(
-              prefix + key,
-              member && key === 'forma-state' ? revisions.pack(value) : value,
-            ),
-          removeItem: (key) => AsyncStorage.removeItem(prefix + key),
+          setItem: async (key, value) => {
+            if (!member || key !== 'forma-state') return AsyncStorage.setItem(prefix + key, value)
+            const edit = revisions.pack(value)
+            try {
+              await AsyncStorage.setItem(prefix + key, edit)
+            } catch {
+              // The edit matters more than the copy that helps to combine it.
+              await AsyncStorage.removeItem(prefix + COMMON)
+              return AsyncStorage.setItem(prefix + key, edit)
+            }
+            const copy = revisions.packCopy()
+            if (!copy || commonStored === revisions.base()) return
+            await AsyncStorage.setItem(prefix + COMMON, copy).then(
+              () => (commonStored = revisions.base()),
+              () => {},
+            )
+          },
+          removeItem: async (key) => {
+            await AsyncStorage.removeItem(prefix + key)
+            if (!member || key !== 'forma-state') return
+            commonStored = null
+            await AsyncStorage.removeItem(prefix + COMMON)
+          },
         },
         () => Crypto.randomUUID(),
         async () => {
           if (account.kind === 'demo') return null
           const response = await api('/state')
           const state = await response.json()
-          revisions.adopt(response.headers.get('etag'))
+          revisions.adopt(response.headers.get('etag'), JSON.stringify(state))
           if (member && state !== null && !revisions.base())
             throw new Error('Missing wardrobe revision.')
           return state
@@ -92,7 +114,7 @@ export function prepareAccount() {
           const response = await api('/state', 'PUT', snapshot, save.headers)
           const acknowledged = response.headers.get('etag')
           if (!acknowledged) throw new Error('Missing saved wardrobe revision.')
-          save.saved(acknowledged)
+          save.saved(acknowledged, snapshot)
         },
         member,
         {
@@ -104,6 +126,17 @@ export function prepareAccount() {
               .map((key) => key.slice(prefix.length)),
           locks: Platform.OS === 'web' ? (navigator.locks ?? null) : undefined,
           localTabs: Platform.OS === 'web' && !member,
+          common: revisions.copy,
+          peek: async () => {
+            const response = await api('/state')
+            const state = await response.json()
+            const revision = response.headers.get('etag')
+            return {
+              state,
+              changed: revision !== revisions.base(),
+              adopt: () => revisions.adopt(revision, JSON.stringify(state)),
+            }
+          },
         },
       )
       // Failed imports never change wardrobe state, so there may be no normal
@@ -212,6 +245,11 @@ export async function transferDevice(device: string) {
     ])
     await AsyncStorage.removeItem('forma-device')
   }
+}
+
+// Brings in changes that another device made to this account.
+export async function catchUp(apply: (data: Data, combined: boolean) => void) {
+  return access?.kind === 'member' && !erasing ? wardrobe.catchUp(apply) : false
 }
 
 export async function reloadCloud() {

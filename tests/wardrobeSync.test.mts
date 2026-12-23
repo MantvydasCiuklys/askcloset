@@ -355,3 +355,71 @@ test('normalizing older snapshots never silently rewrites a clean device or stra
     assert.equal(disk.has(PENDING), false)
   }
 })
+
+test('catching up combines a pending edit, and never touches one the owner must decide', async () => {
+  const disk = new Map<string, string>()
+  const storage = {
+    getItem: async (key: string) => disk.get(key) ?? null,
+    setItem: async (key: string, value: string) => void disk.set(key, value),
+    removeItem: async (key: string) => void disk.delete(key),
+  }
+  let cloud: Data = { ...freshData(), name: 'Start' }
+  let version = 0
+  let known = 0
+  let common = ''
+  const read = () => {
+    known = version
+    common = JSON.stringify(cloud)
+  }
+  const member = createWardrobeSync(
+    storage,
+    () => 'member-device',
+    async () => {
+      read()
+      return structuredClone(cloud)
+    },
+    async (snapshot) => {
+      if (known !== version) throw new SaveError('conflict')
+      cloud = JSON.parse(snapshot)
+      version++
+      read()
+    },
+    true,
+    {
+      common: () => common,
+      peek: async () => ({ state: structuredClone(cloud), changed: known !== version, adopt: read }),
+    },
+  )
+  const shown: [string, boolean][] = []
+  const apply = (next: Data, combined: boolean) => {
+    shown.push([next.name + ' ' + (next.notes?.['2030-01-01'] ?? ''), combined])
+    if (combined) void member.persist(next)
+  }
+  const elsewhere = (change: Partial<Data>) => {
+    cloud = { ...cloud, ...change }
+    version++
+  }
+  const start = await member.load()
+  assert.equal(await member.catchUp(apply), true)
+  assert.deepEqual(shown, [])
+
+  elsewhere({ name: 'Laptop' })
+  assert.equal(await member.catchUp(apply), true)
+  assert.deepEqual(shown.pop(), ['Laptop ', false])
+
+  elsewhere({ notes: { '2030-01-01': 'Laptop' } })
+  await assert.rejects(member.persist({ ...start, name: 'Phone' }), isFailure('conflict'))
+  assert.equal(await member.catchUp(apply), true)
+  assert.deepEqual(shown.pop(), ['Phone Laptop', true])
+  await member.retrySync(cloud)
+  assert.deepEqual([cloud.name, cloud.notes], ['Phone', { '2030-01-01': 'Laptop' }])
+
+  const mine = { ...cloud, notes: { '2030-01-01': 'Phone' } }
+  elsewhere({ notes: { '2030-01-01': 'Laptop again' } })
+  await assert.rejects(member.persist(mine), isFailure('conflict'))
+  assert.equal(await member.catchUp(apply), false)
+  assert.deepEqual(shown, [])
+  // The refused edit must still be refused, not sent over the other one.
+  await assert.rejects(member.retrySync(mine), isFailure('conflict'))
+  assert.equal(cloud.notes?.['2030-01-01'], 'Laptop again')
+})

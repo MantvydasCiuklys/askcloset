@@ -39,6 +39,7 @@ import { noteDay } from './wardrobeEdits'
 import { useLaunch } from './useLaunch'
 import { usePageHistory } from './usePageHistory'
 import { useTodayUpdate } from './useTodayUpdate'
+import { useAccountUpdate } from './useAccountUpdate'
 import { pageActions } from './pageActions'
 import { saveActions, type HomeState } from './saveActions'
 import { outfitActions } from './outfitActions'
@@ -172,6 +173,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
   const navigate = pageActions(page, styling.cancelStyling, scroller)
   const { go, inspect } = navigate
   const saves = saveActions(home, setData)
+  useAccountUpdate({ guest, saving, busy: !!modal || !!notice, adopt: saves.adoptAccountChanges })
   const outfits = outfitActions(home, saves, go)
   const items = itemActions({ home, saves, navigate, scroller, screenHeight })
   const recovery = usePickerRecovery(!!modal || !!session.shared, (mode) => {

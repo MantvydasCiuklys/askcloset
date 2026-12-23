@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AppState, Platform, type ScrollView } from 'react-native'
 import { usePageExitWarning } from './SaveRecovery'
-import { SaveError, hasPendingSync, hasVolatileEdits, persist, retrySync } from './service'
+import { SaveError, catchUp, hasPendingSync, hasVolatileEdits, persist, retrySync } from './service'
 import type { Data } from './stylist'
 
 export type SaveIssue = SaveError['kind'] | 'retrying'
@@ -22,6 +22,8 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
   )
   const saveAttempt = useRef(0)
   const failures = useRef(0)
+  // Shows what another device saved. The latest render sets it.
+  const adopt = useRef<(next: Data, combined: boolean) => void>(() => {})
   async function store(next: Data, retry = false, removedPhotos: string[] = []) {
     const current = ++saveAttempt.current
     try {
@@ -38,7 +40,15 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
       return current === saveAttempt.current && !hasPendingSync()
     } catch (error) {
       if (current === saveAttempt.current) {
-        const problem = error instanceof SaveError ? error.kind : 'local'
+        let problem: SaveError['kind'] = error instanceof SaveError ? error.kind : 'local'
+        if (problem === 'conflict') {
+          try {
+            if (await catchUp((merged, combined) => adopt.current(merged, combined))) return false
+          } catch {
+            problem = 'sync'
+          }
+          if (current !== saveAttempt.current) return false
+        }
         setIssue(problem)
         if (problem === 'tab') {
           clearNotice()
@@ -71,6 +81,6 @@ export function useSaving({ initial, data, clearNotice, scroller }: Options) {
     })
     return () => sub.remove()
   }, [issue, data])
-  return { issue, setIssue, safeExit, saveAttempt, store }
+  return { issue, setIssue, safeExit, saveAttempt, store, adopt }
 }
 export type Saving = ReturnType<typeof useSaving>
