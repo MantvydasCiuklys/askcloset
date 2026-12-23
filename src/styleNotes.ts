@@ -89,6 +89,7 @@ export function styleNotes(parts: Piece[], occasion: Occasion, weather?: Weather
     const short = capitalize(base.noun) + ' & ' + pair.label
     if (full.length <= 26) outfit = full
     else if (short.length <= 26) outfit = short
+    else outfit = capitalize(base.noun) + ' & ' + pair.noun
   }
   // Worn can reconstruct an outfit without the original forecast. Start
   // with the same garment pair so a change of weather keeps it recognizable.
