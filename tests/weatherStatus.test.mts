@@ -6,6 +6,7 @@ import {
   nearbyCity,
   seasonalWeather,
   staleWeather,
+  weatherFor,
 } from '../src/weatherStatus.ts'
 import type { Weather } from '../src/stylist.ts'
 
@@ -99,4 +100,21 @@ test('a malformed or failed refresh cannot overwrite the last usable reading', a
     }),
     undefined,
   )
+})
+
+test('a day in another season is styled for its usual weather', () => {
+  const zone = process.env.TZ
+  const today = new Date('2026-12-23T12:00:00Z')
+  const on = (date: string) => weatherFor(new Date(date + 'T12:00:00Z'), base, today)
+  try {
+    process.env.TZ = 'Europe/Vilnius'
+    assert.deepEqual(on('2027-07-10'), { temp: 23, condition: 'Partly cloudy' })
+    // The same season, a day the forecast can reach and the past keep the real setting.
+    for (const date of ['2027-02-10', '2027-01-02', '2026-07-10']) assert.equal(on(date), base)
+    process.env.TZ = 'Asia/Singapore'
+    assert.equal(on('2027-07-10'), base)
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })

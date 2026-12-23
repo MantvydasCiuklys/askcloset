@@ -24,10 +24,24 @@ const mildTemperatures = [8, 9, 11, 14, 18, 21, 23, 23, 19, 15, 11, 8]
 // without asking for a location. Anywhere else keeps the usual mild day.
 export function seasonalWeather(weather: Weather, now = new Date()): Weather {
   if (!assumedWeather(weather)) return weather
-  const ahead = (month: number) => -new Date(now.getFullYear(), month, 1).getTimezoneOffset()
-  const north = ahead(6) - ahead(0)
-  const temp = north ? mildTemperatures[(now.getMonth() + (north > 0 ? 0 : 6)) % 12] : 18
+  const temp = usualTemperature(now) ?? 18
   return temp === weather.temp ? weather : { ...weather, temp }
+}
+
+function usualTemperature(date: Date) {
+  const ahead = (month: number) => -new Date(date.getFullYear(), month, 1).getTimezoneOffset()
+  const north = ahead(6) - ahead(0)
+  if (north) return mildTemperatures[(date.getMonth() + (north > 0 ? 0 : 6)) % 12]
+}
+
+// Today's weather says little about a day in another season. A summer wedding
+// planned in winter gets a usual summer day instead.
+export function weatherFor(day: Date, weather: Weather, now = new Date()): Weather {
+  const then = usualTemperature(day)
+  const usual = usualTemperature(now)
+  const soon = day.getTime() - now.getTime() < 14 * 24 * hour
+  if (soon || then === undefined || usual === undefined || Math.abs(then - usual) < 5) return weather
+  return { temp: then, condition: 'Partly cloudy' }
 }
 
 // Time zones are named after a large city nearby. It is only a first guess for

@@ -46,7 +46,7 @@ import {
   type Weather,
 } from './stylist'
 import { WearAction } from './WearHistory'
-import { nearbyCity } from './weatherStatus'
+import { nearbyCity, weatherFor } from './weatherStatus'
 import { planWeek, refreshDay, type WeekDay, type WeekPlan } from './weekPlan'
 import {
   Action,
@@ -420,10 +420,10 @@ export function WeekPlanner({
   const range = trip ?? { start: date, count: 7 }
   const view = useMemo(() => previewWardrobe(data, [date]), [data, date])
   const replacing = !!view.replaceSamples.length
-  const preview = useMemo(
-    () => planWeek(view.data, [{ date, occasion: defaultOccasion(date) }]),
-    [view, date],
-  )
+  const preview = useMemo(() => {
+    const weather = weatherFor(dateOf(date), view.data.weather)
+    return planWeek(view.data, [{ date, occasion: defaultOccasion(date), weather }])
+  }, [view, date])
   const day = preview.days[0]
   const kept = date < today ? view.data.plan[date] : undefined
   const keptPieces = kept ? partOf(data.items, kept) : []
@@ -729,6 +729,10 @@ function WeekEditor({
   const [adjusted, adjust] = useState<{ source: WeekPlan; plan: WeekPlan }>()
 
   const view = useMemo(() => previewWardrobe(data, daysFrom(range.start, range.count)), [data, range])
+  // One usual day stands in for a whole trip in another season.
+  const base = useMemo(() => weatherFor(dateOf(range.start), data.weather), [range.start, data.weather])
+  const usual = base !== data.weather
+  const setting = usual ? `About ${base.temp}°C` : Math.round(base.temp) + '°C setting'
   const source = useMemo(
     () =>
       planWeek(
@@ -738,11 +742,11 @@ function WeekEditor({
           .map((date) => ({
             date,
             occasion: byDate[date] ?? defaults ?? defaultOccasion(date),
-            weather: destination?.expected ?? destination?.days[date],
+            weather: destination?.expected ?? destination?.days[date] ?? base,
           })),
         { reuse },
       ),
-    [view, range, defaults, byDate, destination, reuse, savedOnly],
+    [view, range, defaults, byDate, destination, reuse, savedOnly, base],
   )
 
   // An individual edit preserves the other six looks. A new range, wardrobe or
@@ -898,13 +902,13 @@ function WeekEditor({
   )
   const weather = (
     <View style={[row, { gap: 6, flexShrink: 1 }]}>
-      {forecast && !destination?.expected ? (
+      {forecast && !usual && !destination?.expected ? (
         <CloudSun color={accent} size={17} />
       ) : (
-        <Sky weather={destination?.expected ?? data.weather} size={19} />
+        <Sky weather={destination?.expected ?? base} size={19} />
       )}
       <T size={14} f="m" color={accent} lines={1} style={{ flexShrink: 1 }}>
-        {destination?.city ?? (forecast ? 'Use forecast' : Math.round(data.weather.temp) + '°C setting')}
+        {destination?.city ?? (forecast && !usual ? 'Use forecast' : setting)}
       </T>
       <ChevronDown size={15} color={accent} />
     </View>
@@ -943,7 +947,9 @@ function WeekEditor({
           <T color={muted} size={13}>
             {highs ? 'Daytime highs from Open-Meteo.' : 'No forecast for these dates.'}
             {highs < plan.days.length
-              ? ' Dates without a forecast use your ' + Math.round(data.weather.temp) + '°C setting.'
+              ? usual
+                ? ` Dates without a forecast use ${base.temp}°C, usual for the season.`
+                : ' Dates without a forecast use your ' + setting + '.'
               : ''}
           </T>
         )}
@@ -1290,7 +1296,7 @@ function WeatherPicker({
       const days = await forecast(city.trim())
       if (id !== request.current) return
       const first = daysFrom(range.start, range.count).find((date) => days[date])
-      if (!first) warn('No forecast for these dates yet. Try dates in the next 14 days.')
+      if (!first) warn('No forecast for these dates yet. Pick what to expect below.')
       else apply({ city: days[first].city || city.trim(), days })
     } catch {
       if (id === request.current) warn('Couldn’t load the forecast. Check the city or try again later.')
