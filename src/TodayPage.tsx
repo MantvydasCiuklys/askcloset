@@ -17,6 +17,7 @@ import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
 import { Untried } from './Untried'
 import type { WeatherUpdate } from './weatherStatus'
+import { Yesterday } from './Yesterday'
 
 type Props = {
   data: Data
@@ -145,6 +146,9 @@ export function TodayPage(props: Props) {
           label={away ? 'Open wardrobe' : washed ? 'Review laundry' : 'Add item'}
           on={away ? () => go('Wardrobe') : washed ? reviewLaundry : add}
         />
+      )}
+      {!picking && !todaySamples && (
+        <Yesterday data={data} today={day} small={small} wear={outfits.wear} />
       )}
       {!picking && !todaySamples && (
         <SavedToday
