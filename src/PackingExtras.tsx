@@ -1,15 +1,22 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
 import { Check, Plus, X } from 'lucide-react-native'
-import { addExtras, type Extra } from './packing'
+import { addExtras, extraIdeas, type Extra } from './packing'
+import type { Piece } from './stylist'
 import { Field, Round, T, Tap, accent, center, ink, line, muted, paper, row, tile } from './ui'
 
-const ideas = ['Underwear', 'Toiletries', 'Charger', 'Passport']
-
 // What a suitcase needs besides the clothes in the wardrobe.
-export function PackingExtras({ extras, change }: { extras: Extra[]; change: (next: Extra[]) => void }) {
+export function PackingExtras({
+  extras,
+  pieces,
+  change,
+}: {
+  extras: Extra[]
+  pieces: Piece[]
+  change: (next: Extra[]) => void
+}) {
   const [text, write] = useState('')
-  const missing = ideas.filter(
+  const missing = extraIdeas(pieces).filter(
     (idea) => !extras.some((e) => e.name.toLowerCase() === idea.toLowerCase()),
   )
   function add(names: string) {

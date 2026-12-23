@@ -1,5 +1,7 @@
 import { dateOf, daysFrom, offset } from './planDates.ts'
-import { isPersonal, localDate, type Data } from './stylist.ts'
+import { warmCoat } from './dailyRanking.ts'
+import { openShoes } from './footwear.ts'
+import { isPersonal, localDate, type Data, type Piece } from './stylist.ts'
 
 export type Trip = NonNullable<Data['packing']>[number]
 export type Extra = NonNullable<Trip['extras']>[number]
@@ -29,6 +31,25 @@ const extraList = (value: unknown) =>
   value === undefined ||
   (Array.isArray(value) &&
     value.every((e) => typeof e?.name === 'string' && !!e.name && typeof e.packed === 'boolean'))
+
+// The clothes already say what kind of trip it is, so the ideas follow them.
+export function extraIdeas(pieces: Piece[]) {
+  const some = (test: (p: Piece) => boolean) => pieces.some(test)
+  const cold = some(warmCoat)
+  const bare = some((p) => p.category === 'Dresses' || /skirt/i.test(p.name))
+  const summer = some((p) => /\bshorts\b/i.test(p.name) || openShoes.test(p.name))
+  return [
+    cold && 'Gloves',
+    cold && bare && 'Warm tights',
+    summer && !cold && 'Swimwear',
+    summer && !cold && 'Sunscreen',
+    some((p) => /\brain ?(coat|jacket|boots)\b/i.test(p.name)) && 'Umbrella',
+    'Underwear',
+    'Toiletries',
+    'Charger',
+    'Passport',
+  ].filter((idea) => typeof idea === 'string')
+}
 
 // Several things can be typed at once. A repeated one is kept as it is.
 export function addExtras(extras: Extra[], text: string): Extra[] {

@@ -1537,6 +1537,7 @@ function Packing({
         <>
           <PackingExtras
             extras={extras}
+            pieces={contents}
             change={(next) => {
               tell('')
               check(checked, next)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
 import {
+  extraIdeas,
   addExtras,
   includesDay,
   packingText,
@@ -193,4 +194,21 @@ test('other things are tidied, never repeated, and stay with the trip', () => {
     packingText('Mar 27 – 28', [{ name: 'White T-shirt', packed: true }], extras.slice(1, 2)),
     'Packing list · Mar 27 – 28\n✓ White T-shirt\n\nOther things\n○ Travel book',
   )
+})
+
+test('ideas for other things follow the clothes in the suitcase', () => {
+  const piece = (template: string, name: string) => ({ ...basicPiece(template, 'Black', name), name })
+  const always = ['Underwear', 'Toiletries', 'Charger', 'Passport']
+  assert.deepEqual(extraIdeas([piece('jeans', 'Black jeans')]), always)
+  assert.deepEqual(extraIdeas([piece('utility', 'Black parka'), piece('satin', 'Midi skirt')]), [
+    'Gloves',
+    'Warm tights',
+    ...always,
+  ])
+  assert.deepEqual(extraIdeas([piece('pants', 'Black shorts'), piece('trench', 'Raincoat')]), [
+    'Swimwear',
+    'Sunscreen',
+    'Umbrella',
+    ...always,
+  ])
 })
