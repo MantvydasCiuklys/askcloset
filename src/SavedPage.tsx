@@ -1,5 +1,7 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { View } from 'react-native'
+import { Plus } from 'lucide-react-native'
+import { BuildOutfit } from './BuildOutfit'
 import { Saved } from './Collection'
 import type { ItemActions } from './itemActions'
 import type { ShoppingEntry } from './journal'
@@ -7,7 +9,7 @@ import type { OutfitActions } from './outfitActions'
 import type { PageActions } from './pageActions'
 import { Journal } from './ShoppingLog'
 import type { Data } from './stylist'
-import { T, Tap, center, ink, muted, paper, row, spread, tile } from './ui'
+import { Action, T, Tap, center, ink, muted, paper, row, spread, tile } from './ui'
 import type { PageState } from './usePageState'
 import { WearHistory } from './WearHistory'
 
@@ -33,6 +35,16 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
   const { savedPage, setSavedPage, historyFilter, filterHistory } = page
   const { go, inspect, inspectLook } = navigate
   const small = width < 600
+  const [creating, build] = useState(false)
+  const create = (
+    <Action
+      label="Create an outfit"
+      icon={Plus}
+      secondary
+      on={() => build(true)}
+      style={{ alignSelf: data.saved.length ? 'flex-start' : 'center', height: 44 }}
+    />
+  )
   return (
     <View style={{ gap: 22 }}>
       <View style={[spread, { gap: 12, flexWrap: 'wrap' }]}>
@@ -67,7 +79,11 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
         </View>
       </View>
       {savedPage === 'Outfits' ? (
-        <Saved data={data} view={inspectLook} unsave={outfits.toggle} go={() => go('Today')} />
+        <>
+          {data.saved.length > 0 && create}
+          <Saved data={data} view={inspectLook} unsave={outfits.toggle} go={() => go('Today')} />
+          {!data.saved.length && create}
+        </>
       ) : savedPage === 'Worn' ? (
         <WearHistory
           data={data}
@@ -92,6 +108,7 @@ export function SavedPage({ data, entries, width, page, navigate, items, outfits
           onScan={() => go('Shopping')}
         />
       )}
+      {creating && <BuildOutfit data={data} save={outfits.toggle} close={() => build(false)} />}
     </View>
   )
 }

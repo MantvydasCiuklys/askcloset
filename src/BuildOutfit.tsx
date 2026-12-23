@@ -1,0 +1,152 @@
+import React, { useMemo, useState } from 'react'
+import { View, useWindowDimensions } from 'react-native'
+import { CalendarDays, Heart, Shirt } from 'lucide-react-native'
+import { ChoiceField } from './ChoiceField'
+import { Collage } from './Outfit'
+import { nextStep, togglePiece } from './outfitBuilder'
+import {
+  categories,
+  keyFor,
+  makeLook,
+  occasions,
+  stylingItems,
+  type Category,
+  type Data,
+  type Look,
+  type Piece,
+} from './stylist'
+import { Action, Sheet, SheetFooter, T, Tags, center, lilac, accent, muted, row } from './ui'
+import { useUnsavedSheet } from './sheetDismiss'
+import { searchWardrobe } from './wardrobeFilters'
+import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
+
+type Props = { data: Data; save: (look: Look) => void; close: () => void }
+
+function ProtectOutfit({ started }: { started: boolean }) {
+  useUnsavedSheet(started, 'the outfit you started')
+  return null
+}
+
+// An outfit someone already has in mind, instead of one the stylist suggests.
+export function BuildOutfit({ data, save, close }: Props) {
+  const { width, height } = useWindowDimensions()
+  const [outfit, change] = useState<Piece[]>([])
+  const [occasion, setOccasion] = useState(data.occasion)
+  const [category, setCategory] = useState<Category | 'All'>('All')
+  const [query, search] = useState('')
+  const items = useMemo(() => stylingItems(data.items), [data.items])
+  const { visible, closeMatches } = useMemo(
+    () => searchWardrobe(items, category, query, {}),
+    [items, category, query],
+  )
+  const selection = new Set(outfit.map((p) => p.id))
+  const tabs = ['All', ...categories.filter((c) => items.some((p) => p.category === c))]
+  const step = nextStep(outfit)
+  const look = makeLook(outfit, occasion)
+  const known = !step && data.saved.some((s) => keyFor(s) === keyFor(look))
+  const washing = outfit.filter((p) => p.laundry)
+  const note = known
+    ? 'You already saved this outfit.'
+    : washing.length
+      ? (washing.length === 1 ? washing[0].name + ' is' : washing.length + ' pieces are') +
+        ' in the laundry.'
+      : step
+        ? 'A top, bottoms and shoes, or a dress and shoes.'
+        : occasion
+  const small = width < 530
+  return (
+    <Sheet title="Create an outfit" close={close} width={620}>
+      <ProtectOutfit started={outfit.length > 0 && !known} />
+      <View style={[row, { gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }]}>
+        <View style={{ flexGrow: 1, flexBasis: 190 }}>
+          <ChoiceField
+            name="Occasion"
+            value={occasion}
+            list={occasions}
+            icon={CalendarDays}
+            onChange={setOccasion}
+          />
+        </View>
+        {items.length > 9 && (
+          <View style={[row, { flexGrow: 1, flexBasis: 230 }]}>
+            <WardrobeSearch label="Find a piece" query={query} change={search} />
+          </View>
+        )}
+      </View>
+      <Tags list={tabs} active={category} on={setCategory} />
+      {closeMatches && (
+        <T size={14} color={muted}>
+          Close matches
+        </T>
+      )}
+      {/* A short category must not make the whole sheet jump. */}
+      <View style={{ minHeight: Math.min(270, height * 0.3) }}>
+        {visible.length ? (
+          <WardrobeGrid
+            items={visible}
+            pageKey={category + query}
+            columns={width < 370 ? 2 : small ? 3 : 5}
+            selection={selection}
+            onItem={(piece) => change(togglePiece(outfit, piece))}
+          />
+        ) : (
+          <T style={{ textAlign: 'center', paddingVertical: 22 }}>No matches</T>
+        )}
+      </View>
+      <SheetFooter>
+        <View style={{ gap: height < 500 ? 7 : 11 }}>
+          <View style={[row, { gap: 13 }]}>
+            {outfit.length ? (
+              <Collage
+                items={outfit}
+                style={{ width: small ? 96 : 124, height: small ? 68 : 88, borderRadius: 13 }}
+              />
+            ) : (
+              <View
+                style={[
+                  center,
+                  { width: small ? 96 : 124, height: small ? 68 : 88, borderRadius: 13 },
+                  { backgroundColor: lilac },
+                ]}
+              >
+                <Shirt size={24} color={accent} strokeWidth={1.6} />
+              </View>
+            )}
+            <View accessibilityLiveRegion="polite" style={{ flex: 1, gap: 3 }}>
+              <T f="s" size={15} lines={2}>
+                {step
+                  ? outfit.length
+                    ? outfit.length + (outfit.length === 1 ? ' piece' : ' pieces')
+                    : 'Pick your pieces'
+                  : look.title}
+              </T>
+              <T size={14} color={muted} lines={2} style={{ lineHeight: 19 }}>
+                {note}
+              </T>
+            </View>
+          </View>
+          {step ? (
+            <Action
+              label={step.label}
+              secondary
+              on={() => {
+                setCategory(step.category)
+                search('')
+              }}
+            />
+          ) : (
+            <Action
+              label="Save outfit"
+              icon={Heart}
+              disabled={known}
+              on={() => {
+                close()
+                save(look)
+              }}
+            />
+          )}
+        </View>
+      </SheetFooter>
+    </Sheet>
+  )
+}
