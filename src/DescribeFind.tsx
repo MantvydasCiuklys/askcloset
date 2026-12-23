@@ -68,8 +68,8 @@ const input = {
   ...(Platform.OS === 'web' && { outlineStyle: 'solid' as const, outlineColor: 'transparent' }),
 }
 
-function phrase(basic?: Basic, color?: string, material?: string) {
-  const name = basic?.label === 'T-shirt' ? basic.label : basic?.label.toLowerCase()
+function phrase(basic?: Basic, color?: string, material?: string, kind?: string) {
+  const name = kind ?? (basic?.label === 'T-shirt' ? basic.label : basic?.label.toLowerCase())
   const value = [color, material?.toLowerCase(), name].filter(Boolean).join(' ')
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
@@ -112,10 +112,14 @@ function DescriptionForm({
   const tiny = width < 375
   const [originalText] = useState(() => {
     const source = basicCatalog.find((b) => b.template === initial?.template)
-    if (source) return phrase(source, initial?.color, initial?.material)
+    if (source) {
+      const named = describeFind(initial?.name ?? '', source.category)
+      const kind = named.basic === source ? named.kind : undefined
+      return phrase(source, initial?.color, initial?.material, kind)
+    }
     if (productUrl) {
       const hint = productHint(productUrl, productWords)
-      if (hint?.approximate) return phrase(undefined, hint.color, hint.material)
+      if (hint?.approximate && !hint.kind) return phrase(undefined, hint.color, hint.material)
       return hint?.text ?? ''
     }
     return initial?.name ?? ''
@@ -132,16 +136,18 @@ function DescriptionForm({
   const [focus, setFocus] = useState<'item' | 'price'>()
   const [more, showMore] = useState(false)
   const [allColors, showColors] = useState(false)
-  const { basic, approximate, color, material } = describeFind(text)
+  const { basic, approximate, kind, color, material } = describeFind(text)
+  // Without the shopper's own word for it, a similar shape is only a guess.
+  const guess = approximate && !kind
   const other = basic ? undefined : withoutPicture(text)
   const cents = euroCents(price)
   const invalid = !!price.trim() && cents === undefined
   const selected = basic && !more
   const colors = allColors ? palette : palette.slice(0, 16)
   if (color && !colors.includes(color)) colors[colors.length - 1] = color
-  const preview = basic && describedPiece(basic, color ?? basic.color, 'preview', material)
-  const canCheck = !!(basic && color && !approximate && !invalid)
-  const action = approximate
+  const preview = basic && describedPiece(basic, color ?? basic.color, 'preview', material, kind)
+  const canCheck = !!(basic && color && !guess && !invalid)
+  const action = guess
     ? 'Confirm type'
     : !basic
       ? 'Pick a type'
@@ -153,7 +159,7 @@ function DescriptionForm({
 
   function check() {
     if (!basic || !color || !canCheck) return
-    onCheck(describedPiece(basic, color, initial?.id ?? Crypto.randomUUID(), material), cents)
+    onCheck(describedPiece(basic, color, initial?.id ?? Crypto.randomUUID(), material, kind), cents)
   }
 
   function choose(item: Basic) {
@@ -206,7 +212,7 @@ function DescriptionForm({
         <View style={spread}>
           <T f="s">
             {selected
-              ? approximate
+              ? approximate || kind
                 ? 'Closest shape'
                 : 'Reference image'
               : other
@@ -228,12 +234,16 @@ function DescriptionForm({
             </View>
             <View style={{ flex: 1, gap: 7 }}>
               <T f="s" size={tiny ? 17 : 19}>
-                {color ? preview.name : basic.label}
+                {color
+                  ? preview.name
+                  : kind
+                    ? phrase(undefined, undefined, undefined, kind)
+                    : basic.label}
               </T>
               <T color={muted} size={14}>
                 {[basic.category, preview.material].filter(Boolean).join(' · ')}
               </T>
-              {approximate ? (
+              {guess ? (
                 <Action
                   label={'Use ' + basic.label}
                   secondary

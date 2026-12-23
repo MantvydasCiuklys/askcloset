@@ -12,10 +12,10 @@ const garments: [string, RegExp][] = [
   ['hoodie', /\b(dzemper\w*|kapuzenpullover|sudaderas?|felp[ae]|bluz[ay])\b/],
   ['sweater', /\b(megztin\w*|\w*pullis?|strick\w*pullover|maglion\w*|maglia|sueters?|swetr?\w*)\b/],
   // These words also mean something else in English. Ask before using them.
-  ['hoodie', /\bpull\b/],
-  ['jumpsuit', /\brobes?\b/],
-  ['miniskirt', /\brock\b/],
-  ['joggers', /\bhosen?\b/],
+  ['maybe hoodie', /\bpull\b/],
+  ['maybe jumpsuit', /\brobes?\b/],
+  ['maybe miniskirt', /\brock\b/],
+  ['maybe joggers', /\bhosen?\b/],
   ['jumpsuit', /\b(kombinezon\w*|combinaisons?|jumpsuits?)\b/],
   ['dress', /\b(suknel\w*|\w*kleid(?:er)?|vestidos?|vestit[oi]|abit[oi]|sukien\w*)\b/],
   ['jeans', /\b(dzins\w*|jeans(?:hosen?|y)|dzinsy|vaqueros?)\b/],
@@ -156,5 +156,10 @@ export function inEnglish(text: string) {
 // For a search, where other words such as a brand still count.
 export function searchInEnglish(text: string) {
   const { words, garment } = parts(text)
-  return words.length ? [...words, garment.rest].join(' ').trim() : undefined
+  return words.length
+    ? [...words, garment.rest]
+        .join(' ')
+        .replace(/\bmaybe /g, '')
+        .trim()
+    : undefined
 }

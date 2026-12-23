@@ -1,6 +1,7 @@
 import { basicCatalog, basicName, basicPiece, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
 import { fabricsInEnglish, garmentsInEnglish, shadesInEnglish } from './foreignWords.ts'
+import { namedKind } from './kinds.ts'
 import type { Category, Piece } from './stylist.ts'
 
 // Match whole words, resolving compound names before individual words.
@@ -115,7 +116,8 @@ function findShape(words: string, category?: Category) {
     if (!matched && !similar?.test(words)) continue
     const item = basicCatalog.find((b) => b.template === template)
     if (!item || (category && item.category !== category)) continue
-    return { basic: item, approximate: !matched }
+    const kind = namedKind(template, words)
+    return { basic: item, approximate: !matched, kind }
   }
 }
 
@@ -130,15 +132,15 @@ export function describeFind(text: string, category?: Category) {
     .replace(/’/g, "'")
   // "Sneakers with a green heel" are sneakers. A detail names the piece only if nothing else does.
   const named = words.replace(brands, ' ')
-  const { basic, approximate } = findShape(named.split(' with ')[0], category) ??
+  const { basic, approximate, kind } = findShape(named.split(' with ')[0], category) ??
     findShape(named, category) ??
     findShape(garmentsInEnglish(named), category) ??
-    findShape(words, category) ?? { basic: undefined, approximate: false }
+    findShape(words, category) ?? { basic: undefined, approximate: false, kind: undefined }
   const shade = (words.match(shades) ?? shadesInEnglish(text).match(shades))?.[0]
   const color = shade ? (aliases[shade] ?? colors.get(shade)) : undefined
   const fabric = (words.match(fabrics) ?? fabricsInEnglish(text).match(fabrics))?.[0]
   const material = fabric && fabric[0].toUpperCase() + fabric.slice(1)
-  return { basic, approximate, color, material }
+  return { basic, approximate, kind, color, material }
 }
 
 // Things people wear that the illustrations don't cover. A photo can check any of them.
@@ -164,12 +166,18 @@ export function withoutPicture(text: string) {
 
 // A text description can specify more colors than the starter palette.
 // Keep the template’s shape and default style, never its image features.
-export function describedPiece(basic: Basic, color: string, id: string, material?: string): Piece {
+export function describedPiece(
+  basic: Basic,
+  color: string,
+  id: string,
+  material?: string,
+  kind?: string,
+): Piece {
   const reference = basicPiece(basic.template, basic.color, id)
   return {
     ...reference,
     color,
-    name: basicName(basic, color),
+    name: kind ? color + ' ' + kind : basicName(basic, color),
     material: material ?? reference.material,
   }
 }

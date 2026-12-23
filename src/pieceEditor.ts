@@ -1,5 +1,6 @@
 import { batchPhotos, type BatchPhoto, type Capture } from './capture'
 import { basicCatalog, basicName } from './basics'
+import { describeFind } from './describeFind'
 import type { Size } from './cropGeometry'
 import type { RecoveredSelection } from './pickerRecovery'
 import type { Piece } from './stylist'
@@ -61,6 +62,10 @@ export function renamedBasic(piece: Piece, item?: Piece): Piece {
     const next = basicCatalog.find((b) => b.template === piece.template)
     if (next && old && item.name === basicName(old, item.color))
       return { ...piece, name: basicName(next, piece.color) }
+    // "Black hoodie" only follows the color. Its picture says less than its name.
+    const kind = next === old && describeFind(item.name, item.category).kind
+    if (kind && item.name === item.color + ' ' + kind)
+      return { ...piece, name: piece.color + ' ' + kind }
   }
   return piece
 }

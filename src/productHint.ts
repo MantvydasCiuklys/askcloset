@@ -24,14 +24,14 @@ export function productHint(input: string, clue = '') {
   const parts = path.split('/').filter(Boolean).slice(-5).reverse()
   for (const words of [...parts.map(readable), clue]) {
     if (!words) continue
-    const { basic, approximate, color, material } = describeFind(words)
+    const { basic, approximate, kind, color, material } = describeFind(words)
     if (!basic) continue
     // "black-and-white" may mean a print or two variants. Ask the shopper.
     const named = findShades(words).length
     const shade = named === 1 ? color : named ? undefined : hinted
-    const name = basic.label === 'T-shirt' ? basic.label : basic.label.toLowerCase()
+    const name = kind ?? (basic.label === 'T-shirt' ? basic.label : basic.label.toLowerCase())
     const phrase = [shade, material?.toLowerCase(), name].filter(Boolean).join(' ')
     const text = phrase.charAt(0).toUpperCase() + phrase.slice(1)
-    return { basic, color: shade, material, approximate, text }
+    return { basic, color: shade, material, approximate, kind, text }
   }
 }

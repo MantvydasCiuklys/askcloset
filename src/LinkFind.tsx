@@ -110,9 +110,10 @@ function ProductForm({
   const matches = useMemo(() => linkMatches(text, recent, entries), [text, recent, entries])
   const showPrevious = !!matches.length && !separate
   const hint = useMemo(() => url && productHint(url, clue), [url, clue])
-  const ready = !!hint && !!hint.color && !hint.approximate
+  const ready = !!hint && !!hint.color && (!hint.approximate || !!hint.kind)
   const preview =
-    hint && describedPiece(hint.basic, hint.color ?? hint.basic.color, 'preview', hint.material)
+    hint &&
+    describedPiece(hint.basic, hint.color ?? hint.basic.color, 'preview', hint.material, hint.kind)
   useSheetDismiss(separate ? () => setSeparate(false) : undefined)
   useUnsavedSheet(!!url && text !== initial && !matches.length, 'the product link you entered')
 
@@ -125,8 +126,9 @@ function ProductForm({
 
   function next() {
     if (!url) return
-    if (hint && hint.color && !hint.approximate) {
-      onCheck(describedPiece(hint.basic, hint.color, Crypto.randomUUID(), hint.material), url)
+    if (ready && hint.color) {
+      const { basic, color, material, kind } = hint
+      onCheck(describedPiece(basic, color, Crypto.randomUUID(), material, kind), url)
     } else onDescribe(url, clue)
   }
 
@@ -207,7 +209,7 @@ function ProductForm({
               </View>
               <View style={{ flex: 1, gap: 5 }}>
                 <T f="m" size={13} color={muted}>
-                  {hint.approximate ? 'Closest shape' : 'Suggested from the link'}
+                  {hint.approximate || hint.kind ? 'Closest shape' : 'Suggested from the link'}
                 </T>
                 <T f="s" size={tiny ? 16 : 18}>
                   {hint.text}
@@ -215,7 +217,7 @@ function ProductForm({
                 <T size={13} color={muted} style={{ lineHeight: 18 }}>
                   {ready
                     ? 'Reference image'
-                    : hint.approximate
+                    : hint.approximate && !hint.kind
                       ? 'Confirm the item type.'
                       : 'Choose the color next.'}
                 </T>

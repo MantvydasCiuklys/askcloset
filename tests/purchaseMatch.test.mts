@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { basicPiece } from '../src/basics.ts'
 import { freshData } from '../src/stylist.ts'
 import { examples } from '../src/purchase.ts'
 import { matchDetails, purchaseMatch } from '../src/purchaseMatch.ts'
@@ -31,4 +32,13 @@ test('one illustration prompts a label comparison without claiming visual eviden
   assert.match(matchDetails(boot, photo), /illustration/)
   assert.equal(purchaseMatch({ ...boot, color: 'Navy' }, [photo]), undefined)
   assert.equal(purchaseMatch({ ...boot, name: 'Trainers', template: 'sneakers' }, [photo]), undefined)
+})
+
+test('a shared illustration is no match when the names say the pieces differ', () => {
+  const hoodie = { ...basicPiece('knit', 'Black', 'new'), name: 'Black hoodie' }
+  const sweater = basicPiece('knit', 'Black', 'mine')
+  assert.equal(purchaseMatch(hoodie, [sweater]), undefined)
+  assert.equal(purchaseMatch(hoodie, [{ ...sweater, name: 'Black hoodie' }])?.id, 'mine')
+  // A nickname says nothing about the type.
+  assert.equal(purchaseMatch({ ...sweater, id: 'new' }, [{ ...sweater, name: 'Cozy one' }])?.id, 'mine')
 })

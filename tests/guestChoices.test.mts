@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { basicPiece } from '../src/basics.ts'
+import { closetList } from '../src/closetList.ts'
 import { addGuestSelections, decodeGuestCatalog, guestOptions } from '../src/guestChoices.ts'
 import { freshData, makeLook, type Data } from '../src/stylist.ts'
 
@@ -63,4 +64,20 @@ test('chosen days follow the pieces that come along and carry no text', () => {
 
   // Bringing the history a second time adds nothing.
   assert.equal(guestOptions(source, result.next, today).worn.length, 0)
+})
+
+test('pieces in any color come along under the type the guest gave them', () => {
+  const listed = closetList('black sneakers, navy puffer jacket, navy jacket').rows
+  const items = listed.map((row, i) => ({ ...row.piece!, id: 'g' + i }))
+  // A nickname stays behind, like any other free text.
+  items[2].name = 'Jacket from Jonas'
+  const from = decodeGuestCatalog(JSON.stringify({ ...guest, items, plan: {}, worn: [] }))!
+  const keys = guestOptions(from, account, today).pieces
+  let next = 0
+  const { items: added } = addGuestSelections(account, from, new Set(keys), () => 'n' + next++)!.next
+  assert.deepEqual(added.map((p) => p.name).sort(), [
+    'Black sneakers',
+    'Navy jacket',
+    'Navy puffer jacket',
+  ])
 })

@@ -163,6 +163,12 @@ export function sameType(a: Piece, b: Piece) {
   const first = kind(a)
   return a.category === b.category && first >= 0 && first === kind(b)
 }
+// Two clearly named garments can share one illustration, like a hoodie and a sweater.
+export function differentType(a: Piece, b: Piece) {
+  const first = kind(a)
+  const second = kind(b)
+  return a.category !== b.category || (first >= 0 && second >= 0 && first !== second)
+}
 export function sameTypeAndColor(a: Piece, b: Piece) {
   return sameColor(a, b) && sameType(a, b) && !shoeDifference(a, b)
 }

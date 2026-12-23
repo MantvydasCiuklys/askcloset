@@ -49,14 +49,14 @@ test('pasted bullets, ordinary synonyms, compound names, aliases and fabrics', (
 
 test('ambiguous, approximate, missing and unknown details stay out of automatic selection', () => {
   const { rows } = closetList(
-    'black and white tee; red or green shirt; red jacket / blazer; navy hoodie; trousers; khaki scarf; blue wool silk dress; my nice purple skirt',
+    'black and white tee; red or green shirt; red jacket / blazer; navy shoes; trousers; khaki scarf; blue wool silk dress; my nice purple skirt',
   )
   assert.equal(rows.length, 8)
   assert.ok(rows.every((r) => r.status === 'review' && r.message))
   assert.equal(rows[0].color, undefined)
   assert.equal(rows[1].color, undefined)
   assert.equal(rows[2].basic, undefined)
-  assert.equal(rows[3].basic?.template, 'knit')
+  assert.equal(rows[3].basic?.template, 'sneakers')
   assert.ok(rows[3].reasons.includes('approximate'))
   assert.equal(rows[4].piece, undefined)
   assert.equal(rows[5].color, 'Khaki')
@@ -225,4 +225,32 @@ test('a note in brackets or a brand with an ampersand stays with its piece', () 
 test('a piece without an illustration says what to do instead', () => {
   const [row] = closetList('brown belt').rows
   assert.equal(row.message, 'No illustration of a belt yet. Add a photo of it later.')
+})
+
+test('a piece keeps the name the owner gave its type, whatever the picture shows', () => {
+  const { rows } = closetList(
+    'navy puffer jacket; black wool coat; black hoodie; black sweater; black leggings; pilkas džemperis; rotes pull',
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.piece?.name, r.status]),
+    [
+      ['Navy puffer jacket', 'ready'],
+      ['Black coat', 'ready'],
+      ['Black hoodie', 'ready'],
+      ['Black sweater', 'ready'],
+      ['Black leggings', 'ready'],
+      ['Gray hoodie', 'ready'],
+      // "Pull" is only a guess at another language.
+      ['Red sweater', 'review'],
+    ],
+  )
+  assert.equal(rows[2].message, 'The picture shows the closest shape.')
+  // Picking another type by hand replaces the word.
+  const other = closetList('black hoodie', [], { [rows[2].key]: { basic: basic('shirt') } }).rows[0]
+  assert.equal(other.piece?.name, 'Black shirt')
+  // A sweater the owner has says nothing about a hoodie, but the same hoodie does.
+  const owned = [{ ...basicPiece('knit', 'Black', 'mine') }]
+  assert.equal(closetList('black hoodie', owned).rows[0].status, 'ready')
+  owned[0].name = 'Black hoodie'
+  assert.equal(closetList('black hoodie', owned).rows[0].status, 'owned')
 })

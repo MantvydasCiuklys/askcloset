@@ -1,0 +1,63 @@
+// What the shopper calls it, where that says more than the illustration's own label.
+// Comparisons and outfit advice read the name, so "puffer jacket" has to survive.
+export const kinds: [string, string, RegExp][] = [
+  ['utility', 'puffer jacket', /\bpuffers?\b/],
+  ['utility', 'parka', /\bparkas?\b/],
+  ['utility', 'winter jacket', /\bwinter jackets?\b/],
+  ['utility', 'down jacket', /\bdown jackets?\b/],
+  ['utility', 'ski jacket', /\bski jackets?\b/],
+  ['utility', 'rain jacket', /\brain jackets?\b/],
+  ['utility', 'anorak', /\banoraks?\b/],
+  ['utility', 'windbreaker', /\bwindbreakers?\b/],
+  ['utility', 'waistcoat', /\bwaistcoats?\b/],
+  ['utility', 'vest', /\b(vests?|gilets?)\b/],
+  ['utility', 'overshirt', /\b(overshirts?|shackets?)\b/],
+  ['utility', 'fleece', /\bfleeces?\b(?! jacket)/],
+  ['trench', 'winter coat', /\bwinter (over)?coats?\b/],
+  ['trench', 'raincoat', /\brain ?coats?\b/],
+  ['trench', 'peacoat', /\bpea ?coats?\b/],
+  ['trench', 'overcoat', /\bovercoats?\b/],
+  ['trench', 'coat', /(?<!trench )\bcoats?\b/],
+  ['dress', 'jumpsuit', /\bjumpsuits?\b/],
+  ['dress', 'romper', /\brompers?\b/],
+  ['redbag', 'clutch', /\bclutch(es)?\b/],
+  ['redbag', 'crossbody bag', /\bcross ?body\b/],
+  ['blackbag', 'backpack', /\b(backpacks?|rucksacks?)\b/],
+  ['satin', 'mini skirt', /\b(miniskirts?|mini skirts?)\b/],
+  ['satin', 'maxi skirt', /\bmaxi skirts?\b/],
+  ['pants', 'shorts', /\bshorts\b/],
+  ['pants', 'leggings', /\bleggings\b/],
+  ['pants', 'joggers', /\bjoggers\b/],
+  ['pants', 'sweatpants', /\b(sweatpants|(track ?suit|sweat|track) bottoms)\b/],
+  ['pants', 'culottes', /\bculottes\b/],
+  ['pants', 'chinos', /\bchinos\b/],
+  ['boots', 'winter boots', /\b(winter|snow) boots?\b/],
+  ['boots', 'rain boots', /\brain boots?\b/],
+  ['boots', 'knee-high boots', /\bknee high boots?\b/],
+  ['heels', 'sandals', /\bsandals?\b/],
+  ['heels', 'wedges', /\bwedges\b/],
+  ['loafers', 'flats', /\bflats?\b/],
+  ['loafers', 'brogues', /\bbrogues?\b/],
+  ['loafers', 'oxford shoes', /\boxford shoes?\b/],
+  ['loafers', 'dress shoes', /\bdress shoes?\b/],
+  ['loafers', 'mules', /\bmules?\b/],
+  ['loafers', 'espadrilles', /\bespadrilles?\b/],
+  ['loafers', 'moccasins', /\bmoccasins?\b/],
+  ['knit', 'hoodie', /\bhoodies?\b/],
+  ['knit', 'sweatshirt', /\bsweatshirts?\b/],
+  ['knit', 'turtleneck', /\b(turtle|polo|roll) ?necks?\b/],
+  ['tee', 'crop top', /\bcrop(ped)? tops?\b/],
+  ['tee', 'tank top', /\btanks?\b/],
+  ['tee', 'camisole', /\b(camisoles?|camis?)\b/],
+  ['tee', 'polo shirt', /\bpolo\b/],
+  ['tee', 'bodysuit', /\bbodysuits?\b/],
+  ['shirt', 'blouse', /\bblouses?\b/],
+  ['hoops', 'earrings', /(?<!hoop )\bearrings?\b/],
+]
+
+export function namedKind(template: string, name: string) {
+  const words = name.toLowerCase().replace(/[-‐‑–—\s]+/g, ' ')
+  // A word that is only a guess, such as one from another language, still needs an answer.
+  if (words.includes('maybe ')) return
+  return kinds.find(([shape, , pattern]) => shape === template && pattern.test(words))?.[1]
+}

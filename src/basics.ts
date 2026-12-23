@@ -1,3 +1,4 @@
+import { namedKind } from './kinds.ts'
 import { examples, sameType } from './purchase.ts'
 import { freshData, hasButtons, isPersonal, type Category, type Piece } from './stylist.ts'
 
@@ -67,12 +68,19 @@ export function basicKey(template: string, color: string) {
   return template + '|' + color.toLowerCase().trim()
 }
 
+// A hoodie and a sweater share an illustration but are two different pieces.
+export function pieceKey({ template, color, name }: { template: string; color: string; name: string }) {
+  const kind = namedKind(template, name)
+  return basicKey(template, color) + (kind ? '|' + kind : '')
+}
+
 export function ownedBasicKeys(owned: Piece[]) {
   const keys = new Set<string>()
   const uploads = new Set<string>()
   for (const p of owned) {
     if (!isPersonal(p)) continue
-    if (p.template) keys.add(basicKey(p.template, p.color))
+    const { template, color, name } = p
+    if (template) keys.add(pieceKey({ template, color, name }))
     else uploads.add([p.category, p.name.trim().toLowerCase(), p.color.trim().toLowerCase()].join('|'))
   }
   for (const b of basicCatalog) {

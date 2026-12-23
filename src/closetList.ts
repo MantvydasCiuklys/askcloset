@@ -1,4 +1,4 @@
-import { basicCatalog, basicKey, ownedBasicKeys, type Basic } from './basics.ts'
+import { basicCatalog, pieceKey, ownedBasicKeys, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
 import {
   describeFind,
@@ -35,7 +35,7 @@ export type ClosetRow = ClosetEdit & {
   reasons: ClosetReason[]
   message: string
 }
-type Suggestion = ClosetEdit & { reasons: ClosetReason[]; mixedFabric?: boolean }
+type Suggestion = ClosetEdit & { reasons: ClosetReason[]; mixedFabric?: boolean; kind?: string }
 
 // Keep URLs intact through list splitting. Commas and ampersands in tracking
 // data must never produce wardrobe entries. Only productHint sees the URL.
@@ -97,8 +97,8 @@ function suggest(source: string): Suggestion {
     const hint = productHint(source)
     if (!hint || /\b(?:accounts?|orders?|tracking|invoices?|checkout)\b/i.test(new URL(source).pathname))
       return { reasons }
-    const { basic, color, material, approximate } = hint
-    return { basic, color, material, reasons: approximate ? ['approximate', 'link'] : ['link'] }
+    const { basic, color, material, approximate, kind } = hint
+    return { basic, color, material, kind, reasons: approximate ? ['approximate', 'link'] : ['link'] }
   }
   if (
     /[\0@?#=<>]|:\/\/|\b(?:order|invoice|tracking|shipping|delivery|address|email|sku)\b/i.test(source)
@@ -120,7 +120,7 @@ function suggest(source: string): Suggestion {
   const shades = findShades(text)
   const color = shades.length === 1 ? hint.color : undefined
   let { basic, material } = hint
-  if (hint.approximate) reasons.push('approximate')
+  if (hint.approximate && !hint.kind) reasons.push('approximate')
   if (shades.length > 1) reasons.push('ambiguous')
   let shape = setFindColor(text, '').trim()
   let mixedFabric = false
@@ -133,7 +133,7 @@ function suggest(source: string): Suggestion {
     }
   }
   shape = shape.replace(/\s+/g, ' ').replace(article, '')
-  if (basic && !/^[a-z]+$/.test(shape) && !compound.test(shape)) {
+  if (basic && !/^[a-z]+$/.test(shape) && !compound.test(shape) && shape !== hint.kind) {
     // describeFind intentionally picks one shape from a longer description.
     // A list entry with two plausible garments needs an explicit choice.
     // Two words for one shape, such as “turtleneck sweater”, still name one garment.
@@ -143,7 +143,7 @@ function suggest(source: string): Suggestion {
       reasons.push('ambiguous')
     } else if (!reasons.length) reasons.push('extra')
   }
-  return { basic, color, material, reasons, mixedFabric }
+  return { basic, color, material, reasons, mixedFabric, kind: basic && hint.kind }
 }
 
 function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
@@ -161,7 +161,9 @@ function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   )
   if (!color) reasons.unshift('color')
   if (!basic) reasons.unshift('unknown')
-  return { basic, color, material, reasons: [...new Set(reasons)] }
+  // Another type picked by hand replaces the word from the list.
+  const kind = basic === row.basic ? row.kind : undefined
+  return { basic, color, material, kind, reasons: [...new Set(reasons)] }
 }
 
 export function closetList(
@@ -177,8 +179,9 @@ export function closetList(
   const existing = ownedBasicKeys(owned)
   for (const piece of owned) {
     if (!isPersonal(piece) || piece.template) continue
-    const { basic, approximate } = describeFind(piece.name, piece.category)
-    if (basic && !approximate) existing.add(basicKey(basic.template, piece.color))
+    const { basic, approximate, kind } = describeFind(piece.name, piece.category)
+    if (basic && (!approximate || kind))
+      existing.add(pieceKey({ template: basic.template, color: piece.color, name: piece.name }))
   }
   const seen = new Set<string>()
   const occurrences = new Map<string, number>()
@@ -189,17 +192,18 @@ export function closetList(
       original.basic?.template,
       original.color,
       original.material,
+      original.kind,
       ...original.reasons,
     ].join('-')
     const n = (occurrences.get(group) ?? 0) + 1
     occurrences.set(group, n)
     const key = 'list-' + group + '-' + n
-    const { basic, color, material, reasons } = edited(original, edits[key])
-    const piece = basic && color ? describedPiece(basic, color, key, material ?? '') : undefined
+    const { basic, color, material, kind, reasons } = edited(original, edits[key])
+    const piece = basic && color ? describedPiece(basic, color, key, material ?? '', kind) : undefined
     const missing = basic ? undefined : withoutPicture(source)
     let status: ClosetRow['status'] = reasons.length ? 'review' : 'ready'
-    if (basic && color) {
-      const identity = basicKey(basic.template, color)
+    if (basic && color && piece) {
+      const identity = pieceKey({ template: basic.template, color, name: piece.name })
       if (existing.has(identity)) status = 'owned'
       else if (seen.has(identity)) status = 'repeat'
       if (status === 'owned' || status === 'repeat') reasons.unshift(status)
@@ -219,7 +223,9 @@ export function closetList(
           ? 'No illustration of ' + missing + ' yet. Add a photo of it later.'
           : reasons.length
             ? messages[reasons[0]]
-            : '',
+            : kind
+              ? 'The picture shows the closest shape.'
+              : '',
     }
   })
   return { rows }

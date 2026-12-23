@@ -1,6 +1,7 @@
-import { basicCatalog, basicKey, basicPiece, ownedBasicKeys, type Basic } from './basics.ts'
+import { basicCatalog, basicKey, basicPiece, ownedBasicKeys, pieceKey, type Basic } from './basics.ts'
 import { basicColors } from './basicColors.ts'
 import { describedPiece } from './describeFind.ts'
+import { kinds } from './kinds.ts'
 import { validDay } from './packing.ts'
 import {
   keyFor,
@@ -15,12 +16,17 @@ import { wearKey } from './wear.ts'
 
 // Only local catalog references survive decoding. Never carry guest objects,
 // free text, media, links, original IDs or account data into the picker.
-const catalog = new Map<string, { basic: Basic; color: string }>()
+const catalog = new Map<string, { basic: Basic; color: string; kind?: string }>()
 for (const basic of basicCatalog) {
   for (const color of Object.keys(basicColors)) {
     const key = basicKey(basic.template, color)
-    if (basic.colors.includes(color)) catalog.set(key, { basic, color })
+    catalog.set(key, { basic, color })
     catalog.set('wish:' + key, { basic, color })
+    for (const [template, kind] of kinds) {
+      if (template !== basic.template) continue
+      catalog.set(key + '|' + kind, { basic, color, kind })
+      catalog.set('wish:' + key + '|' + kind, { basic, color, kind })
+    }
   }
 }
 
@@ -38,7 +44,7 @@ function reference(value: unknown, wish = false) {
     'scanAppearance' in value
   )
     return
-  const { template, color } = value
+  const { template, color, name } = value
   if (
     typeof template !== 'string' ||
     typeof color !== 'string' ||
@@ -46,7 +52,9 @@ function reference(value: unknown, wish = false) {
     color.length > 32
   )
     return
-  const key = (wish ? 'wish:' : '') + basicKey(template, color)
+  const key =
+    (wish ? 'wish:' : '') +
+    pieceKey({ template, color, name: typeof name === 'string' ? name.slice(0, 200) : '' })
   const entry = catalog.get(key)
   if (
     entry?.color === color &&
@@ -145,9 +153,9 @@ export function decodeGuestCatalog(text: string | null): GuestCatalog | undefine
 }
 
 export function guestPreview(key: string, id = key): Piece {
-  const { basic, color } = catalog.get(key)!
-  return key.startsWith('wish:')
-    ? describedPiece(basic, color, id)
+  const { basic, color, kind } = catalog.get(key)!
+  return kind || !basic.colors.includes(color) || key.startsWith('wish:')
+    ? describedPiece(basic, color, id, undefined, kind)
     : basicPiece(basic.template, color, id)
 }
 

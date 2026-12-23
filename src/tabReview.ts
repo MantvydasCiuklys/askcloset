@@ -1,4 +1,4 @@
-import { basicKey, ownedBasicKeys } from './basics.ts'
+import { ownedBasicKeys, pieceKey } from './basics.ts'
 import { euro } from './journal.ts'
 import { isPersonal, type Data } from './stylist.ts'
 
@@ -79,8 +79,9 @@ function combineAdditions(base: Wardrobe, mine: Wardrobe, theirs: Wardrobe) {
   for (const group of [left, right]) {
     const added = ownedBasicKeys(group.filter((item) => !item.template))
     for (const item of group) {
-      if (!item.template) continue
-      const key = basicKey(item.template, item.color)
+      const { template, color, name } = item
+      if (!template) continue
+      const key = pieceKey({ template, color, name })
       if (added.has(key)) return
       added.add(key)
     }

@@ -1,6 +1,6 @@
 import { shoeDifference } from './footwear.ts'
 import { visualMatch } from './appearance.ts'
-import { sameColor, sameTypeAndColor } from './purchase.ts'
+import { differentType, sameColor, sameTypeAndColor } from './purchase.ts'
 import { isPersonal, type Piece } from './stylist.ts'
 
 // Prompt only on a strong match. A store garment resembling a wardrobe
@@ -27,7 +27,7 @@ export function purchaseMatch(candidate: Piece, wardrobe: Piece[]): Piece | unde
       (p) =>
         !p.photo &&
         p.template === candidate.template &&
-        p.category === candidate.category &&
+        !differentType(p, candidate) &&
         sameColor(p, candidate) &&
         !shoeDifference(candidate, p),
     )
