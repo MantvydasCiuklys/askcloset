@@ -65,8 +65,10 @@ export function usePageState() {
   }
   // The outfit whose pieces are being changed, or none for a new one.
   const [rebuilding, rebuild] = useState<Look>()
-  const buildOutfit = (from?: Look) => {
+  const [buildingWith, buildWith] = useState<Piece>()
+  const buildOutfit = (from?: Look, piece?: Piece) => {
     rebuild(from)
+    buildWith(piece)
     open('build')
   }
   function pickBasics(category?: Category, choices: BasicChoice[] = []) {
@@ -95,6 +97,7 @@ export function usePageState() {
     washing,
     washOutfit,
     rebuilding,
+    buildingWith,
     buildOutfit,
     item,
     select,

@@ -411,9 +411,10 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
         <BuildOutfit
           data={data}
           original={page.rebuilding}
+          start={page.buildingWith}
           planned={!!page.rebuilding && !!page.planned}
           save={(next) => outfits.saveBuilt(next, page.rebuilding)}
-          close={() => (page.rebuilding ? open('look') : close())}
+          close={() => (page.rebuilding ? open('look') : page.buildingWith ? open('item') : close())}
         />
       )}
       {modal === 'swap' && current && item && (
@@ -475,6 +476,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
             page.setSavedPage('Worn')
             go('Saved')
           }}
+          buildOutfit={() => page.buildOutfit(undefined, item)}
           openOutfit={({ look, day: planned }) =>
             planned ? navigate.inspectPlan(look, planned) : navigate.inspectLook(look)
           }

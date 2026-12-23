@@ -7,6 +7,7 @@ import {
   Camera,
   ChevronRight,
   Pencil,
+  Plus,
   ShoppingBag,
   Sparkles,
   StickyNote,
@@ -51,6 +52,7 @@ type Props = {
   toggleLaundry: () => void
   toggleStored: () => void
   history: () => void
+  buildOutfit: () => void
   openOutfit: (outfit: ItemOutfit) => void
 }
 
@@ -121,6 +123,7 @@ export function ItemDetails({
   toggleLaundry,
   toggleStored,
   history,
+  buildOutfit,
   openOutfit,
 }: Props) {
   const { width, height } = useWindowDimensions()
@@ -272,6 +275,18 @@ export function ItemDetails({
         </View>
       </View>
       <OutfitStrip key={item.id} data={data} item={item} open={openOutfit} />
+      {personal && !item.stored && (
+        <Tap
+          label="Create an outfit with this"
+          on={buildOutfit}
+          style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start' }]}
+        >
+          <Plus size={17} color={accent} />
+          <T f="s" size={14} color={accent}>
+            Create an outfit with this
+          </T>
+        </Tap>
+      )}
       <SheetFooter>
         <View style={[row, { gap: 8 }]}>
           <Action

@@ -69,6 +69,16 @@ def run(browser, size):
         assert sorted(plan['ids']) == ['mine-jeans', 'mine-shirt', 'mine-sneakers']
         assert len(v.read()['saved']) == 1
 
+        # An outfit can start from one piece, and closing goes back to it.
+        v.tap('Wardrobe', 'Light blue shirt', 'Create an outfit with this')
+        expect(v.button('Deselect Light blue shirt')).to_be_visible()
+        v.snapshot('from-item')
+        v.tap('Close')
+        expect(v.page.get_by_role('dialog', name='Light blue shirt')).to_be_visible()
+        v.tap('Create an outfit with this', 'Select Blue jeans', 'Select White sneakers', 'Save outfit')
+        v.text('Outfit saved')
+        assert len(v.read()['saved']) == 2
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

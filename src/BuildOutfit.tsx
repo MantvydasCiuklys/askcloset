@@ -26,6 +26,8 @@ import { wasWorn, wearOf } from './wear'
 type Props = {
   data: Data
   original?: Look
+  // A new outfit can begin with a piece that was open.
+  start?: Piece
   // Changes to a planned outfit are confirmed on its own sheet.
   planned?: boolean
   // A day that has passed. The outfit is logged as worn instead of saved.
@@ -40,18 +42,20 @@ function ProtectOutfit({ started }: { started: boolean }) {
 }
 
 // An outfit someone already has in mind, instead of one the stylist suggests.
-export function BuildOutfit({ data, original, planned, day, save, close }: Props) {
+export function BuildOutfit({ data, original, start, planned, day, save, close }: Props) {
   const { width, height } = useWindowDimensions()
-  const [outfit, change] = useState<Piece[]>(() => (original ? partOf(data.items, original) : []))
+  const [outfit, change] = useState<Piece[]>(() =>
+    original ? partOf(data.items, original) : start ? [start] : [],
+  )
   const [occasion, setOccasion] = useState(original?.occasion ?? data.occasion)
   const [category, setCategory] = useState<Category | 'All'>('All')
   const [query, search] = useState('')
   // The pieces of the outfit come first, so that one can be taken out without a search.
   const items = useMemo(() => {
-    const pool = closetItems(data.items, original?.ids[0])
-    const inside = (p: Piece) => !!original?.ids.includes(p.id)
+    const pool = closetItems(data.items, original?.ids[0] ?? start?.id)
+    const inside = (p: Piece) => p.id === start?.id || !!original?.ids.includes(p.id)
     return [...pool.filter(inside), ...pool.filter((p) => !inside(p))]
-  }, [data.items, original])
+  }, [data.items, original, start])
   const { visible, closeMatches } = useMemo(
     () => searchWardrobe(items, category, query, {}),
     [items, category, query],
@@ -85,7 +89,9 @@ export function BuildOutfit({ data, original, planned, day, save, close }: Props
       close={close}
       width={620}
     >
-      <ProtectOutfit started={original ? !unchanged : outfit.length > 0 && !known} />
+      <ProtectOutfit
+        started={original ? !unchanged : outfit.some((p) => p.id !== start?.id) && !known}
+      />
       <View style={[row, { gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }]}>
         <View style={{ flexGrow: 1, flexBasis: 190 }}>
           <ChoiceField
