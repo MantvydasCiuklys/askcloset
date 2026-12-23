@@ -11,7 +11,7 @@ import {
   validTrip,
   type Trip,
 } from '../src/packing.ts'
-import { freshData, makeLook, removePieces, type Data } from '../src/stylist.ts'
+import { freshData, makeLook, removePieces, type Data, type Weather } from '../src/stylist.ts'
 import { restoreWardrobe } from '../src/wardrobeState.ts'
 
 const saturday = '2027-03-27'
@@ -211,4 +211,9 @@ test('ideas for other things follow the clothes in the suitcase', () => {
     'Umbrella',
     ...always,
   ])
+  const jeans = [piece('jeans', 'Black jeans')]
+  const day = (temp: number, condition: Weather['condition']) => ({ temp, condition })
+  assert.deepEqual(extraIdeas(jeans, [day(18, 'Cloudy')]), always)
+  assert.deepEqual(extraIdeas(jeans, [day(32, 'Sunny')]), ['Swimwear', 'Sunscreen', ...always])
+  assert.deepEqual(extraIdeas(jeans, [day(0, 'Rainy')]), ['Gloves', 'Umbrella', ...always])
 })

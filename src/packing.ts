@@ -1,7 +1,7 @@
 import { dateOf, daysFrom, offset } from './planDates.ts'
 import { warmCoat } from './dailyRanking.ts'
 import { openShoes } from './footwear.ts'
-import { isPersonal, localDate, type Data, type Piece } from './stylist.ts'
+import { isPersonal, localDate, type Data, type Piece, type Weather } from './stylist.ts'
 
 export type Trip = NonNullable<Data['packing']>[number]
 export type Extra = NonNullable<Trip['extras']>[number]
@@ -32,18 +32,21 @@ const extraList = (value: unknown) =>
   (Array.isArray(value) &&
     value.every((e) => typeof e?.name === 'string' && !!e.name && typeof e.packed === 'boolean'))
 
-// The clothes already say what kind of trip it is, so the ideas follow them.
-export function extraIdeas(pieces: Piece[]) {
+// The clothes and the weather already say what kind of trip it is, so the ideas follow them.
+export function extraIdeas(pieces: Piece[], weather: Weather[] = []) {
   const some = (test: (p: Piece) => boolean) => pieces.some(test)
-  const cold = some(warmCoat)
+  const cold = some(warmCoat) || weather.some((w) => w.temp <= 3)
   const bare = some((p) => p.category === 'Dresses' || /skirt/i.test(p.name))
-  const summer = some((p) => /\bshorts\b/i.test(p.name) || openShoes.test(p.name))
+  const hot = weather.some((w) => w.temp >= 27)
+  const summer = hot || some((p) => /\bshorts\b/i.test(p.name) || openShoes.test(p.name))
   return [
     cold && 'Gloves',
     cold && bare && 'Warm tights',
     summer && !cold && 'Swimwear',
     summer && !cold && 'Sunscreen',
-    some((p) => /\brain ?(coat|jacket|boots)\b/i.test(p.name)) && 'Umbrella',
+    (weather.some((w) => w.condition === 'Rainy') ||
+      some((p) => /\brain ?(coat|jacket|boots)\b/i.test(p.name))) &&
+      'Umbrella',
     'Underwear',
     'Toiletries',
     'Charger',

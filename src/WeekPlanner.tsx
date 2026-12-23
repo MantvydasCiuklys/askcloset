@@ -1607,6 +1607,7 @@ function Packing({
           <PackingExtras
             extras={extras}
             pieces={contents}
+            weather={plan.days.map((d) => d.weather)}
             change={(next) => {
               tell('')
               check(checked, next)
