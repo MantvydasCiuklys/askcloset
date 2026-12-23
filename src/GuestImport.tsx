@@ -346,7 +346,8 @@ function Review({
                   style={[
                     center,
                     {
-                      flex: 1,
+                      flexGrow: 1,
+                      paddingHorizontal: 7,
                       minHeight: 39,
                       borderRadius: 20,
                       backgroundColor: tab === name ? ink : tile,
