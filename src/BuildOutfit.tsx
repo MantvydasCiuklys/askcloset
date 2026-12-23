@@ -4,6 +4,7 @@ import { CalendarDays, Check, Heart, Shirt } from 'lucide-react-native'
 import { ChoiceField } from './ChoiceField'
 import { Collage } from './Outfit'
 import { nextStep, togglePiece } from './outfitBuilder'
+import { dayLabel } from './planDates'
 import {
   categories,
   closetItems,
@@ -20,12 +21,15 @@ import { Action, Sheet, SheetFooter, T, Tags, center, lilac, accent, muted, row 
 import { useUnsavedSheet } from './sheetDismiss'
 import { searchWardrobe } from './wardrobeFilters'
 import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
+import { wasWorn, wearOf } from './wear'
 
 type Props = {
   data: Data
   original?: Look
   // Changes to a planned outfit are confirmed on its own sheet.
   planned?: boolean
+  // A day that has passed. The outfit is logged as worn instead of saved.
+  day?: string
   save: (look: Look) => void
   close: () => void
 }
@@ -36,7 +40,7 @@ function ProtectOutfit({ started }: { started: boolean }) {
 }
 
 // An outfit someone already has in mind, instead of one the stylist suggests.
-export function BuildOutfit({ data, original, planned, save, close }: Props) {
+export function BuildOutfit({ data, original, planned, day, save, close }: Props) {
   const { width, height } = useWindowDimensions()
   const [outfit, change] = useState<Piece[]>(() => (original ? partOf(data.items, original) : []))
   const [occasion, setOccasion] = useState(original?.occasion ?? data.occasion)
@@ -62,10 +66,12 @@ export function BuildOutfit({ data, original, planned, save, close }: Props) {
   const isSaved = (l: Look) => data.saved.some((s) => keyFor(s) === keyFor(l))
   const same = !!original && keyFor(look) === keyFor(original)
   const unchanged = same && occasion === original.occasion
-  const known = !step && !same && !planned && isSaved(look)
-  const washing = outfit.filter((p) => p.laundry)
+  const known = !step && !same && !planned && (day ? wasWorn(data, wearOf(look, day)) : isSaved(look))
+  const washing = day ? [] : outfit.filter((p) => p.laundry)
   const note = known
-    ? 'You already saved this outfit.'
+    ? day
+      ? 'Already logged for this day.'
+      : 'You already saved this outfit.'
     : washing.length
       ? (washing.length === 1 ? washing[0].name + ' is' : washing.length + ' pieces are') +
         ' in the laundry.'
@@ -74,7 +80,11 @@ export function BuildOutfit({ data, original, planned, save, close }: Props) {
         : occasion
   const small = width < 530
   return (
-    <Sheet title={original ? 'Change outfit' : 'Create an outfit'} close={close} width={620}>
+    <Sheet
+      title={day ? dayLabel(day) : original ? 'Change outfit' : 'Create an outfit'}
+      close={close}
+      width={620}
+    >
       <ProtectOutfit started={original ? !unchanged : outfit.length > 0 && !known} />
       <View style={[row, { gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }]}>
         <View style={{ flexGrow: 1, flexBasis: 190 }}>
@@ -156,13 +166,15 @@ export function BuildOutfit({ data, original, planned, save, close }: Props) {
           ) : (
             <Action
               label={
-                planned
-                  ? 'Use these pieces'
-                  : original && isSaved(original)
-                    ? 'Save changes'
-                    : 'Save outfit'
+                day
+                  ? 'Log outfit'
+                  : planned
+                    ? 'Use these pieces'
+                    : original && isSaved(original)
+                      ? 'Save changes'
+                      : 'Save outfit'
               }
-              icon={planned ? Check : Heart}
+              icon={planned || day ? Check : Heart}
               disabled={known || unchanged}
               on={() => {
                 close()

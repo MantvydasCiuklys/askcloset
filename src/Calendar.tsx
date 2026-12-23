@@ -12,7 +12,7 @@ import { localDate, type Data } from './stylist'
 import { Round, T, accent, center, ink, lilac, muted, paper, row, spread, tile } from './ui'
 
 type Props = {
-  data: Pick<Data, 'plan'>
+  data: Pick<Data, 'plan' | 'worn'>
   selected: string
   on: (day: string) => void
   onMonthChange?: (month: string) => void
@@ -23,6 +23,8 @@ type Props = {
 }
 
 const web = Platform.OS === 'web'
+// Green marks what was worn, and the accent color what is planned.
+export const wornDot = '#2f9a72'
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export function Calendar({ data, selected, on, onMonthChange, maxHeight, duration = 1, latest }: Props) {
@@ -33,6 +35,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
   const month = cursor.slice(0, 7)
   const { title, weeks } = useMemo(() => monthGrid(month), [month])
   const today = localDate()
+  const wornDays = useMemo(() => new Set(data.worn?.map((entry) => entry.date)), [data.worn])
   const end = shiftDay(selected, duration - 1)
 
   useLayoutEffect(() => move(selected), [selected])
@@ -130,6 +133,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
               const active = value === selected
               const current = value === today
               const planned = value && !!data.plan[value]
+              const logged = value && !planned && wornDays.has(value)
               const late = !!value && !!latest && value > latest
               const inRange = value && value > selected && value <= end
               const label = [
@@ -139,6 +143,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                 active && duration > 1 && 'start of ' + duration + ' days',
                 inRange && 'in selected range',
                 planned && 'outfit planned',
+                logged && 'outfit worn',
               ]
                 .filter(Boolean)
                 .join(', ')
@@ -190,11 +195,11 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                         f={active || current ? 's' : 'm'}
                         size={daySize}
                         color={active ? paper : current ? accent : late ? '#a5a1a8' : ink}
-                        style={{ paddingBottom: planned ? 3 : 0 }}
+                        style={{ paddingBottom: planned || logged ? 3 : 0 }}
                       >
                         {date.day}
                       </T>
-                      {planned && (
+                      {(planned || logged) && (
                         <View
                           style={{
                             position: 'absolute',
@@ -202,7 +207,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                             height: dense ? 4 : 5,
                             width: dense ? 4 : 5,
                             borderRadius: 5,
-                            backgroundColor: active ? '#d9c2ff' : accent,
+                            backgroundColor: logged ? wornDot : active ? '#d9c2ff' : accent,
                           }}
                         />
                       )}

@@ -333,6 +333,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               basics={pickBasics}
               save={outfits.savePlans}
               open={navigate.inspectPlan}
+              view={navigate.inspectLook}
               generate={(d) => go('Today', d)}
               remove={outfits.removePlan}
               move={outfits.moveOutfit}

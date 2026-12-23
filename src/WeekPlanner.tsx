@@ -24,8 +24,9 @@ import { dateOf, format, longDate, shortDate, weekday, offset, daysFrom } from '
 import { distinctOutfits, previewWardrobe, type PlanChange } from './planChanges'
 import { includesDay, packingText, validTrip, type Trip, type DateRange } from './packing'
 import { PackingExtras } from './PackingExtras'
+import { PastDay } from './PastDay'
 import { shareText } from './shareText'
-import { Calendar } from './Collection'
+import { Calendar, wornDot } from './Calendar'
 import { DayNote } from './DayNote'
 import { Collage } from './Outfit'
 import { PlanOutfit } from './PlanOutfit'
@@ -76,6 +77,7 @@ type Props = {
   today: string
   initialDate?: string
   open: (look: Look, date: string) => void
+  view: (look: Look) => void
   generate: (date: string) => void
   remove: (date: string) => void
   move: (from: string, to: string) => void
@@ -124,6 +126,7 @@ function WeekStrip({
   const monday = offset(date, -((dateOf(date).getDay() + 6) % 7))
   const end = offset(date, duration - 1)
   const today = localDate()
+  const wornOn = (d: string) => data.worn?.some((entry) => entry.date === d)
   return (
     <View style={{ gap: 8 }}>
       <View style={spread}>
@@ -147,7 +150,7 @@ function WeekStrip({
           return (
             <Tap
               key={d}
-              label={longDate(d) + (data.plan[d] ? ', planned' : '')}
+              label={longDate(d) + (data.plan[d] ? ', planned' : wornOn(d) ? ', worn' : '')}
               selected={active}
               on={() => select(d)}
               style={[
@@ -168,7 +171,7 @@ function WeekStrip({
               <T f="s" size={16} color={active ? paper : ink}>
                 {dateOf(d).getDate()}
               </T>
-              {data.plan[d] && (
+              {(data.plan[d] || wornOn(d)) && (
                 <View
                   style={{
                     position: 'absolute',
@@ -176,7 +179,7 @@ function WeekStrip({
                     width: 5,
                     height: 5,
                     borderRadius: 5,
-                    backgroundColor: active ? '#d9c2ff' : accent,
+                    backgroundColor: data.plan[d] ? (active ? '#d9c2ff' : accent) : wornDot,
                   }}
                 />
               )}
@@ -326,6 +329,7 @@ export function WeekPlanner({
   initialDate,
   onPacking,
   open,
+  view: viewLook,
   generate,
   remove,
   move,
@@ -421,7 +425,9 @@ export function WeekPlanner({
   const keptPieces = kept ? partOf(data.items, kept) : []
   // What was planned for a past day stays as it was, even with pieces in the wash.
   const past = !!kept && keptPieces.length === kept.ids.length
-  const look = past ? kept : day?.look
+  // There is nothing left to plan for a day that has passed without a plan.
+  const gone = date < today && !data.plan[date] && !sample
+  const look = past ? kept : gone ? undefined : day?.look
   const lookPieces = past ? keptPieces : (day?.pieces ?? [])
   const short = shortPlanner(width, height)
   const sideways = short && width >= 460
@@ -537,7 +543,9 @@ export function WeekPlanner({
               {addLook}
             </View>
           )}
-          {look ? (
+          {gone ? (
+            <PastDay key={'past' + date} data={data} date={date} view={viewLook} log={wear} />
+          ) : look ? (
             <>
               {replacing && (
                 <T f="s" size={14} color={accent}>
@@ -619,7 +627,7 @@ export function WeekPlanner({
       {mode && (
         <WeekEditor
           data={data}
-          start={range.start}
+          start={mode === 'week' && !trip && range.start < today ? today : range.start}
           count={range.count}
           packing={trips}
           markClean={markClean}
