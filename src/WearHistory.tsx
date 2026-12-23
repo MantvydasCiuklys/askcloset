@@ -169,7 +169,7 @@ export function WearSummary({ data, item, open }: { data: Data; item: Piece; ope
       label={'View wear history for ' + item.name}
       hint={summary + '. Last worn ' + when}
       on={open}
-      style={[row, { gap: 12, minHeight: 52 }]}
+      style={[row, { gap: 10, minHeight: 52 }]}
     >
       <History size={19} color={accent} />
       <View style={{ flex: 1, gap: 4 }}>

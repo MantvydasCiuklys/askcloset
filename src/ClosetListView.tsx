@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { Keyboard, Platform, TextInput, View, useWindowDimensions } from 'react-native'
 import * as Crypto from 'expo-crypto'
-import { ArrowLeft, Check, ChevronRight, Palette, Pencil, Shirt, ShieldCheck } from 'lucide-react-native'
+import { ArrowLeft, ArrowRight, Check, Palette, Pencil, Shirt, ShieldCheck } from 'lucide-react-native'
 import { basicColors } from './basicColors'
 import { basicCatalog } from './basics'
 import { type ClosetEdit, type ClosetRow, closetList, closetListLimit } from './closetList'
@@ -130,7 +130,8 @@ function ListInput({
         <Action
           label="Review list"
           disabled={!rows.length}
-          icon={ChevronRight}
+          icon={ArrowRight}
+          style={{ flexDirection: 'row-reverse' }}
           on={() => {
             Keyboard.dismiss()
             submit()

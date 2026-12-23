@@ -328,7 +328,7 @@ export function DailyCard(props: TodayProps) {
         {...swipe.panHandlers}
         style={
           stack
-            ? { height: Math.min(480, (w - 32) * 0.76) }
+            ? { height: Math.min(480, (w - 32) * 0.76, small ? Infinity : Math.max(330, h * 0.4)) }
             : sideways
               ? { width: '48%', height: Math.max(200, h - 182), borderBottomRightRadius: 20 }
               : { width: '57%', minHeight: narrow ? 420 : 454 }
@@ -468,8 +468,6 @@ export function DailyCard(props: TodayProps) {
         >
           {look.story}
         </T>
-        {!small && preferences}
-        {!small && keep}
         <View style={[row, { gap: small ? 7 : 12, marginTop: small ? 15 : 20 }]}>
           {props.target && (
             <Action
@@ -543,8 +541,8 @@ export function DailyCard(props: TodayProps) {
             </T>
           </Tap>
         )}
-        {small && preferences}
-        {small && keep}
+        {preferences}
+        {keep}
         <View
           style={[
             spread,

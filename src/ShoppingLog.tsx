@@ -9,7 +9,7 @@ import {
   History,
   Share2,
   Shirt,
-  ShoppingBag,
+  CircleMinus,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
@@ -442,6 +442,8 @@ export function Journal({
     () => (entry?.status === 'wish' ? reviewWish(data, entry) : undefined),
     [entry, data],
   )
+  const verdict = review ? review.verdict : entry?.verdict
+  const tone = verdictColors[verdict as keyof typeof verdictColors] ?? [accent, lilac]
   const changed = review && entry?.verdict && review.verdict !== entry.verdict
   const url = entry?.url && productLink(entry.url)
   const owned = data.items.find((p) => p.id === id)
@@ -609,9 +611,9 @@ export function Journal({
             </T>
           )}
           {(review || entry.verdict) && (
-            <View style={{ backgroundColor: lilac, padding: 14, borderRadius: 16, gap: 6 }}>
-              <T f="s" color={accent}>
-                {review ? (review.verdict ?? 'Add your clothes first') : entry.verdict}
+            <View style={{ backgroundColor: tone[1], padding: 14, borderRadius: 16, gap: 6 }}>
+              <T f="s" color={tone[0]}>
+                {verdict ?? 'Add your clothes first'}
               </T>
               {review && (
                 <T size={14} style={{ lineHeight: 20 }}>
@@ -704,8 +706,8 @@ export function Journal({
                   />
                 )}
                 <Action
-                  label={wish ? 'Log skip' : 'Move to wishlist'}
-                  icon={wish ? ShoppingBag : Bookmark}
+                  label={wish ? 'Skip it' : 'Move to wishlist'}
+                  icon={wish ? CircleMinus : Bookmark}
                   secondary
                   on={() =>
                     wish ? panel('skipped') : update({ ...entry, status: 'wish', date: Date.now() })
@@ -715,21 +717,21 @@ export function Journal({
               </View>
             </>
           )}
-          <View style={[row, { gap: 10 }]}>
-            <Action
+          <View style={row}>
+            <Tap
               label={entry.status === 'bought' ? 'Edit purchase' : 'Edit details'}
-              secondary
               on={() => panel(entry.status)}
-              style={{ flex: 1, paddingHorizontal: 6 }}
-            />
-            <Action
-              label="Remove"
-              secondary
-              icon={Trash2}
-              danger
-              on={() => panel('remove')}
-              style={{ flex: 1, paddingHorizontal: 4 }}
-            />
+              style={[center, { flex: 1, minHeight: 44 }]}
+            >
+              <T f="s" size={14} color={accent}>
+                {entry.status === 'bought' ? 'Edit purchase' : 'Edit details'}
+              </T>
+            </Tap>
+            <Tap label="Remove" on={() => panel('remove')} style={[center, { flex: 1, minHeight: 44 }]}>
+              <T f="s" size={14} color="#a13737">
+                Remove
+              </T>
+            </Tap>
           </View>
         </Sheet>
       )}

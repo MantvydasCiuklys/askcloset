@@ -69,7 +69,7 @@ def run(browser, width):
         tap("Shopping history and wishlist")
         tap(view)
         expect(page.get_by_text("shop.example", exact=True)).to_be_visible()
-        tap("Log skip")
+        tap("Skip it")
         expect(price).to_have_value("79.50")
         expect(product).to_have_value(link)
         assert commit("Log skip", "skipped") == piece

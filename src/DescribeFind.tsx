@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { Platform, TextInput, View, useWindowDimensions } from 'react-native'
 import * as Crypto from 'expo-crypto'
-import { ArrowRight, Camera, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
+import { ArrowRight, Camera, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
 import { basicCatalog, type Basic } from './basics.ts'
-import { basicColors } from './basicColors.ts'
+import { ColorSwatches, shownColors } from './ColorSwatches'
 import {
   describeFind,
   describedPiece,
@@ -31,7 +31,6 @@ import {
   lilac,
   line,
   muted,
-  paper,
   row,
   spread,
   tile,
@@ -49,7 +48,6 @@ type Props = {
   close: () => void
 }
 
-const palette = Object.keys(basicColors)
 const field = {
   ...row,
   height: 50,
@@ -144,8 +142,7 @@ function DescriptionForm({
   const cents = euroCents(price)
   const invalid = !!price.trim() && cents === undefined
   const selected = basic && !more
-  const colors = allColors ? palette : palette.slice(0, 16)
-  if (color && !colors.includes(color)) colors[colors.length - 1] = color
+  const colors = shownColors(color, allColors)
   const preview = basic && describedPiece(basic, color ?? basic.color, 'preview', material, kind)
   const canCheck = !!(basic && color && !guess && !invalid)
   const action = guess
@@ -298,58 +295,11 @@ function DescriptionForm({
               on={() => showColors(!allColors)}
             />
           </View>
-          <View style={[row, { flexWrap: 'wrap', marginHorizontal: -3 }]}>
-            {colors.map((shade) => (
-              <Tap
-                key={shade}
-                label={'Color: ' + shade}
-                selected={shade === color}
-                on={() => setText(setFindColor(text, shade))}
-                style={[center, { width: '12.5%', minHeight: 42 }]}
-              >
-                <View
-                  style={[
-                    center,
-                    {
-                      padding: 2,
-                      borderWidth: 2,
-                      borderRadius: 24,
-                      borderColor: shade === color ? accent : 'transparent',
-                    },
-                  ]}
-                >
-                  <View
-                    style={{
-                      width: tiny ? 24 : 28,
-                      height: tiny ? 24 : 28,
-                      borderRadius: 16,
-                      backgroundColor: basicColors[shade],
-                      borderWidth: 1,
-                      borderColor: '#281f3122',
-                    }}
-                  />
-                  {shade === color && (
-                    <View
-                      style={[
-                        center,
-                        {
-                          position: 'absolute',
-                          right: -3,
-                          top: -3,
-                          width: 15,
-                          height: 15,
-                          backgroundColor: accent,
-                          borderRadius: 10,
-                        },
-                      ]}
-                    >
-                      <Check size={11} color={paper} strokeWidth={3} />
-                    </View>
-                  )}
-                </View>
-              </Tap>
-            ))}
-          </View>
+          <ColorSwatches
+            colors={colors}
+            active={color}
+            on={(shade) => setText(setFindColor(text, shade))}
+          />
         </View>
       )}
       <SheetFooter>

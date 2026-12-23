@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ScrollView } from 'react-native'
 import { outfitSignature } from './dailyRanking'
+import { completeOutfit } from './outfitBase'
 import { dateOf } from './planDates'
 import { refine } from './service'
 import {
   isPersonal,
+  localDate,
   keyFor,
   partOf,
   recommend,
@@ -24,13 +26,29 @@ type Options = {
   notify: (text: string) => void
 }
 
+// Whoever planned today has already decided, so their outfit opens first and the
+// new ideas follow it. Once something is worn, the day is settled.
+export function planFirst(data: Data, looks: Look[]) {
+  const day = localDate()
+  const planned = data.plan[day]
+  if (!planned || data.worn?.some((entry) => entry.date === day)) return looks
+  const pieces = partOf(data.items, planned)
+  const ready =
+    pieces.length === planned.ids.length && completeOutfit(pieces) && !pieces.some((p) => p.laundry)
+  // A sample plan does not belong among looks made of their own clothes.
+  const owned = looks[0] && partOf(data.items, looks[0]).some(isPersonal)
+  const key = keyFor(planned)
+  if (!ready || !looks.length || pieces.some(isPersonal) !== owned || data.ratings[key] < 0) return looks
+  return [planned, ...looks.filter((look) => keyFor(look) !== key)].slice(0, 5)
+}
+
 export function useStyling({ data, page, mobile, scroller, notify }: Options) {
   const { close, setDetail, picking } = page
   const [style, setStyle] = useState<Style>(data.preference)
   const [pin, setPin] = useState<string>()
   const [kept, setKept] = useState<string[]>([])
   const stylingRequest = useRef(0)
-  const [looks, setLooks] = useState<Look[]>(() => recommend(data, style, undefined, 0))
+  const [looks, setLooks] = useState<Look[]>(() => planFirst(data, recommend(data, style, undefined, 0)))
   const [index, setIndex] = useState(0)
   const [generating, setGenerating] = useState(false)
   const round = useRef(0)
@@ -54,6 +72,20 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
     setLooks(choices)
     setIndex(0)
   })
+  // Planning today on another page changes what this one opens with.
+  const plan = data.plan[localDate()]
+  const planKey = plan && keyFor(plan)
+  const shownPlan = useRef(planKey)
+  useEffect(() => {
+    if (shownPlan.current === planKey) return
+    shownPlan.current = planKey
+    if (!planKey || pin || kept.length || picking || (look && keyFor(look) === planKey)) return
+    const next = planFirst(data, looks)
+    if (next === looks) return
+    cancelStyling()
+    setLooks(next)
+    setIndex(0)
+  })
   // A slow response may refer to a different outfit, a previous selection
   // or a wardrobe the shopper has since edited.
   function cancelStyling() {
@@ -71,8 +103,10 @@ export function useStyling({ data, page, mobile, scroller, notify }: Options) {
       valid = []
       choices = recommend(dressed(d), sty, id, 0)
     }
+    // Another style or occasion asks for new ideas, not for the plan again.
+    const same = sty === style && d.occasion === data.occasion
     setKept(valid)
-    setLooks(choices)
+    setLooks(same && !id && !valid.length && !picking ? planFirst(d, choices) : choices)
     setStyle(sty)
     setPin(id)
     setIndex(0)

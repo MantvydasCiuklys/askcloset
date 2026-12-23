@@ -456,10 +456,28 @@ export function WeekPlanner({
       style={{ height: 44, paddingHorizontal: sideways ? 9 : 13 }}
     />
   )
+  const words = !short && width >= 380
   const removeLook = data.plan[date] && (
-    <View style={[row, { gap: 6 }]}>
-      {existing && <Round label="Move to another day" icon={CalendarSync} on={() => setMoving(date)} />}
-      <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
+    <View style={[row, { gap: words ? 16 : 6 }]}>
+      {existing &&
+        (words ? (
+          <Tap label="Move to another day" on={() => setMoving(date)} style={link}>
+            <T f="s" size={14} color={accent}>
+              Move
+            </T>
+          </Tap>
+        ) : (
+          <Round label="Move to another day" icon={CalendarSync} on={() => setMoving(date)} />
+        ))}
+      {words ? (
+        <Tap label="Remove from planner" on={() => remove(date)} style={link}>
+          <T f="s" size={14} color={muted}>
+            Remove
+          </T>
+        </Tap>
+      ) : (
+        <Round label="Remove from planner" icon={CalendarMinus} on={() => remove(date)} />
+      )}
     </View>
   )
   const packing = saved && (
@@ -484,6 +502,10 @@ export function WeekPlanner({
     />
   )
   const pickLabel = existing ? 'Pick another outfit' : 'Pick an outfit'
+  // A note says what the day is for, so it comes first. Adding one can wait.
+  const note = (
+    <DayNote key={date} date={date} note={notes?.[date]} save={(text) => annotate(date, text)} />
+  )
   return (
     <View style={{ gap: short ? 8 : small ? 16 : 24 }}>
       <View style={[spread, { gap: 8 }]}>
@@ -552,7 +574,7 @@ export function WeekPlanner({
                     )}
             </View>
           )}
-          <DayNote key={date} date={date} note={notes?.[date]} save={(note) => annotate(date, note)} />
+          {!!notes?.[date] && note}
           {replacing && (
             <View style={[row, { gap: 12, backgroundColor: lilac, padding: 12, borderRadius: 16 }]}>
               <View style={{ flex: 1, gap: 3 }}>
@@ -631,6 +653,7 @@ export function WeekPlanner({
             )}
             {!topPacking && !(look && existing) && packing}
           </View>
+          {!notes?.[date] && note}
         </View>
       </View>
       {compact && ahead}

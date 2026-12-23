@@ -146,6 +146,25 @@ export function ItemDetails({
     : !personal
       ? 'Sample wardrobe'
       : undefined
+  // How a piece is worn matters more than its price or picture source. On a
+  // phone, where everything is in one column, its outfits come before those.
+  const outfits = (
+    <>
+      <OutfitStrip key={item.id} data={data} item={item} open={openOutfit} />
+      {personal && !item.stored && (
+        <Tap
+          label="Create an outfit with this"
+          on={buildOutfit}
+          style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start' }]}
+        >
+          <Plus size={17} color={accent} />
+          <T f="s" size={14} color={accent}>
+            Create an outfit with this
+          </T>
+        </Tap>
+      )}
+    </>
+  )
   return (
     <Sheet title={item.name} close={close} width={split ? 694 : 478}>
       <View style={{ flexDirection: split ? 'row' : 'column', gap: split ? 18 : 8 }}>
@@ -212,6 +231,7 @@ export function ItemDetails({
             </View>
           )}
           {personal && <WearSummary data={data} item={item} open={history} />}
+          {!split && outfits}
           {(purchase || personal) && (
             <Tap
               label={purchase ? 'Edit purchase details' : 'Price paid'}
@@ -274,19 +294,7 @@ export function ItemDetails({
           )}
         </View>
       </View>
-      <OutfitStrip key={item.id} data={data} item={item} open={openOutfit} />
-      {personal && !item.stored && (
-        <Tap
-          label="Create an outfit with this"
-          on={buildOutfit}
-          style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start' }]}
-        >
-          <Plus size={17} color={accent} />
-          <T f="s" size={14} color={accent}>
-            Create an outfit with this
-          </T>
-        </Tap>
-      )}
+      {split && outfits}
       <SheetFooter>
         <View style={[row, { gap: 8 }]}>
           <Action

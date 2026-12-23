@@ -3,6 +3,8 @@ import { View } from 'react-native'
 import * as Crypto from 'expo-crypto'
 import { ArrowLeft, Check } from 'lucide-react-native'
 import { basicCatalog } from './basics'
+import { basicColors } from './basicColors'
+import { ColorSwatches, shownColors } from './ColorSwatches'
 import { describeItem } from './describeItem'
 import { sameTypeAndColor } from './purchase'
 import { type Piece, canButton, categories, hasButtons, styles } from './stylist'
@@ -117,11 +119,15 @@ export function LabelChoices({ draft, update, choices }: DetailsProps & { choice
 
 export function PhotoDetails({ draft, update }: DetailsProps) {
   const suffix = useRef<string | undefined>(undefined)
+  const shade = Object.keys(basicColors).find(
+    (name) => name.toLowerCase() === draft.color.trim().toLowerCase(),
+  )
   function changeColor(color: string) {
     const old = draft.color.trim()
     if (old)
-      suffix.current =
-        draft.photo && draft.name.startsWith(old + ' ') ? draft.name.slice(old.length + 1) : undefined
+      suffix.current = draft.name.toLowerCase().startsWith(old.toLowerCase() + ' ')
+        ? draft.name.slice(old.length + 1)
+        : undefined
     const synced = suffix.current && (old || suffix.current === draft.name)
     update(
       synced ? { color, name: [color.trim(), suffix.current].filter(Boolean).join(' ') } : { color },
@@ -141,6 +147,9 @@ export function PhotoDetails({ draft, update }: DetailsProps) {
             on={(material) => update({ material, materialEstimated: undefined })}
           />
         </View>
+      </View>
+      <View style={{ marginTop: -8 }}>
+        <ColorSwatches colors={shownColors(shade)} active={shade} on={changeColor} />
       </View>
       {draft.materialEstimated && !!draft.material && (
         <View style={[row, { gap: 10, marginTop: -11, flexWrap: 'wrap' }]}>
@@ -278,7 +287,8 @@ export function DescribeItem({
       sameTypeAndColor(draft, item),
   )
   const allowed = !duplicate || accepted === duplicate.id
-  function update(patch: Partial<Piece>) {
+  function update({ name: renamed, ...patch }: Partial<Piece>) {
+    if (renamed !== undefined) setName(renamed)
     setEdits((prev) => ({ ...prev, ...patch }))
   }
   return (
