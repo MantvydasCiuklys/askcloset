@@ -100,6 +100,16 @@ export function untried(data: Data, now: Date) {
   return due.sort((a, b) => b.days - a.days)[0]
 }
 
+// Whether purchases get worn says more about shopping habits than any single one.
+// A few purchases, or no log of what was worn, would say nothing yet.
+export function purchasesWorn(data: Data) {
+  const worn = new Set(data.worn?.flatMap((entry) => entry.ids))
+  const owned = new Set(data.items.map((p) => p.id))
+  const bought = (data.shopping ?? []).filter((e) => e.status === 'bought' && owned.has(e.piece.id))
+  if (!worn.size || bought.length < 3) return
+  return { bought: bought.length, worn: bought.filter((e) => worn.has(e.piece.id)).length }
+}
+
 // How a price sits with the monthly budget, before the shopper pays it.
 export function budgetNote(data: Data, id: string, price: number | undefined, now: Date) {
   const { budgetCents: budget, shopping = [] } = data

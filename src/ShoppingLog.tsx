@@ -47,6 +47,7 @@ import {
   euro,
   euroCents,
   productLink,
+  purchasesWorn,
   returnable,
   reviewWish,
   savings,
@@ -428,6 +429,7 @@ export function Journal({
   const priced = shown.filter((e) => e.priceCents)
   const wanted =
     wish && priced.length > 1 ? priced.reduce((sum, e) => sum + e.priceCents!, 0) : undefined
+  const kept = wish ? undefined : purchasesWorn(data)
   const wears = useMemo(() => wearStats(data.worn, localDate()), [data.worn])
   const describe = (e: ShoppingEntry) => caption(e, usage(e, data, wears))
   // Too few clothes to compare says nothing about the find itself.
@@ -500,6 +502,13 @@ export function Journal({
         )}
       </View>
       {orders.length > 1 && <Tags list={orders} active={order} on={setOrder} />}
+      {kept && (
+        <T size={14} color={muted} style={{ lineHeight: 20 }}>
+          {kept.worn === kept.bought
+            ? `You’ve worn all ${kept.bought} pieces you bought.`
+            : `You’ve worn ${kept.worn} of the ${kept.bought} pieces you bought.`}
+        </T>
+      )}
       {kinds > 1 && <Tags list={['All', 'Bought', 'Skipped']} active={kind} on={setKind} />}
       {!shown.length ? (
         <Empty

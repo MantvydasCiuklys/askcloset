@@ -82,6 +82,16 @@ def run(browser, size):
         v.tap('Close')
 
 
+    # With a few purchases in the wardrobe, the history says how many get worn.
+    for row, kind in zip([row for row in closet['shopping'] if row['status'] == 'bought'],
+                         ('tee', 'jeans', 'sneakers')):
+        row['piece'] = {'template': kind, 'id': 'mine-' + kind, 'color': 'White'}
+    with Visit(browser, f'purchases-worn-{size[0]}', size, closet) as v:
+        v.tap('Saved', 'Saved shopping', 'History')
+        v.text('You’ve worn 2 of the 3 pieces you bought.')
+        v.snapshot('use')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM', '/usr/bin/chromium'))

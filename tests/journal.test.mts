@@ -6,6 +6,7 @@ import {
   euro,
   euroCents,
   productLink,
+  purchasesWorn,
   savings,
   sortWishes,
   spending,
@@ -210,4 +211,15 @@ test('a price is weighed against what is left of this month’s budget', () => {
   assert.equal(budgetNote({ ...data, budgetCents: undefined }, 'new', 100, now), undefined)
   assert.deepEqual(budgetLeft(data, now), { budget: 10000, spent: 4000, left: 6000 })
   assert.equal(budgetLeft({ ...data, budgetCents: undefined }, now), undefined)
+})
+
+test('purchases are compared with what was worn once there are a few of them', () => {
+  const pieces = freshData().items.slice(0, 4)
+  const shopping = pieces.map((piece) => ({ piece, status: 'bought' as const, date: 1 }))
+  const worn = [{ date: '2027-01-10', ids: [pieces[0].id], occasion: 'Work' as const }]
+  // A purchase that has since left the wardrobe is not counted.
+  const data = { ...freshData(), items: pieces.slice(0, 3), shopping, worn }
+  assert.deepEqual(purchasesWorn(data), { bought: 3, worn: 1 })
+  assert.equal(purchasesWorn({ ...data, shopping: shopping.slice(0, 2) }), undefined)
+  assert.equal(purchasesWorn({ ...data, worn: undefined }), undefined)
 })

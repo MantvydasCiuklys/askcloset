@@ -88,7 +88,7 @@ On the web, **Download PNG** saves a 1080 × 1350 image. **Share** opens the sys
 - **Plan my week** fills several days at once for your occasions and forecast. Its packing list takes extras such as a charger and can be shared as text.
 - Tap **Wear today** or log an earlier day to build a history in **Saved → Worn**. **Log a day** there adds any day that has passed. It shows what you wear most, what has rested for 30 days and the cost per wear of priced pieces. The next day, **Today** asks whether you wore what was planned, or what you wore if you usually log it.
 - If you log what you wear, **Today** brings up a purchase that is still unworn after five days to four weeks, while the store may still take it back.
-- Choose **I returned it** on a purchase to take it out of the wardrobe and the month's spending. It stays in the shopping history.
+- Choose **I returned it** on a purchase to take it out of the wardrobe and the month's spending. It stays in the shopping history. With three or more purchases in the wardrobe, the history also says how many of them you have worn.
 - With four or more finds on the wishlist, sort them by **Best match** to see which would add the most to your wardrobe today, or by price.
 - Set a monthly clothes budget in the profile to see what is left of it on **Shopping**, and what a price would leave while you check an item.
 - **Saved → Shopping** adds up the prices on your wishlist and shares it as text. Choose **I bought it** on a find to move it into your wardrobe. A long history can show only what you bought or skipped, and a purchase opens in the wardrobe.
