@@ -14,7 +14,7 @@ import {
 } from './savedLooks'
 import { isPersonal, localDate, type Data, type Look } from './stylist'
 import { lastWorn } from './wear'
-import { Action, Sheet, T, Tap, accent, center, ink, lilac, muted, paper, row, spread, tile } from './ui'
+import { Action, Sheet, T, Tap, accent, center, ink, lilac, muted, paper, row, tile } from './ui'
 
 type Props = {
   data: Data
@@ -307,16 +307,11 @@ function SavedCard({
           }
         />
         <View style={[{ gap: 4 }, compact && { flex: 1 }]}>
-          <View style={compact ? { gap: 4 } : [spread, { gap: 8 }]}>
-            <T f="h" size={titleSize} lines={2} style={{ flexShrink: 1 }}>
+          <View style={{ gap: 4 }}>
+            <T f="h" size={titleSize} lines={2}>
               {look.title}
             </T>
-            <T
-              color={muted}
-              size={14}
-              lines={2}
-              style={!compact && { maxWidth: '46%', textAlign: 'right' }}
-            >
+            <T color={muted} size={14} lines={2}>
               {look.occasion}
               {detail ? ' · ' + detail : ''}
               {/* Keep the date in one piece when the line wraps. */}
