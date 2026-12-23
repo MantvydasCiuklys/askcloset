@@ -32,6 +32,7 @@ import { ShoppingToolbar } from './ShoppingToolbar'
 import { sizeFor } from './sizes'
 import { useFindSaving } from './useFindSaving'
 import { useShoppingPanel } from './useShoppingPanel'
+import { useSharedPhoto } from './useSharedPhoto'
 import { useWardrobeCheck } from './useWardrobeCheck'
 type Props = {
   recovered?: RecoveredSelection
@@ -120,6 +121,7 @@ export function Shopping({
     onResult: panels.showPhoto,
     onError: photoError,
   })
+  useSharedPhoto({ guest, check: pick, warn })
   function photoError(message: string) {
     close()
     warn(message)

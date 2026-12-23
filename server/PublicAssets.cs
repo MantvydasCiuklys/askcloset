@@ -95,6 +95,9 @@ static class PublicAssets
                 }
             });
         });
+        // The app's own worker receives shared photos on the device. Without it the
+        // request ends up here, where the photo is neither read nor kept.
+        app.MapPost("/share", () => Results.LocalRedirect("/?share=missed", preserveMethod: false));
         app.MapFallbackToFile("index.html", new StaticFileOptions {
             FileProvider = files,
             OnPrepareResponse = file => file.Context.Response.Headers.TryAdd("Cache-Control", "no-cache")

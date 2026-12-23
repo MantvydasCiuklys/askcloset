@@ -9,6 +9,8 @@ type Launch = { session: Session } | { basics: true }
 // access, creates data, re-enables cleared samples or initiates an upload.
 export function startPage(query: string, data: Data): Launch | undefined {
   const options = new URLSearchParams(query)
+  // The photo itself waits on the device. See public/sw.js.
+  if (options.has('share')) return { session: { index: 0 } }
   if (options.has('url') || options.has('text')) {
     const shared = sharedProductLink(query)
     return { session: { index: 0, shared } }

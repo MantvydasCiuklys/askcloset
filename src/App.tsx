@@ -22,6 +22,7 @@ import { GarmentScan } from './GarmentScan'
 import { GuestChecks } from './GuestChecks'
 import { ModelPreview } from './ModelPreview'
 import { WeatherForm } from './WeatherForm'
+import { listenForShares } from './sharedPhoto'
 import { Shopping } from './Shopping'
 import { shoppingHome } from './checks'
 import { RecordSheet } from './ShoppingLog'
@@ -57,6 +58,7 @@ import { EditorSheet, RemoveItemSheet, isEditorMode } from './ItemSheets'
 
 export default function App() {
   useFieldVisibility()
+  useEffect(listenForShares, [])
   const [fontsReady, err] = useFonts(fonts)
   const [initial, setInitial] = useState<Data>()
   const [account, setAccount] = useState<Account>()
