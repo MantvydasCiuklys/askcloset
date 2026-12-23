@@ -352,6 +352,7 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
               view={navigate.inspectLook}
               generate={(d) => go('Today', d)}
               remove={outfits.removePlan}
+              clear={outfits.removePlans}
               move={outfits.moveOutfit}
               wear={outfits.wear}
               annotate={(date, note) => saves.change(noteDay(data, date, note))}

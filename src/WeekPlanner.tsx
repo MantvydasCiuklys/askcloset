@@ -82,6 +82,7 @@ type Props = {
   view: (look: Look) => void
   generate: (date: string) => void
   remove: (date: string) => void
+  clear: (dates: string[]) => void
   move: (from: string, to: string) => void
   save: (change: PlanChange) => void
   wear: (look: Look, day?: string) => void
@@ -336,6 +337,7 @@ export function WeekPlanner({
   view: viewLook,
   generate,
   remove,
+  clear,
   move,
   wear,
   annotate,
@@ -471,6 +473,7 @@ export function WeekPlanner({
   const ahead = (
     <ComingUp
       data={data}
+      clear={clear}
       today={today}
       date={date}
       select={(next) => {

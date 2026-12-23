@@ -103,6 +103,9 @@ export function outfitActions(
   function removePlan(date: string) {
     reversible(clearPlan(data, date), 'Removed from planner')
   }
+  function removePlans(dates: string[]) {
+    reversible(dates.reduce(clearPlan, data), dates.length + ' days cleared')
+  }
   function moveOutfit(from: string, to: string) {
     const swapped = !!data.plan[to]
     reversible(
@@ -140,6 +143,7 @@ export function outfitActions(
     confirmPlan,
     savePlans,
     removePlan,
+    removePlans,
     moveOutfit,
     swapTo,
   }

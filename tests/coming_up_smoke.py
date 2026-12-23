@@ -32,6 +32,14 @@ def run(browser, size):
         expect(v.page.get_by_text(re.compile('^(Mon, Jan 4|Monday, January 4)$')).first).to_be_in_viewport()
         v.snapshot('chosen')
 
+        # A cancelled trip takes one tap, and notes and past days stay.
+        v.tap('Clear 3 planned days')
+        assert list(v.read()['plan']) == ['2026-12-10'] and len(v.read()['notes']) == 4
+        v.tap('Undo')
+        assert len(v.read()['plan']) == 4
+        v.button('Clear 3 planned days').scroll_into_view_if_needed()
+        v.snapshot('clear')
+
     # One planned day has nothing else to announce.
     with Visit(browser, f'coming-up-one-{size[0]}', size, {**wardrobe(), 'plan': {today: look}}) as v:
         v.tap('Planner')

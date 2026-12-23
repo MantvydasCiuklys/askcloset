@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
-import { StickyNote, WashingMachine } from 'lucide-react-native'
+import { CalendarMinus, StickyNote, WashingMachine } from 'lucide-react-native'
 import { Collage } from './Outfit'
 import { dayLabel, offset, upcoming } from './planDates'
 import { partOf, type Data } from './stylist'
@@ -12,10 +12,11 @@ type Props = {
   today: string
   date: string
   select: (date: string) => void
+  clear: (dates: string[]) => void
 }
 
 // What is still ahead, so nobody has to tap through the calendar to find it.
-export function ComingUp({ data, today, date, select }: Props) {
+export function ComingUp({ data, today, date, select, clear }: Props) {
   const [all, showAll] = useState(false)
   const days = upcoming(data, today)
   // The open day already shows everything about itself.
@@ -23,6 +24,9 @@ export function ComingUp({ data, today, date, select }: Props) {
   // A fifth day takes no more room than a link to it.
   const shown = days.length === 5 ? 5 : 4
   const rest = days.length - shown
+  // A cancelled trip shouldn't take a tap for each of its days.
+  const planned = days.filter((d) => d.look).map((d) => d.date)
+  const clearable = planned.length > 2 && (all || rest <= 0)
   return (
     <View style={{ gap: 6 }}>
       <View style={[spread, { minHeight: 32, gap: 8 }]}>
@@ -90,6 +94,18 @@ export function ComingUp({ data, today, date, select }: Props) {
           </Tap>
         )
       })}
+      {clearable && (
+        <Tap
+          label={`Clear ${planned.length} planned days`}
+          on={() => clear(planned)}
+          style={[row, { gap: 7, minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: 6 }]}
+        >
+          <CalendarMinus size={16} color={muted} />
+          <T f="m" size={14} color={muted}>
+            Clear {planned.length} planned days
+          </T>
+        </Tap>
+      )}
     </View>
   )
 }
