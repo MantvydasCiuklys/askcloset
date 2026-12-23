@@ -997,8 +997,8 @@ function decide(
         'Think twice',
         color[0].toUpperCase() + color.slice(1) + ' would be new.',
         (others.length === 1
-          ? 'The closest match is your ' + garment(item) + ', with no easy swap in these outfits. '
-          : `Your ${others.length} similar pieces come in other colors, with no easy swap in these outfits. `) +
+          ? 'The closest match is your ' + garment(item) + '. '
+          : `Your ${others.length} similar pieces come in other colors. `) +
           `Would you wear ${color} often?`,
       )
     return answer(

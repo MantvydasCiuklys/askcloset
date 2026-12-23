@@ -685,7 +685,16 @@ type EditorProps = Pick<Props, 'data' | 'markClean' | 'add' | 'basics' | 'wardro
   save: Props['save']
 }
 
-type Destination = { city: string; days: Forecast }
+// A trip can be somewhere warmer, or too far ahead for a forecast. The person can
+// then say what to expect on all its days.
+type Destination = { city: string; days: Forecast; expected?: Weather }
+const expectations: { name: string; temp: number; condition: Weather['condition'] }[] = [
+  { name: 'Cold', temp: 0, condition: 'Cloudy' },
+  { name: 'Cool', temp: 10, condition: 'Cloudy' },
+  { name: 'Mild', temp: 18, condition: 'Partly cloudy' },
+  { name: 'Warm', temp: 25, condition: 'Sunny' },
+  { name: 'Hot', temp: 32, condition: 'Sunny' },
+]
 type Settings = {
   range: DateRange
   reuse: boolean
@@ -729,7 +738,7 @@ function WeekEditor({
           .map((date) => ({
             date,
             occasion: byDate[date] ?? defaults ?? defaultOccasion(date),
-            weather: destination?.days[date],
+            weather: destination?.expected ?? destination?.days[date],
           })),
         { reuse },
       ),
@@ -791,7 +800,7 @@ function WeekEditor({
         }}
       />
     )
-  if (page === 'weather' && forecast)
+  if (page === 'weather')
     return (
       <WeatherPicker
         data={data}
@@ -889,11 +898,15 @@ function WeekEditor({
   )
   const weather = (
     <View style={[row, { gap: 6, flexShrink: 1 }]}>
-      {forecast ? <CloudSun color={accent} size={17} /> : <Sky weather={data.weather} size={19} />}
-      <T size={14} f="m" color={forecast ? accent : muted} lines={1} style={{ flexShrink: 1 }}>
+      {forecast && !destination?.expected ? (
+        <CloudSun color={accent} size={17} />
+      ) : (
+        <Sky weather={destination?.expected ?? data.weather} size={19} />
+      )}
+      <T size={14} f="m" color={accent} lines={1} style={{ flexShrink: 1 }}>
         {destination?.city ?? (forecast ? 'Use forecast' : Math.round(data.weather.temp) + '°C setting')}
       </T>
-      {!!forecast && <ChevronDown size={15} color={accent} />}
+      <ChevronDown size={15} color={accent} />
     </View>
   )
   return (
@@ -907,17 +920,13 @@ function WeekEditor({
           </View>
           {n > 0 && (
             <View style={[spread, { gap: 6 }, horizontal && { flex: 1 }]}>
-              {forecast ? (
-                <Tap
-                  label="Use forecast"
-                  on={() => show('weather')}
-                  style={{ minHeight: 40, justifyContent: 'center', flexShrink: 1 }}
-                >
-                  {weather}
-                </Tap>
-              ) : (
-                weather
-              )}
+              <Tap
+                label={forecast ? 'Use forecast' : 'Change weather'}
+                on={() => show('weather')}
+                style={{ minHeight: 40, justifyContent: 'center', flexShrink: 1 }}
+              >
+                {weather}
+              </Tap>
               {range.count > 1 && (
                 <Tap label="Set all occasions" on={() => openDay(undefined, 'occasions')} style={link}>
                   <T size={14} f="s" color={accent}>
@@ -930,12 +939,17 @@ function WeekEditor({
           )}
           {horizontal && packLight}
         </View>
-        {destination && (
+        {destination && !destination.expected && (
           <T color={muted} size={13}>
             {highs ? 'Daytime highs from Open-Meteo.' : 'No forecast for these dates.'}
             {highs < plan.days.length
               ? ' Dates without a forecast use your ' + Math.round(data.weather.temp) + '°C setting.'
               : ''}
+          </T>
+        )}
+        {!!destination?.expected && data.items.some((p) => p.stored) && (
+          <T color={muted} size={13}>
+            Clothes you’ve put away are left out. Take them out in Wardrobe.
           </T>
         )}
         {reuse && !!packLight && (
@@ -1256,16 +1270,19 @@ function WeatherPicker({
 }: {
   data: Data
   range: { start: string; count: number }
-  forecast: NonNullable<Props['forecast']>
+  forecast?: Props['forecast']
   current?: Destination
   close: () => void
   apply: (next?: Destination) => void
 }) {
-  const [city, setCity] = useState(() => current?.city ?? data.weather.city ?? nearbyCity())
+  const [city, setCity] = useState(
+    () => (current?.expected ? undefined : current?.city) ?? data.weather.city ?? nearbyCity(),
+  )
   const [loading, busy] = useState(false)
   const [error, warn] = useState('')
   const request = React.useRef(0)
   async function load() {
+    if (!forecast) return
     const id = ++request.current
     busy(true)
     warn('')
@@ -1295,25 +1312,70 @@ function WeatherPicker({
       }}
     >
       <T color={muted} style={{ lineHeight: 22 }}>
-        Use daytime highs from Open-Meteo for the next 14 days. Your usual weather setting stays the
-        same.
+        {forecast
+          ? 'Use daytime highs from Open-Meteo for the next 14 days. Your usual weather setting stays the same.'
+          : 'Going somewhere warmer or colder? Pick what to expect. Your usual weather setting stays the same.'}
       </T>
-      <Field
-        label="City"
-        text="e.g. Lisbon"
-        value={city}
-        on={(name) => {
-          cancel()
-          setCity(name)
-        }}
-      />
-      {!!error && <T color="#963d4b">{error}</T>}
-      <Action
-        label={loading ? 'Checking forecast…' : 'Use forecast'}
-        icon={CloudSun}
-        disabled={loading || !city.trim()}
-        on={load}
-      />
+      {!!forecast && (
+        <>
+          <Field
+            label="City"
+            text="e.g. Lisbon"
+            value={city}
+            on={(name) => {
+              cancel()
+              setCity(name)
+            }}
+          />
+          {!!error && <T color="#963d4b">{error}</T>}
+          <Action
+            label={loading ? 'Checking forecast…' : 'Use forecast'}
+            icon={CloudSun}
+            disabled={loading || !city.trim()}
+            on={load}
+          />
+          <T f="s" size={14}>
+            Or pick what to expect
+          </T>
+        </>
+      )}
+      <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
+        {expectations.map(({ name, temp, condition }) => {
+          const chosen = current?.expected?.temp === temp
+          return (
+            <Tap
+              key={name}
+              label={`${name}, about ${temp}°C`}
+              selected={chosen}
+              on={() => {
+                cancel()
+                const expected = { temp, condition, updated: Date.now() }
+                apply({ city: `${name}, ${temp}°C`, days: {}, expected })
+              }}
+              style={{
+                alignItems: 'center',
+                gap: 3,
+                paddingVertical: 9,
+                flexGrow: 1,
+                flexBasis: 50,
+                borderWidth: 1,
+                borderRadius: 12,
+                borderColor: chosen ? accent : line,
+                backgroundColor: chosen ? lilac : paper,
+              }}
+              hover={{ backgroundColor: lilac }}
+            >
+              <Sky weather={{ temp, condition }} size={25} />
+              <T f="s" size={14} color={chosen ? accent : ink}>
+                {name}
+              </T>
+              <T size={13} color={muted}>
+                {temp}°C
+              </T>
+            </Tap>
+          )
+        })}
+      </View>
       {!!current && (
         <Action
           label="Use my weather setting"
