@@ -117,7 +117,7 @@ function WeatherTrigger({
   const location = weather.city?.trim()
   const assumed = assumedWeather(weather)
   const reading = [
-    assumed && 'Weather not set. Styling for a mild day',
+    assumed && 'Weather not set. Styling for the season',
     location,
     weather.condition,
     weather.temp + ' degrees Celsius',
