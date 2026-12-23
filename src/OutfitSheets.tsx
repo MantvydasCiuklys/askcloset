@@ -57,9 +57,12 @@ export function LookSheet({
 }
 
 export function SwapSheet({ data, look, day, page, outfits, item }: Props & { item: Piece }) {
-  const swapPool = replacements(data.items, look, item)
+  // The forecast for another day is unknown.
+  const later = !!page.planned && page.planned.day !== day
+  const swapPool = replacements(data.items, look, item, later ? undefined : data.weather)
   return (
     <Sheet title={'Swap ' + item.name} close={() => page.open('look')}>
+      {swapPool.length > 2 && <T color={muted}>The best matches for this outfit come first.</T>}
       {swapPool.map((p) => (
         <Tap
           key={p.id}

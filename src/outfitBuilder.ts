@@ -8,10 +8,13 @@ function clash(a: Category, b: Category) {
   return (a === 'Dresses' && separate(b)) || (b === 'Dresses' && separate(a))
 }
 
+export const withoutRivals = (outfit: Piece[], category: Category) =>
+  outfit.filter((p) => !clash(p.category, category))
+
 // Picking a second pair of shoes changes the shoes. Tapping a piece again takes it out.
 export function togglePiece(outfit: Piece[], piece: Piece): Piece[] {
   if (outfit.some((p) => p.id === piece.id)) return outfit.filter((p) => p.id !== piece.id)
-  return [...outfit.filter((p) => !clash(p.category, piece.category)), piece]
+  return [...withoutRivals(outfit, piece.category), piece]
 }
 
 export function nextStep(outfit: Piece[]): { label: string; category: Category } | undefined {

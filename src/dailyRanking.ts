@@ -1,6 +1,7 @@
 import { highHeels, isBoot, isRainBoot, isWinterBoot, openShoes } from './footwear.ts'
 export { highHeels, isBoot, isRainBoot, isWinterBoot, openShoes } from './footwear.ts'
 import { knownFabric } from './fabric.ts'
+import { withEnglishName } from './foreignWords.ts'
 import { bundledTop as bundled } from './outfitBase.ts'
 import { wearStats, rotationBias } from './wear.ts'
 import type { Category, Data, Look, Occasion, Piece, Style, Weather } from './stylist.ts'
@@ -208,6 +209,25 @@ function harmony(a: Traits, b: Traits) {
   if ((a.exercise && b.trainers) || (b.exercise && a.trainers)) return 1
   if ((a.earth && b.earth) || (a.blue && b.blue)) return 0.2
   return 0
+}
+
+// Choosing one piece by hand starts from the ones that suit the rest of the outfit.
+// Every piece stays in the list, and equal ones keep their order.
+export function byFit(choices: Piece[], rest: Piece[], occasion: Occasion, weather?: Weather) {
+  const setting = { occasion, weather: weather ?? { temp: 15, condition: 'Cloudy' } } as Data
+  const others = rest.map((p) => traits(withEnglishName(p)))
+  return choices
+    .map((item) => {
+      const p = withEnglishName(item)
+      const own = traits(p)
+      return {
+        item,
+        weather: weather ? weatherFit(p, weather, occasion) : 0,
+        score: others.reduce((sum, o) => sum + harmony(own, o), context(p, setting, 'Any style')),
+      }
+    })
+    .sort((a, b) => b.weather - a.weather || b.score - a.score)
+    .map((o) => o.item)
 }
 
 // Options belong to a single request. All combinations sharing the same garment

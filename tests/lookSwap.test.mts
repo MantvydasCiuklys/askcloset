@@ -75,3 +75,27 @@ test('swap choices exclude a second accessory already in this outfit and every u
   assert.deepEqual(replacements(data.items, look, earrings), [scarf])
   assert.deepEqual(replacements(data.items, look, shirt), [top])
 })
+
+test('swap choices that suit the outfit and the weather come first, and none are lost', () => {
+  const { data, work, top, shirt } = saved()
+  const add = (id: string, name: string, color: string): Piece => ({
+    ...top,
+    id,
+    name,
+    color,
+    material: '',
+    style: 'Classic',
+  })
+  const hoodie = { ...add('hoodie', 'Gray hoodie', 'Gray'), style: 'Sporty' as const }
+  const knit = add('knit', 'Black wool sweater', 'Black')
+  const oxford = add('oxford', 'White Oxford shirt', 'White')
+  const items = [...data.items.filter((p) => p.id !== top.id), hoodie, knit, oxford]
+  const names = (temp: number) =>
+    replacements(items, work, shirt, { temp, condition: 'Cloudy' }).map((p) => p.name)
+  assert.equal(names(15)[0], 'White Oxford shirt')
+  assert.equal(names(15).at(-1), 'Gray hoodie')
+  assert.deepEqual(names(15).sort(), ['Black wool sweater', 'Gray hoodie', 'White Oxford shirt'])
+  assert.equal(names(28)[0], 'White Oxford shirt')
+  // Without a forecast, the order rests on the outfit alone.
+  assert.equal(replacements(items, work, shirt)[0].name, 'White Oxford shirt')
+})

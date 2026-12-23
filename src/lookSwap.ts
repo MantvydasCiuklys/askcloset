@@ -1,4 +1,4 @@
-import { outfitSignature } from './dailyRanking.ts'
+import { byFit, outfitSignature } from './dailyRanking.ts'
 import { swapLocks } from './planDates.ts'
 import {
   isPersonal,
@@ -10,12 +10,16 @@ import {
   type Look,
   type Piece,
   type Style,
+  type Weather,
 } from './stylist.ts'
 
-export function replacements(items: Piece[], look: Look, piece: Piece) {
-  return stylingItems(items, piece.id).filter(
+// The pieces that suit the rest of the outfit come first.
+export function replacements(items: Piece[], look: Look, piece: Piece, weather?: Weather) {
+  const pool = stylingItems(items, piece.id).filter(
     (p) => !p.laundry && p.category === piece.category && !look.ids.includes(p.id),
   )
+  const rest = partOf(items, look).filter((p) => p.id !== piece.id)
+  return byFit(pool, rest, look.occasion, weather)
 }
 
 // A planned swap is always a preview. A saved outfit may need several swaps

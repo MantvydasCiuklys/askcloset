@@ -3,7 +3,8 @@ import { View, useWindowDimensions } from 'react-native'
 import { CalendarDays, Check, Heart, Shirt } from 'lucide-react-native'
 import { ChoiceField } from './ChoiceField'
 import { Collage } from './Outfit'
-import { nextStep, togglePiece } from './outfitBuilder'
+import { byFit } from './dailyRanking'
+import { nextStep, togglePiece, withoutRivals } from './outfitBuilder'
 import { dayLabel } from './planDates'
 import {
   categories,
@@ -56,10 +57,14 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
     const inside = (p: Piece) => p.id === start?.id || !!original?.ids.includes(p.id)
     return [...pool.filter(inside), ...pool.filter((p) => !inside(p))]
   }, [data.items, original, start])
-  const { visible, closeMatches } = useMemo(
-    () => searchWardrobe(items, category, query, {}),
-    [items, category, query],
-  )
+  // Within one category, the pieces that suit what is already chosen come first.
+  // The choice in this category itself doesn't count, so tapping never reorders the list.
+  const { visible, closeMatches, ranked } = useMemo(() => {
+    const found = searchWardrobe(items, category, query, {})
+    const rest = category === 'All' ? [] : withoutRivals(outfit, category)
+    if (!rest.length || query.trim()) return { ...found, ranked: false }
+    return { ...found, visible: byFit(found.visible, rest, occasion), ranked: true }
+  }, [items, category, query, outfit, occasion])
   const selection = new Set(outfit.map((p) => p.id))
   const tabs = ['All', ...categories.filter((c) => items.some((p) => p.category === c))]
   const step = nextStep(outfit)
@@ -114,6 +119,11 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
           Close matches
         </T>
       )}
+      {ranked && visible.length > 2 && (
+        <T size={14} color={muted}>
+          Best matches first
+        </T>
+      )}
       {/* A short category must not make the whole sheet jump. */}
       <View style={{ minHeight: Math.min(270, height * 0.3) }}>
         {visible.length ? (
@@ -125,7 +135,13 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
             onItem={(piece) => change(togglePiece(outfit, piece))}
           />
         ) : (
-          <T style={{ textAlign: 'center', paddingVertical: 22 }}>No matches</T>
+          <T color={muted} style={{ textAlign: 'center', paddingVertical: 22, lineHeight: 22 }}>
+            {category === 'All' || items.some((p) => p.category === category)
+              ? 'No matches'
+              : `You have no ${category.toLowerCase()} in your wardrobe yet. Add ${
+                  category === 'Shoes' ? 'a pair' : 'some'
+                } to complete an outfit.`}
+          </T>
         )}
       </View>
       <SheetFooter>
@@ -164,6 +180,8 @@ export function BuildOutfit({ data, original, start, planned, day, save, close }
             <Action
               label={step.label}
               secondary
+              // The list already shows them.
+              disabled={category === step.category && !query}
               on={() => {
                 setCategory(step.category)
                 search('')

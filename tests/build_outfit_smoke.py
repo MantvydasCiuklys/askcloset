@@ -14,6 +14,8 @@ def run(browser, size):
         # The button leads to the next missing piece.
         v.tap('Choose bottoms')
         expect(v.button('Select White sneakers')).to_have_count(0)
+        # Its own category is open now, so there is nothing more to lead to.
+        expect(v.button('Choose bottoms')).to_be_disabled()
         v.tap('Select Blue jeans', 'Choose shoes', 'Select White sneakers')
         v.page.get_by_label('Occasion').last.select_option('Weekend')
         v.snapshot('ready')
@@ -78,6 +80,14 @@ def run(browser, size):
         v.tap('Create an outfit with this', 'Select Blue jeans', 'Select White sneakers', 'Save outfit')
         v.text('Outfit saved')
         assert len(v.read()['saved']) == 2
+
+    # Without any shoes, the sheet says why the outfit can't be finished.
+    closet = wardrobe(change=True)
+    closet['items'] = [p for p in closet['items'] if p['id'] != 'mine-sneakers']
+    with Visit(browser, f'build-shoeless-{size[0]}', size, closet) as v:
+        v.tap('Saved', 'Create an outfit', 'Select White T-shirt', 'Select Blue jeans', 'Choose shoes')
+        v.text('You have no shoes in your wardrobe yet. Add a pair to complete an outfit.')
+        v.snapshot('shoeless')
 
 
 if __name__ == '__main__':
