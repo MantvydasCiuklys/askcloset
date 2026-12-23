@@ -19,7 +19,8 @@ import {
 } from 'lucide-react-native'
 import { canCrop, type Capture, type BatchPhoto } from './capture'
 import type { Piece } from './stylist'
-import { deletePhoto, saveProblem, upload } from './service'
+import { createKeptUploads } from './keptUploads'
+import { StorageFullError, deletePhoto, saveProblem, upload } from './service'
 import { photoForBasic } from './basicPhotos'
 import { togglePhoto, chooseReplacement, type ReviewedPhoto, type SimilarPhoto } from './batchDuplicates'
 import {
@@ -146,12 +147,17 @@ export function BatchReview({
   const [discard, askDiscard] = useState(false)
   const [compare, showComparison] = useState<number>()
   const active = useRef(true)
+  const [uploads] = useState(() =>
+    createKeptUploads(upload, deletePhoto, (problem) => !(problem instanceof StorageFullError)),
+  )
   useEffect(() => {
     active.current = true
+    uploads.open()
     return () => {
       active.current = false
+      void uploads.close()
     }
-  }, [])
+  }, [uploads])
   const pending = reviewed.filter((p) => p.review).length
   const unavailable = reviewed.filter((p) => p.retryable).length
   const reviewLabel = pending === 1 ? 'Review 1 item' : 'Review ' + pending + ' items'
@@ -247,22 +253,22 @@ export function BatchReview({
         if (shot?.cutoutOnly && (!shot.cutout || shot.cutout !== piece.photo))
           throw new Error('Missing cutout')
         if (!piece.photo?.startsWith('data:')) throw new Error('Missing photo')
-        saved.push({ ...piece, photo: await upload(piece.photo) })
+        saved.push({ ...piece, photo: await uploads.send(piece.photo, index) })
         if (!active.current) break
       }
     } catch (error) {
       const failed = selected[saved.length].index + 1
       warn(
-        saveProblem(error, `Couldn’t save photo ${failed}. Try again or exclude it and add the rest.`),
+        saveProblem(
+          error,
+          `Couldn’t save photo ${failed}. Try again to continue, or exclude it and add the rest.`,
+        ),
       )
     }
-    if (active.current && saved.length === selected.length) {
-      onBatch(saved)
-      return
-    }
-    // Nothing was committed to the wardrobe. Clean up uploads on failure or dismissal.
-    await Promise.allSettled(saved.map((piece) => deletePhoto(piece.photo)))
-    if (active.current) setSaving(0)
+    if (!active.current) return
+    if (saved.length < selected.length) return setSaving(0)
+    void uploads.commit(saved.map((piece) => piece.photo))
+    onBatch(saved)
   }
 
   if (saving)
