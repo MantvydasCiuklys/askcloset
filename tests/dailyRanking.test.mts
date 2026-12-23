@@ -492,3 +492,21 @@ test('an evening leaves the backpack and shorts at home, and a cool day the sand
   const only = items.filter((p) => !['my-pants', 'my-blackbag', 'my-boots'].includes(p.id))
   assert.ok(suggest(26, only).includes('Blue shorts'))
 })
+
+test('a coat goes to dinner before a puffer, and a warm day skips the hoodie', () => {
+  const puffer = { ...pick('utility')[0], id: 'puffer', name: 'Navy puffer jacket' }
+  const coat = { ...pick('trench')[0], id: 'coat', name: 'Black coat', material: 'Wool' }
+  const hoodie = { ...pick('knit')[0], id: 'hoodie', name: 'Gray hoodie' }
+  const items = [...pick('tee', 'dress', 'jeans', 'sneakers', 'boots'), puffer, coat, hoodie]
+  const best = (occasion: Data['occasion'], temp: number) =>
+    recommend(
+      { ...wardrobe(items), occasion, weather: { temp, condition: 'Cloudy' } },
+      'Any style',
+      undefined,
+      0,
+      day,
+    )[0].ids
+  assert.ok(best('Date night', 3).includes('coat'))
+  assert.ok(!best('Weekend', 24).includes('hoodie'))
+  assert.ok(best('Weekend', 10).includes('hoodie'))
+})

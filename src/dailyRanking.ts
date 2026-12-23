@@ -148,6 +148,8 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
     if (occasion !== 'Work' && p.category === 'Bags' && /\b(?:backpack|rucksack)\b/i.test(p.name))
       points -= 4
   }
+  if ((occasion === 'Evening' || occasion === 'Date night') && p.category === 'Outerwear')
+    if (/puffer|parka|anorak|windbreaker|\b(?:down|ski)\b/i.test(p.name)) points -= 3
   if (weather.temp < 18 && p.category === 'Shoes' && openShoes.test(p.name)) points -= 3
   const wet = weather.condition === 'Rainy' || weather.condition === 'Snowy'
   if (p.category === 'Outerwear') {
@@ -168,6 +170,8 @@ function context(p: Piece, { occasion, weather }: Data, style: Style) {
   if (weather.temp >= 23 && (isTee || /linen|shorts|sandals/i.test(p.name + ' ' + knownFabric(p))))
     points += 1.5
   if (weather.temp >= 32 && /jeans|boots/i.test(p.name)) points -= 2
+  if (weather.temp >= 20 && p.category === 'Tops' && heavyInHeat(p))
+    points -= weather.temp >= 23 ? 3 : 1.5
   if (wet && isBoot(p) && !highHeels.test(p.name)) points += 4
   if (weather.condition === 'Snowy' && isWinterBoot(p)) points += 2
   if (weather.condition === 'Sunny' && /sunglasses/i.test(p.name)) points += 1
