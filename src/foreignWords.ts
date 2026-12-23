@@ -52,6 +52,7 @@ const garments: [string, RegExp][] = [
   ['sandals', /\b(basut\w*|slepet\w*|sandal(?:en|es|ias?|i|o|y))\b/],
   ['loafers', /\b(mokas\w*|mocas\w*|mocassin\w*)\b/],
   ['flats', /\b(balerin\w*|ballerin\w*|bailarinas?)\b/],
+  ['slippers', /\b(hausschuhe?|pantoufles?|chaussons?|pantofole|kapcie)\b/],
   ['shoes', /\b(bat(?:ai|u|eliai)|\w*(?<!hand)schuhe?|chaussures?|zapatos?|scarp[ae]|buty)\b/],
   ['backpack', /\b(kuprin\w*|sac a dos|mochilas?|zain[oi]|plecak\w*)\b/],
   ['bag', /\b(rankin\w*|kreps(?:ys|iai)|\w*taschen?|sacs?|bolsos?|bors[ae]|toreb\w*)\b/],
@@ -75,6 +76,15 @@ const garments: [string, RegExp][] = [
   [
     'swimsuit',
     /\b(maudym\w*|badeanzuge?|badehosen?|maillots? de bain|banadores?|costum[ei] da bagno|stroj kapielowy)\b/,
+  ],
+  ['pajamas', /\b(pizam\w*|schlafanzuge?|pijamas?|pigiama)\b/],
+  [
+    'suit',
+    /\b(kostiumas|kostiumai|trening(?:as|ai|u)|\w*anzuge?|survetements?|trajes?|chandal(?:es)?|garnitur\w*|dres(?:y|ow\w*)?)\b/,
+  ],
+  [
+    'umbrella',
+    /\b(sket(?:is|ys|i)|skeciai|regenschirme?|parapluies?|paraguas|ombrell[oi]|parasolk\w*)\b/,
   ],
   [
     'underwear',

@@ -90,7 +90,8 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
     return p.category === 'Shoes' ? -4 : -3
   if ((wet || temp < 12) && p.category === 'Shoes' && openShoes.test(p.name)) return -3
   if ((wet || temp < 7) && p.category === 'Shoes' && highHeels.test(p.name)) return -3
-  if (temp < 12 && /shorts|tank top|crop top|sundress|sleeveless|mini ?skirt/i.test(p.name)) return -3
+  if (temp < 12 && /shorts|tank top|crop top|sundress|summer dress|sleeveless|mini ?skirt/i.test(p.name))
+    return -3
   if (temp < 7 || condition === 'Snowy') {
     if (
       tee.test(p.name) ||
@@ -117,7 +118,11 @@ export function weatherFit(p: Piece, { temp, condition }: Weather, occasion: Occ
   )
     return isBoot(p) ? 1 : 0
   if (p.category === 'Outerwear') {
-    if (condition === 'Snowy' || temp <= 0 || (temp < 7 && !wet)) return warmCoat(p) ? 1 : 0
+    if (condition === 'Snowy' || temp <= 0 || (temp < 7 && !wet)) {
+      if (warmCoat(p)) return 1
+      // Any other coat is still warmer than a raincoat, a blazer or a short jacket.
+      return /\b(?:over|pea)?coats?\b/i.test(p.name) && !rainLayer.test(p.name) ? 0.5 : 0
+    }
     if (condition === 'Rainy') return rainLayer.test(p.name) ? 1 : 0
   }
   return 0

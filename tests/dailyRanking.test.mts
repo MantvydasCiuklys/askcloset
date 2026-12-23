@@ -524,4 +524,18 @@ test('a turtleneck waits for cooler days and a polo shirt for warmer ones', () =
   assert.equal(fit('Black turtleneck', 3), 0)
   assert.ok(fit('Navy polo shirt', 3) < 0)
   assert.equal(fit('Navy polo shirt', 27), 0)
+  assert.ok(fit('Green summer dress', 8) < 0)
+})
+
+test('a plain coat beats a raincoat in snow, and a warm one beats both', () => {
+  const layer = (name: string, material = '') => ({
+    ...freshData().items.find((p) => p.id === 'trench')!,
+    name,
+    material,
+  })
+  const fit = (p: Piece) =>
+    weatherFit(p, { ...freshData().weather, temp: -2, condition: 'Snowy' }, 'Everyday')
+  const [warm, plain, rain] = [layer('Camel coat', 'Wool'), layer('Black coat'), layer('Beige raincoat')]
+  assert.ok(fit(warm) > fit(plain))
+  assert.ok(fit(plain) > fit(rain))
 })
