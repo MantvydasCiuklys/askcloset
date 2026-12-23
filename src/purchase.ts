@@ -441,6 +441,7 @@ export function garment(p: Piece) {
     .toLowerCase()
     .replace(/^my\s+/, '')
     .replace(/\bt[ ‐‑–—-]?shirt\b/g, 'T-shirt')
+    .replace(/\bchelsea\b/g, 'Chelsea')
 }
 function tipFor(candidate: Piece, rest: Piece[], occasion: Occasion) {
   const part = (category: Category) => rest.find((p) => p.category === category)

@@ -276,3 +276,12 @@ test('one outfit answers the shopping question without guessing a purchase verdi
   assert.equal(incomplete.covered, 0)
   assert.doesNotMatch(incomplete.explanation, /sneakers/)
 })
+
+test('owned bottoms that clash with a find are not described as missing', () => {
+  const blazer = basicPiece('blazer', 'Gray', 'store')
+  const leggings = { ...trousers, name: 'Black leggings', id: 'leggings' }
+  const sporty = advice(blazer, [tee, leggings, shoes])
+  assert.match(sporty.explanation, /bottoms you added don’t suit the gray blazer/)
+  assert.equal(sporty.pick?.category, 'Bottoms')
+  assert.equal(advice(blazer, [tee, shoes]).explanation, 'Add bottoms to complete a look.')
+})

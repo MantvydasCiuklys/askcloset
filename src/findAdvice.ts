@@ -195,10 +195,16 @@ export function findAdvice(
       ? { category: gap.category, label: 'Pick ' + items[gap.category] + ' you own' }
       : { label: 'Pick more basics' }
   if (topPair && !similar) {
+    // Leggings are bottoms, but asking for bottoms sounds wrong to someone who
+    // added two pairs. Say that those don't suit the piece.
+    const missing = gap?.category
+    const unsuited = missing && wardrobe.some((p) => p.category === missing)
     return {
       ...decision,
       headline: 'Try these together.',
-      explanation: gap?.hint ?? 'Try another piece with this pairing to build a full outfit.',
+      explanation: unsuited
+        ? `The ${missing.toLowerCase()} you added don’t suit the ${garment(candidate)}. Add another ${missing === 'Tops' ? 'top' : 'pair'} to complete a look.`
+        : (gap?.hint ?? 'Try another piece with this pairing to build a full outfit.'),
       pick,
     }
   }
