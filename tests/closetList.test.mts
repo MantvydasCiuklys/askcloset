@@ -293,7 +293,10 @@ test('denim without a color is taken as blue until another color is picked', () 
     'jeans, denim jacket, black jeans, leather jacket',
   ).rows
   assert.equal(jeans.piece?.name, 'Blue jeans')
-  assert.deepEqual([jeans.status, jeans.message], ['ready', 'Assumed blue. Tap the pencil to change it.'])
+  assert.deepEqual(
+    [jeans.status, jeans.message],
+    ['ready', 'Assumed blue. Tap the pencil to change it.'],
+  )
   assert.equal(jacket.piece?.name, 'Blue denim jacket')
   assert.equal(black.status, 'ready')
   assert.equal(leather.piece, undefined)
