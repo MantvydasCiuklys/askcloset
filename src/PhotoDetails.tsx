@@ -5,6 +5,7 @@ import { ArrowLeft, Check } from 'lucide-react-native'
 import { basicCatalog } from './basics'
 import { basicColors, knownColor } from './basicColors'
 import { ColorSwatches, shownColors } from './ColorSwatches'
+import { withoutPicture } from './describeFind'
 import { describeItem } from './describeItem'
 import { sameTypeAndColor } from './purchase'
 import { type Piece, canButton, categories, hasButtons, styles } from './stylist'
@@ -204,11 +205,17 @@ export function PhotoDetails({ draft, update }: DetailsProps) {
 }
 
 export function References({ draft, update }: DetailsProps) {
+  const missing = draft.template ? undefined : withoutPicture(draft.name)
   return (
     <View style={{ gap: 8 }}>
       <T size={14} f="s">
         Reference image
       </T>
+      {!!missing && (
+        <T size={13} color={muted} style={{ lineHeight: 18 }}>
+          There’s no picture of {missing} yet. Pick any image for now, or go back and add your own photo.
+        </T>
+      )}
       <View style={[row, { gap: 7, flexWrap: 'wrap' }]}>
         {basicCatalog
           .filter((b) => b.category === draft.category)
@@ -245,10 +252,12 @@ export function References({ draft, update }: DetailsProps) {
             )
           })}
       </View>
-      <T size={13} color={muted} style={{ lineHeight: 18 }}>
-        Pick the closest shape. The image is a guide and may differ in color. You can add your own photo
-        later.
-      </T>
+      {!missing && (
+        <T size={13} color={muted} style={{ lineHeight: 18 }}>
+          Pick the closest shape. The image is a guide and may differ in color. You can add your own
+          photo later.
+        </T>
+      )}
     </View>
   )
 }

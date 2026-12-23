@@ -246,6 +246,8 @@ export function DailyCard(props: TodayProps) {
   const stack = w < 920 && !sideways,
     small = w < 600 || sideways,
     narrow = w < 1120
+  // On the smallest phones, keep “Wear today” above the tab bar.
+  const low = w < 600 && h < 620 && !sideways
   const arrow = small ? 40 : 44
   const reduced = useReducedMotion()
   const transition = useRef(new Animated.Value(1)).current
@@ -335,7 +337,7 @@ export function DailyCard(props: TodayProps) {
                 height: Math.min(
                   480,
                   (w - 32) * 0.76,
-                  small ? Math.max(180, h * 0.33) : Math.max(330, h * 0.4),
+                  low ? 160 : small ? Math.max(180, h * 0.33) : Math.max(330, h * 0.4),
                 ),
               }
             : sideways
@@ -438,7 +440,7 @@ export function DailyCard(props: TodayProps) {
           flexBasis: stack ? 'auto' : 0,
           justifyContent: sideways ? 'flex-start' : 'center',
           paddingHorizontal: small ? 16 : narrow ? 26 : 36,
-          paddingVertical: small ? 15 : narrow ? 17 : 22,
+          paddingVertical: low ? 11 : small ? 15 : narrow ? 17 : 22,
         }}
       >
         {((!small && !props.target) || pinned || plannedToday) && (
@@ -463,8 +465,8 @@ export function DailyCard(props: TodayProps) {
           <T
             f="h"
             heading={2}
-            size={sideways ? 24 : small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
-            style={{ flexShrink: 1, lineHeight: sideways ? 30 : small ? 36 : 49 }}
+            size={sideways || low ? 24 : small ? (w < 365 ? 26 : 29) : narrow ? 35 : 40}
+            style={{ flexShrink: 1, lineHeight: sideways || low ? 30 : small ? 36 : 49 }}
           >
             {look.title}
           </T>
@@ -473,6 +475,7 @@ export function DailyCard(props: TodayProps) {
         <T
           size={small ? 14 : 16}
           color="#6a686e"
+          lines={low ? 2 : undefined}
           style={{ lineHeight: small ? 20 : 24, marginTop: small ? 5 : 8 }}
         >
           {look.story}
@@ -482,10 +485,15 @@ export function DailyCard(props: TodayProps) {
             label={props.finish.label}
             icon={Plus}
             on={props.finish.on}
-            style={{ height: small ? 47 : 51, marginTop: small ? 15 : 20 }}
+            style={{ height: small ? 47 : 51, marginTop: low ? 10 : small ? 15 : 20 }}
           />
         )}
-        <View style={[row, { gap: small ? 7 : 12, marginTop: props.finish ? 9 : small ? 15 : 20 }]}>
+        <View
+          style={[
+            row,
+            { gap: small ? 7 : 12, marginTop: props.finish ? 9 : low ? 10 : small ? 15 : 20 },
+          ]}
+        >
           {props.target && (
             <Action
               label="Plan outfit"
