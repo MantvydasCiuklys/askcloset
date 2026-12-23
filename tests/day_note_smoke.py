@@ -1,5 +1,6 @@
 """Write down what a day is for, and see it on Today when that day comes."""
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -16,6 +17,9 @@ def run(browser, size):
         v.tap('Save note')
         v.snapshot('planner')
         assert v.read()['notes'] == {today: 'Dinner at 7'}
+        # The calendar shows that there is something to read on that day.
+        expect(v.page.get_by_role('button', name='Friday, December 18').first).to_have_accessible_name(
+            re.compile('has a note'))
         # The day keeps its note while a whole week is planned around it.
         v.tap('Plan my week')
         v.text('Dinner at 7')

@@ -26,7 +26,7 @@ import { includesDay, packingText, validTrip, type Trip, type DateRange } from '
 import { PackingExtras } from './PackingExtras'
 import { PastDay } from './PastDay'
 import { shareText } from './shareText'
-import { Calendar, wornDot } from './Calendar'
+import { Calendar, dayMark } from './Calendar'
 import { DayNote } from './DayNote'
 import { Collage } from './Outfit'
 import { PlanOutfit } from './PlanOutfit'
@@ -147,10 +147,11 @@ function WeekStrip({
         {daysFrom(monday, 7).map((d) => {
           const active = date === d
           const highlight = duration > 1 ? d > date && d <= end : d === today
+          const mark = dayMark(data, d, !!wornOn(d), active)
           return (
             <Tap
               key={d}
-              label={longDate(d) + (data.plan[d] ? ', planned' : wornOn(d) ? ', worn' : '')}
+              label={longDate(d) + (mark.label && ', ' + mark.label)}
               selected={active}
               on={() => select(d)}
               style={[
@@ -171,7 +172,7 @@ function WeekStrip({
               <T f="s" size={16} color={active ? paper : ink}>
                 {dateOf(d).getDate()}
               </T>
-              {(data.plan[d] || wornOn(d)) && (
+              {!!mark.color && (
                 <View
                   style={{
                     position: 'absolute',
@@ -179,7 +180,7 @@ function WeekStrip({
                     width: 5,
                     height: 5,
                     borderRadius: 5,
-                    backgroundColor: data.plan[d] ? (active ? '#d9c2ff' : accent) : wornDot,
+                    backgroundColor: mark.color,
                   }}
                 />
               )}

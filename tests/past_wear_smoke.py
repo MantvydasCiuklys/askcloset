@@ -18,7 +18,7 @@ def run(browser, size):
         if size[0] >= 880:
             v.tap('Thursday, December 17, 2026, outfit planned')
         else:
-            v.tap('Thursday, December 17, planned')
+            v.tap('Thursday, December 17, outfit planned')
         expect(v.page.get_by_text('Plan needs a swap')).to_have_count(0)
         v.tap('I wore this on Thu, Dec 17')
         v.text('Logged for Thu, Dec 17')

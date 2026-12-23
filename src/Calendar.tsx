@@ -12,7 +12,7 @@ import { localDate, type Data } from './stylist'
 import { Round, T, accent, center, ink, lilac, muted, paper, row, spread, tile } from './ui'
 
 type Props = {
-  data: Pick<Data, 'plan' | 'worn'>
+  data: Pick<Data, 'plan' | 'worn' | 'notes'>
   selected: string
   on: (day: string) => void
   onMonthChange?: (month: string) => void
@@ -23,8 +23,19 @@ type Props = {
 }
 
 const web = Platform.OS === 'web'
-// Green marks what was worn, and the accent color what is planned.
-export const wornDot = '#2f9a72'
+
+// One dot a day: the accent color for a plan, green for what was worn, and
+// amber for a note on a day that has neither.
+export function dayMark(data: Props['data'], date: string, worn: boolean, active: boolean) {
+  const planned = !!data.plan[date]
+  const note = !!data.notes?.[date]
+  return {
+    color: planned ? (active ? '#d9c2ff' : accent) : worn ? '#2f9a72' : note ? '#d08a1d' : undefined,
+    label: [planned ? 'outfit planned' : worn && 'outfit worn', note && 'has a note']
+      .filter(Boolean)
+      .join(', '),
+  }
+}
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export function Calendar({ data, selected, on, onMonthChange, maxHeight, duration = 1, latest }: Props) {
@@ -132,8 +143,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
               const value = date?.value
               const active = value === selected
               const current = value === today
-              const planned = value && !!data.plan[value]
-              const logged = value && !planned && wornDays.has(value)
+              const mark = value ? dayMark(data, value, wornDays.has(value), active) : undefined
               const late = !!value && !!latest && value > latest
               const inRange = value && value > selected && value <= end
               const label = [
@@ -142,8 +152,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                 active && 'selected',
                 active && duration > 1 && 'start of ' + duration + ' days',
                 inRange && 'in selected range',
-                planned && 'outfit planned',
-                logged && 'outfit worn',
+                mark?.label,
               ]
                 .filter(Boolean)
                 .join(', ')
@@ -195,11 +204,11 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                         f={active || current ? 's' : 'm'}
                         size={daySize}
                         color={active ? paper : current ? accent : late ? '#a5a1a8' : ink}
-                        style={{ paddingBottom: planned || logged ? 3 : 0 }}
+                        style={{ paddingBottom: mark?.color ? 3 : 0 }}
                       >
                         {date.day}
                       </T>
-                      {(planned || logged) && (
+                      {!!mark?.color && (
                         <View
                           style={{
                             position: 'absolute',
@@ -207,7 +216,7 @@ export function Calendar({ data, selected, on, onMonthChange, maxHeight, duratio
                             height: dense ? 4 : 5,
                             width: dense ? 4 : 5,
                             borderRadius: 5,
-                            backgroundColor: logged ? wornDot : active ? '#d9c2ff' : accent,
+                            backgroundColor: mark.color,
                           }}
                         />
                       )}
