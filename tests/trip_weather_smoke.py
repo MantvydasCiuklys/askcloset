@@ -14,7 +14,7 @@ def run(browser, size):
     with Visit(browser, f'trip-weather-{size[0]}', size, closet) as v:
         v.tap('Planner', 'Plan my week')
         v.snapshot('week')
-        v.tap('Change weather')
+        v.tap('8°C setting, change weather')
         v.text('Going somewhere warmer or colder? Pick what to expect. Your usual weather setting stays the same.')
         expect(v.button('Use my weather setting')).to_have_count(0)
         v.snapshot('expect')
@@ -24,7 +24,7 @@ def run(browser, size):
         v.snapshot('hot')
 
         # The choice is still marked, and the usual setting comes back in one tap.
-        v.tap('Change weather')
+        v.tap('Hot, 32°C, change weather')
         expect(v.button('Hot, about 32°C')).to_have_attribute('aria-pressed', 'true')
         v.tap('Use my weather setting')
         expect(v.page.get_by_text('Hot, 32°C')).to_have_count(0)

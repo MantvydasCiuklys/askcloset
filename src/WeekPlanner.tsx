@@ -903,6 +903,7 @@ function WeekEditor({
       </T>
     </Tap>
   )
+  const outlook = destination?.city ?? (forecast && !usual ? 'Use forecast' : setting)
   const weather = (
     <View style={[row, { gap: 6, flexShrink: 1 }]}>
       {forecast && !usual && !destination?.expected ? (
@@ -911,7 +912,7 @@ function WeekEditor({
         <Sky weather={destination?.expected ?? base} size={19} />
       )}
       <T size={14} f="m" color={accent} lines={1} style={{ flexShrink: 1 }}>
-        {destination?.city ?? (forecast && !usual ? 'Use forecast' : setting)}
+        {outlook}
       </T>
       <ChevronDown size={15} color={accent} />
     </View>
@@ -932,7 +933,7 @@ function WeekEditor({
           {n > 0 && (
             <View style={[spread, { gap: 6 }, horizontal && { flex: 1 }]}>
               <Tap
-                label={forecast ? 'Use forecast' : 'Change weather'}
+                label={outlook + ', change weather'}
                 on={() => show('weather')}
                 style={{ minHeight: 40, justifyContent: 'center', flexShrink: 1 }}
               >
