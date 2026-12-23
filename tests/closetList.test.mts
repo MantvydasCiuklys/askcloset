@@ -287,3 +287,16 @@ test('a price in the list is kept with its piece', () => {
     [undefined, undefined, undefined],
   )
 })
+
+test('denim without a color is suggested in blue until another color is picked', () => {
+  const [jeans, jacket, black, leather] = closetList(
+    'jeans, denim jacket, black jeans, leather jacket',
+  ).rows
+  assert.equal(jeans.piece?.name, 'Blue jeans')
+  assert.deepEqual([jeans.status, jeans.message], ['review', 'Assumed blue. Check the color.'])
+  assert.equal(jacket.piece?.name, 'Blue denim jacket')
+  assert.equal(black.status, 'ready')
+  assert.equal(leather.piece, undefined)
+  const [gray] = closetList('jeans', [], { [jeans.key]: { color: 'Gray' } }).rows
+  assert.deepEqual([gray.piece?.name, gray.status], ['Gray jeans', 'ready'])
+})

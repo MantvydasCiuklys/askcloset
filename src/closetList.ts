@@ -25,6 +25,7 @@ const messages = {
   unknown: 'Choose an item type.',
   approximate: 'Closest shape. Check the type.',
   color: 'Choose a color.',
+  denim: 'Assumed blue. Check the color.',
   ambiguous: 'Check the details for one item.',
   quantity: 'Only one piece can be added from this entry.',
   link: 'Check the details suggested by the link.',
@@ -133,8 +134,13 @@ function suggest(source: string): Suggestion {
   text = inEnglish(text) ?? text
   const hint = describeFind(text)
   const shades = findShades(text)
-  const color = shades.length === 1 ? hint.color : undefined
+  let color = shades.length === 1 ? hint.color : undefined
   let { basic, material } = hint
+  // People write "jeans" or "denim jacket" for blue ones, and name the color of any other.
+  if (!shades.length && (basic?.template === 'jeans' || (basic && material === 'Denim'))) {
+    color = 'Blue'
+    reasons.push('denim')
+  }
   if (hint.approximate && !hint.kind) reasons.push('approximate')
   if (shades.length > 1) reasons.push('ambiguous')
   let shape = setFindColor(text, '').trim()
@@ -172,6 +178,7 @@ function edited(row: Suggestion, edit: ClosetEdit = {}): Suggestion {
   const reasons = row.reasons.filter(
     (r) =>
       !(r === 'approximate' && edit.basic) &&
+      !(r === 'denim' && edit.color !== undefined) &&
       !(r === 'ambiguous' && basic && color && (!row.mixedFabric || edit.material !== undefined)),
   )
   if (!color) reasons.unshift('color')
