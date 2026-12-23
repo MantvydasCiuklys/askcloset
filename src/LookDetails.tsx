@@ -1,7 +1,7 @@
 import { OutfitCardButton } from './OutfitCardButton'
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { CalendarPlus, Heart, Repeat2, WashingMachine } from 'lucide-react-native'
+import { CalendarPlus, Heart, Plus, Repeat2, WashingMachine } from 'lucide-react-native'
 import { fabricLabel } from './fabric'
 import { Collage } from './Outfit'
 import { completeOutfit } from './outfitBase'
@@ -35,6 +35,7 @@ type Props = {
   undo: (look: Look) => void
   wear: (look: Look, day?: string) => void
   wash: (look: Look) => void
+  edit: () => void
   save: (look: Look) => void
   plan: () => void
   confirm: (date: string, look: Look) => void
@@ -51,6 +52,7 @@ export function LookDetails({
   undo,
   wear,
   wash,
+  edit,
   save,
   plan,
   confirm,
@@ -163,6 +165,18 @@ export function LookDetails({
             )}
           </View>
         ))}
+        {!picking && !past && (
+          <Tap
+            label="Add or remove pieces"
+            on={edit}
+            style={[row, { minHeight: 44, gap: 8, alignSelf: 'flex-start' }]}
+          >
+            <Plus size={17} color={accent} />
+            <T f="s" size={14} color={accent}>
+              Add or remove pieces
+            </T>
+          </Tap>
+        )}
       </View>
       {!picking && !swapped && (!planned || past || planned.day === today) && (
         <WearAction data={data} look={look} onWear={wear} wash={wash} day={planned?.day} />

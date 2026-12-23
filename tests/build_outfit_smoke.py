@@ -35,6 +35,25 @@ def run(browser, size):
         expect(v.page.get_by_role('dialog')).to_have_count(0)
         assert len(v.read()['saved']) == 1
 
+        # A saved outfit can be changed later, and takes the place of the old one.
+        v.tap('Shirt & blue jeans', 'Add or remove pieces')
+        expect(v.button('Save changes')).to_be_disabled()
+        v.tap('Select White T-shirt', 'Save changes')
+        v.text('Outfit updated')
+        [look] = v.read()['saved']
+        assert sorted(look['ids']) == ['mine-jeans', 'mine-sneakers', 'mine-tee']
+        assert look['occasion'] == 'Weekend'
+
+        # A planned outfit goes back to its own sheet, where the change is confirmed.
+        v.tap('White T-shirt & blue jeans', 'Plan outfit')
+        v.page.get_by_role('button', name='Plan for').last.click()
+        v.tap('Planner', 'White T-shirt & blue jeans', 'Add or remove pieces')
+        v.tap('Select Light blue shirt', 'Use these pieces')
+        v.page.get_by_role('button', name='Update').last.click()
+        [plan] = v.read()['plan'].values()
+        assert sorted(plan['ids']) == ['mine-jeans', 'mine-shirt', 'mine-sneakers']
+        assert len(v.read()['saved']) == 1
+
 
 if __name__ == '__main__':
     with sync_playwright() as pw:

@@ -29,6 +29,15 @@ export function toggleSaved(data: Data, look: Look) {
   return { next: { ...data, saved: added ? [look, ...saved] : saved }, added }
 }
 
+// Nothing when the original was only a suggestion.
+export function replaceSaved(saved: Look[], original: Look | undefined, next: Look) {
+  const key = original && keyFor(original)
+  if (!saved.some((s) => keyFor(s) === key)) return
+  return saved
+    .filter((s) => keyFor(s) === key || keyFor(s) !== keyFor(next))
+    .map((s) => (keyFor(s) === key ? next : s))
+}
+
 // Giving the same rating twice takes it back.
 export function rateLook(data: Data, look: Look, n: number) {
   const key = keyFor(look)

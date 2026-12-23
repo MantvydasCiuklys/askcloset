@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { CalendarDays, Heart, Shirt } from 'lucide-react-native'
+import { CalendarDays, Check, Heart, Shirt } from 'lucide-react-native'
 import { ChoiceField } from './ChoiceField'
 import { Collage } from './Outfit'
 import { nextStep, togglePiece } from './outfitBuilder'
@@ -9,6 +9,7 @@ import {
   keyFor,
   makeLook,
   occasions,
+  partOf,
   stylingItems,
   type Category,
   type Data,
@@ -20,7 +21,14 @@ import { useUnsavedSheet } from './sheetDismiss'
 import { searchWardrobe } from './wardrobeFilters'
 import { WardrobeGrid, WardrobeSearch } from './WardrobeGrid'
 
-type Props = { data: Data; save: (look: Look) => void; close: () => void }
+type Props = {
+  data: Data
+  original?: Look
+  // Changes to a planned outfit are confirmed on its own sheet.
+  planned?: boolean
+  save: (look: Look) => void
+  close: () => void
+}
 
 function ProtectOutfit({ started }: { started: boolean }) {
   useUnsavedSheet(started, 'the outfit you started')
@@ -28,13 +36,18 @@ function ProtectOutfit({ started }: { started: boolean }) {
 }
 
 // An outfit someone already has in mind, instead of one the stylist suggests.
-export function BuildOutfit({ data, save, close }: Props) {
+export function BuildOutfit({ data, original, planned, save, close }: Props) {
   const { width, height } = useWindowDimensions()
-  const [outfit, change] = useState<Piece[]>([])
-  const [occasion, setOccasion] = useState(data.occasion)
+  const [outfit, change] = useState<Piece[]>(() => (original ? partOf(data.items, original) : []))
+  const [occasion, setOccasion] = useState(original?.occasion ?? data.occasion)
   const [category, setCategory] = useState<Category | 'All'>('All')
   const [query, search] = useState('')
-  const items = useMemo(() => stylingItems(data.items), [data.items])
+  // The pieces of the outfit come first, so that one can be taken out without a search.
+  const items = useMemo(() => {
+    const pool = stylingItems(data.items, original?.ids[0])
+    const inside = (p: Piece) => !!original?.ids.includes(p.id)
+    return [...pool.filter(inside), ...pool.filter((p) => !inside(p))]
+  }, [data.items, original])
   const { visible, closeMatches } = useMemo(
     () => searchWardrobe(items, category, query, {}),
     [items, category, query],
@@ -43,7 +56,10 @@ export function BuildOutfit({ data, save, close }: Props) {
   const tabs = ['All', ...categories.filter((c) => items.some((p) => p.category === c))]
   const step = nextStep(outfit)
   const look = makeLook(outfit, occasion)
-  const known = !step && data.saved.some((s) => keyFor(s) === keyFor(look))
+  const isSaved = (l: Look) => data.saved.some((s) => keyFor(s) === keyFor(l))
+  const same = !!original && keyFor(look) === keyFor(original)
+  const unchanged = same && occasion === original.occasion
+  const known = !step && !same && !planned && isSaved(look)
   const washing = outfit.filter((p) => p.laundry)
   const note = known
     ? 'You already saved this outfit.'
@@ -55,8 +71,8 @@ export function BuildOutfit({ data, save, close }: Props) {
         : occasion
   const small = width < 530
   return (
-    <Sheet title="Create an outfit" close={close} width={620}>
-      <ProtectOutfit started={outfit.length > 0 && !known} />
+    <Sheet title={original ? 'Change outfit' : 'Create an outfit'} close={close} width={620}>
+      <ProtectOutfit started={original ? !unchanged : outfit.length > 0 && !known} />
       <View style={[row, { gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }]}>
         <View style={{ flexGrow: 1, flexBasis: 190 }}>
           <ChoiceField
@@ -136,9 +152,15 @@ export function BuildOutfit({ data, save, close }: Props) {
             />
           ) : (
             <Action
-              label="Save outfit"
-              icon={Heart}
-              disabled={known}
+              label={
+                planned
+                  ? 'Use these pieces'
+                  : original && isSaved(original)
+                    ? 'Save changes'
+                    : 'Save outfit'
+              }
+              icon={planned ? Check : Heart}
+              disabled={known || unchanged}
               on={() => {
                 close()
                 save(look)

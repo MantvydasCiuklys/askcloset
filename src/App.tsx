@@ -47,6 +47,7 @@ import { SaveIssueBanner } from './SaveIssueBanner'
 import { TodayPage } from './TodayPage'
 import { WardrobePage } from './WardrobePage'
 import { SavedPage } from './SavedPage'
+import { BuildOutfit } from './BuildOutfit'
 import { LookSheet, PlanSheet, SwapSheet } from './OutfitSheets'
 import { EditorSheet, RemoveItemSheet, isEditorMode } from './ItemSheets'
 
@@ -401,6 +402,15 @@ function Home({ initial, account }: { initial: Data; account: Account }) {
           page={page}
           outfits={outfits}
           inspect={inspect}
+        />
+      )}
+      {modal === 'build' && (
+        <BuildOutfit
+          data={data}
+          original={page.rebuilding}
+          planned={!!page.rebuilding && !!page.planned}
+          save={(next) => outfits.saveBuilt(next, page.rebuilding)}
+          close={() => (page.rebuilding ? open('look') : close())}
         />
       )}
       {modal === 'swap' && current && item && (

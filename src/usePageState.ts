@@ -7,6 +7,7 @@ import type { Category, Look, Piece } from './stylist'
 
 export type ModalName =
   | 'look'
+  | 'build'
   | 'plan'
   | 'laundry'
   | 'profile'
@@ -62,6 +63,12 @@ export function usePageState() {
     wash(look.ids)
     open('laundry')
   }
+  // The outfit whose pieces are being changed, or none for a new one.
+  const [rebuilding, rebuild] = useState<Look>()
+  const buildOutfit = (from?: Look) => {
+    rebuild(from)
+    open('build')
+  }
   function pickBasics(category?: Category, choices: BasicChoice[] = []) {
     seedBasics(choices)
     suggestCategory(typeof category === 'string' ? category : undefined)
@@ -87,6 +94,8 @@ export function usePageState() {
     reviewLaundry,
     washing,
     washOutfit,
+    rebuilding,
+    buildOutfit,
     item,
     select,
     itemFromLook,

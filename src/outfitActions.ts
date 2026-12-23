@@ -13,7 +13,7 @@ import {
   type Piece,
   type Wear,
 } from './stylist'
-import { clearPlan, rateLook, toggleSaved } from './wardrobeEdits'
+import { clearPlan, rateLook, replaceSaved, toggleSaved } from './wardrobeEdits'
 import { updateWears, wasWorn, wearOf } from './wear'
 
 export function outfitActions(
@@ -28,6 +28,17 @@ export function outfitActions(
     const { next, added } = toggleSaved(data, l)
     reversible(next, added ? 'Outfit saved' : 'Removed from saved')
     if (added) page.setSavedPage('Outfits')
+  }
+  // Changing a saved outfit replaces it. A planned one goes back to its preview.
+  function saveBuilt(next: Look, original?: Look) {
+    if (original && planned) {
+      setDetail(next)
+      return open('look')
+    }
+    close()
+    const saved = replaceSaved(data.saved, original, next)
+    if (saved) reversible({ ...data, saved }, 'Outfit updated')
+    else toggle(next)
   }
   function rate(n: number) {
     cancelStyling()
@@ -114,6 +125,7 @@ export function outfitActions(
   }
   return {
     toggle,
+    saveBuilt,
     rate,
     chooseOccasion,
     wear,

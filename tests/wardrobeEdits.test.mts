@@ -10,6 +10,7 @@ import {
   importSummary,
   rateLook,
   removalNote,
+  replaceSaved,
   savePiece,
   setLaundry,
   staleEntries,
@@ -149,4 +150,13 @@ test('the removal note names what goes with a piece, and when it is for good', (
     '2 pieces will leave your wardrobe, along with the 2 looks that use them' +
       ' and their shopping records.',
   )
+})
+
+test('a changed outfit keeps its place among the saved ones and never appears twice', () => {
+  const look = (...ids: string[]) => ({ title: ids.join(), ids, story: '', occasion: 'Work' as const })
+  const [a, b, c] = [look('a', 'x'), look('b', 'x'), look('c', 'x')]
+  assert.deepEqual(replaceSaved([a, b], b, c), [a, c])
+  assert.deepEqual(replaceSaved([a, b, c], b, look('x', 'c')), [a, look('x', 'c')])
+  assert.equal(replaceSaved([a], b, c), undefined)
+  assert.equal(replaceSaved([a], undefined, c), undefined)
 })
