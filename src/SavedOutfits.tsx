@@ -12,7 +12,8 @@ import {
   type Collection,
   type SavedOutfit,
 } from './savedLooks'
-import { isPersonal, type Data, type Look } from './stylist'
+import { isPersonal, localDate, type Data, type Look } from './stylist'
+import { lastWorn } from './wear'
 import { Action, Sheet, T, Tap, accent, center, ink, lilac, muted, paper, row, spread, tile } from './ui'
 
 type Props = {
@@ -59,6 +60,7 @@ export function SavedOutfits({ data, view, unsave, empty }: Props) {
   )
   const details = useMemo(() => distinguishingPieces(results), [results])
   const visible = results.slice(0, limit)
+  const today = localDate()
   const more = results.length - visible.length
   const scopes = collections.filter(
     (scope) => scope === collection || catalog.outfits.some((outfit) => inCollection(outfit, scope)),
@@ -173,6 +175,7 @@ export function SavedOutfits({ data, view, unsave, empty }: Props) {
               key={outfit.key}
               outfit={outfit}
               detail={details.get(outfit.key)}
+              worn={lastWorn(data, outfit.look, today)}
               tint={tints.get(outfit.key) ?? outfit.tint}
               layout={layout}
               view={view}
@@ -249,6 +252,7 @@ function cardLayout(width: number, height: number, count: number) {
 function SavedCard({
   outfit,
   detail,
+  worn,
   tint,
   layout,
   view,
@@ -257,6 +261,7 @@ function SavedCard({
 }: {
   outfit: SavedOutfit
   detail?: string
+  worn?: string
   tint: number
   layout: ReturnType<typeof cardLayout>
   view: Props['view']
@@ -266,7 +271,9 @@ function SavedCard({
   const { titleSize, columns, thumb, gap, compact } = layout
   const { look, pieces } = outfit
   const note = status(outfit, compact)
-  const description = [look.occasion, note, ...pieces.map((p) => p.name)].filter(Boolean).join(', ')
+  const description = [look.occasion, worn, note, ...pieces.map((p) => p.name)]
+    .filter(Boolean)
+    .join(', ')
   return (
     <View
       role={Platform.OS === 'web' ? 'group' : undefined}
@@ -309,6 +316,8 @@ function SavedCard({
             >
               {look.occasion}
               {detail ? ' · ' + detail : ''}
+              {/* Keep the date in one piece when the line wraps. */}
+              {worn ? ' · ' + worn.replaceAll(' ', '\u00a0') : ''}
             </T>
           </View>
           {!!note && (

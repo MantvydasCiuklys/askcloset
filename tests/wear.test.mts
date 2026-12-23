@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { basicPiece } from '../src/basics.ts'
 import { freshData, makeLook, removePieces, type Data, type Wear } from '../src/stylist.ts'
 import {
+  lastWorn,
   outfitWears,
   compactWears,
   costPerWear,
@@ -155,4 +156,7 @@ test('an outfit counts the days it was worn whole, in any order of its pieces', 
   const look = { ids: ['b', 'a', 'c'] }
   assert.deepEqual(outfitWears(data, look, '2026-12-18'), { days: 2, latest: '2026-12-10' })
   assert.deepEqual(outfitWears(freshData(), look, '2026-12-18'), { days: 0, latest: undefined })
+  assert.equal(lastWorn(data, look, '2026-12-18'), 'Worn Dec 10')
+  assert.equal(lastWorn(data, look, '2026-12-11'), 'Worn yesterday')
+  assert.equal(lastWorn(freshData(), look, '2026-12-18'), undefined)
 })
