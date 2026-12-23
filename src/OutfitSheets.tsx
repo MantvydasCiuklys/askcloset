@@ -1,6 +1,6 @@
 import React from 'react'
 import { View } from 'react-native'
-import { ChevronRight, Plus } from 'lucide-react-native'
+import { ChevronRight, Plus, WashingMachine } from 'lucide-react-native'
 import { FinishLook } from './FinishLook'
 import { LookDetails } from './LookDetails'
 import { replacements } from './lookSwap'
@@ -8,8 +8,8 @@ import type { OutfitActions } from './outfitActions'
 import { completeOutfit } from './outfitBase'
 import type { PageActions } from './pageActions'
 import { PlanOutfit } from './PlanOutfit'
-import { partOf, type Data, type Look, type Piece } from './stylist'
-import { Action, Photo, Sheet, T, Tap, ink, muted, row, tile } from './ui'
+import { partOf, stylingItems, type Data, type Look, type Piece } from './stylist'
+import { Action, Photo, Sheet, T, Tap, accent, ink, muted, row, tile } from './ui'
 import type { PageState } from './usePageState'
 import type { Styling } from './useStyling'
 
@@ -60,6 +60,9 @@ export function SwapSheet({ data, look, day, page, outfits, item }: Props & { it
   // The forecast for another day is unknown.
   const later = !!page.planned && page.planned.day !== day
   const swapPool = replacements(data.items, look, item, later ? undefined : data.weather)
+  const washing = stylingItems(data.items, item.id).filter(
+    (p) => p.laundry && p.category === item.category && !look.ids.includes(p.id),
+  )
   return (
     <Sheet title={'Swap ' + item.name} close={() => page.open('look')}>
       {swapPool.length > 2 && <T color={muted}>The best matches for this outfit come first.</T>}
@@ -80,6 +83,18 @@ export function SwapSheet({ data, look, day, page, outfits, item }: Props & { it
         </Tap>
       ))}
       {!swapPool.length && <T color={muted}>No other clean items in this category.</T>}
+      {washing.length > 0 && (
+        <Tap label="Review laundry" on={page.reviewLaundry} style={[row, { gap: 10, minHeight: 44 }]}>
+          <WashingMachine size={18} color={accent} />
+          <T style={{ flex: 1, lineHeight: 21 }}>
+            {washing.length === 1 ? washing[0].name + ' is' : washing.length + ' more are'} in the
+            laundry.
+          </T>
+          <T f="s" size={14} color={accent}>
+            Review
+          </T>
+        </Tap>
+      )}
       <Action label="Add item" on={page.add} secondary icon={Plus} />
     </Sheet>
   )
